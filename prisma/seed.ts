@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { PrismaClient } from '../src/generated/prisma';
 import { PrismaPg } from '@prisma/adapter-pg';
 import pg from 'pg';
@@ -83,6 +84,39 @@ async function main() {
 
   // 6. Project Management Data
   await seedProjectManagement(prisma);
+
+  // 7. Seed Approval Workflows
+  console.log('Seeding approval workflows...');
+  const workflowData = [
+    {
+      countryId: null,
+      employeeStatus: 'PROJECT' as any,
+      approvalLevel: 'DELIVERY_MANAGER' as any,
+      approverRoleId: 'role-delivery-manager',
+      sequence: 1,
+    },
+    {
+      countryId: null,
+      employeeStatus: 'BENCH' as any,
+      approvalLevel: 'TMG' as any,
+      approverRoleId: 'role-tmg',
+      sequence: 1,
+    },
+    {
+      countryId: null,
+      employeeStatus: 'PROJECT' as any,
+      approvalLevel: 'VP' as any,
+      approverRoleId: 'role-admin', // Mapping VP role to admin for demo simplicity or admin permissions
+      sequence: 2,
+    }
+  ];
+
+  for (const wf of workflowData) {
+    await prisma.approvalWorkflow.create({
+      data: wf
+    });
+  }
+  console.log('✓ Approval workflows seeded');
 
   console.log('Database seeding completed successfully! 🎉');
 }

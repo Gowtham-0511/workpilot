@@ -1,0 +1,26 @@
+# Sprint 4 Delivery Manager Task List
+
+- [x] Build Server Actions (`src/actions/dm.ts`) for query and business logic
+- [x] Build API endpoints:
+  - [x] `GET /api/dm/dashboard`
+  - [x] `GET /api/dm/projects`
+  - [x] `GET /api/dm/projects/:id`
+  - [x] `GET /api/dm/projects/:id/team`
+  - [x] `GET /api/dm/approvals`
+  - [x] `POST /api/dm/approvals/:id`
+  - [x] `POST /api/dm/resource-requests`
+  - [x] `POST /api/dm/release-employee`
+  - [x] `GET /api/dm/reports`
+- [x] Create UI Components:
+  - [x] `src/components/DeliveryManagerSidebar.tsx`
+- [x] Create Layout & Pages:
+  - [x] `src/app/dashboard/delivery-manager/layout.tsx` (Role & access control)
+  - [x] `src/app/dashboard/delivery-manager/page.tsx` (Landing dashboard & health metrics)
+  - [x] `src/app/dashboard/delivery-manager/projects/page.tsx` (Project listing)
+  - [x] `src/app/dashboard/delivery-manager/projects/[id]/page.tsx` (Project detail, tabbed details: team, timesheets, utilization, requests)
+  - [x] `src/app/dashboard/delivery-manager/approvals/page.tsx` (Pending timesheets approvals)
+  - [x] `src/app/dashboard/delivery-manager/resource-requests/page.tsx` (Request form & list)
+  - [x] `src/app/dashboard/delivery-manager/utilization/page.tsx` (Utilization visual metrics)
+  - [x] `src/app/dashboard/delivery-manager/reports/page.tsx` (Export/view project reports)
+  - [x] `src/app/dashboard/delivery-manager/release/page.tsx` (Resource release form)
+- [x] Run `npm run build` to verify there are no compilation errors

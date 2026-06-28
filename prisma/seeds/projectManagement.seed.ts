@@ -83,6 +83,16 @@ export async function seedProjectManagement(prisma: PrismaClient) {
       billingModel: BillingModel.TIME_AND_MATERIAL,
       isActive: true,
     },
+    {
+      id: 'client-systech',
+      clientCode: 'SYSTECH',
+      name: 'Systech Solutions Pvt Ltd',
+      legalName: 'Systech Solutions Pvt Ltd',
+      countryId: 'country-in',
+      currency: 'INR',
+      billingModel: BillingModel.INTERNAL,
+      isActive: true,
+    },
   ];
 
   for (const client of clients) {
@@ -175,6 +185,19 @@ export async function seedProjectManagement(prisma: PrismaClient) {
       status: ProjectStatus.PLANNING,
       isActive: true,
     },
+    {
+      id: 'proj-systech-bench',
+      projectCode: 'BENCH',
+      name: 'Bench',
+      description: 'Bench support and training.',
+      clientId: 'client-systech',
+      deliveryManagerId: 'user-e-in1090',
+      billingModel: BillingModel.INTERNAL,
+      startDate: new Date('2025-01-01'),
+      endDate: null,
+      status: ProjectStatus.ACTIVE,
+      isActive: true,
+    },
   ];
 
   for (const project of projects) {
@@ -194,6 +217,9 @@ export async function seedProjectManagement(prisma: PrismaClient) {
     { id: 'act-reliance-dev', projectId: 'proj-reliance-data', name: 'Data Pipeline Development', billingType: BillingType.BILLABLE, description: 'Developing Spark jobs.' },
     { id: 'act-reliance-qa', projectId: 'proj-reliance-data', name: 'Testing & QA', billingType: BillingType.BILLABLE, description: 'Testing data validation pipelines.' },
     { id: 'act-rogers-ba', projectId: 'proj-rogers-billing', name: 'Requirements Gathering', billingType: BillingType.BILLABLE, description: 'Collecting business requirements.' },
+    { id: 'act-systech-bench-engagement', projectId: 'proj-systech-bench', name: 'Bench Engagement', billingType: BillingType.NON_BILLABLE, description: 'General bench activities.' },
+    { id: 'act-systech-bench-poc', projectId: 'proj-systech-bench', name: 'POC', billingType: BillingType.NON_BILLABLE, description: 'Proof of concept work.' },
+    { id: 'act-systech-bench-self-exploration', projectId: 'proj-systech-bench', name: 'Self exploration', billingType: BillingType.NON_BILLABLE, description: 'Self-guided learning and exploration.' },
   ];
 
   for (const activity of activities) {
@@ -435,7 +461,7 @@ export async function seedProjectManagement(prisma: PrismaClient) {
     id: 'ts-entry-1',
     dayId: 'ts-day-1',
     projectId: 'proj-acme-cloud',
-    activityTypeId: 'act-type-coding',
+    projectActivityId: 'act-acme-dev',
     hours: '8.00',
     description: 'Worked on AWS VPC configuration.',
     approvalStatus: ApprovalStatus.APPROVED,

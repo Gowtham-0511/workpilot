@@ -427,7 +427,7 @@ export async function seedUsers(prisma: PrismaClient) {
     }
 
     // Employment type
-    let employmentType = EmploymentType.FULL_TIME;
+    let employmentType: EmploymentType = EmploymentType.FULL_TIME;
     const codeUpper = employeeCode.toUpperCase();
     const desigUpper = desigName.toUpperCase();
     if (codeUpper.startsWith('C-') || desigUpper.includes('CONTRACTOR') || desigUpper.includes('SUB-CONTRACTOR')) {
@@ -468,6 +468,26 @@ export async function seedUsers(prisma: PrismaClient) {
   // Seed default Roles mapping
   // Map CEO, COO, and Director of Finance to Admins, others to standard role
   for (const user of validEmployees) {
+    if (user.id === 'user-e-in1621') {
+      const allRoles = ['role-employee', 'role-delivery-manager', 'role-tmg', 'role-finance', 'role-admin'];
+      for (const rId of allRoles) {
+        await prisma.userRole.upsert({
+          where: {
+            userId_roleId: {
+              userId: user.id,
+              roleId: rId,
+            },
+          },
+          update: {},
+          create: {
+            userId: user.id,
+            roleId: rId,
+          },
+        });
+      }
+      continue;
+    }
+
     let roleId = 'role-employee';
     const isCEOOrCOO = user.employeeCode === 'E-US0101' || user.employeeCode === 'E-US0223';
     if (isCEOOrCOO) {

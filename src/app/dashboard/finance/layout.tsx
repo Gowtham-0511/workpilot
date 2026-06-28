@@ -1,0 +1,36 @@
+import React from "react";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "../../../lib/auth";
+import DashboardShell from "@/components/dashboard/dashboard-shell";
+
+export default async function FinanceLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const user = await getCurrentUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  // Ensure user has Finance role (case-insensitive checks)
+  const userRoles = user.userRoles || [];
+  const hasFinanceRole = userRoles.some(
+    (ur) => ur.role.name.toLowerCase() === "finance"
+  );
+
+  if (!hasFinanceRole) {
+    redirect("/dashboard");
+  }
+
+  return (
+    <DashboardShell
+      roleKey="finance"
+      userDisplayName={user.displayName}
+      userRoles={userRoles}
+    >
+      {children}
+    </DashboardShell>
+  );
+}

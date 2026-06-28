@@ -57,6 +57,27 @@ enum BillingType {
   NON_BILLABLE
 }
 
+enum WorkLocation {
+  OFFSHORE
+  ONSITE
+}
+
+enum Shift {
+  DAY
+  NOON
+  NIGHT
+}
+
+enum EntryCategory {
+  BENCH
+  BOOTCAMP
+  MANAGEMENT
+  OJT
+  ONDEMAND
+  PRIMARY_SUPPORT
+  PROJECT_DELIVERY
+}
+
 enum ApprovalStatus {
   PENDING
   APPROVED
@@ -70,6 +91,7 @@ enum TimesheetStatus {
   APPROVED
   REJECTED
   RETURNED
+  OVERDUE
 }
 
 enum LeaveStatus {
@@ -132,21 +154,20 @@ model Country {
   id         String   @id @default(cuid())
   code       String   @unique
   name       String
-  currencyId String
+  currency   String
   timezone   String
+  dateFormat String
+  timeFormat String
   isActive   Boolean  @default(true)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  currency          Currency           @relation(fields: [currencyId], references: [id], onDelete: Restrict)
   policies          CountryPolicy[]
   holidays          HolidayCalendar[]
   users             User[]
   clients           Client[]
   leaveTypes        LeaveType[]
   approvalWorkflows ApprovalWorkflow[]
-
-  @@index([currencyId])
 }
 
 model CountryPolicy {
@@ -204,6 +225,7 @@ model Designation {
   updatedAt   DateTime @updatedAt
 
   users User[]
+  resourceRequests ResourceRequest[]
 }
 
 model Role {
@@ -308,6 +330,11 @@ model User {
   notifications     Notification[]
   attachments       Attachment[]   @relation("AttachmentUploader")
 
+  skills            String?
+  benchStatus       String?        @default("AVAILABLE")
+  benchStartDate    DateTime?
+  resourceRequests  ResourceRequest[]
+
   @@index([countryId])
   @@index([departmentId])
   @@index([designationId])
@@ -340,20 +367,18 @@ model Client {
   name         String
   legalName    String?
   countryId    String
-  currencyId   String
+  currency     String
   billingModel BillingModel
   isActive     Boolean      @default(true)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
   country  Country         @relation(fields: [countryId], references: [id], onDelete: Restrict)
-  currency Currency        @relation(fields: [currencyId], references: [id], onDelete: Restrict)
   contacts ClientContact[]
   projects Project[]
   invoices Invoice[]
 
   @@index([countryId])
-  @@index([currencyId])
   @@index([clientCode])
 }
 
@@ -389,16 +414,18 @@ model Project {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
-  client           Client               @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  deliveryManager  User                 @relation("DeliveryManagerProjects", fields: [deliveryManagerId], references: [id], onDelete: Restrict)
-  members          ProjectMember[]
-  allocations      EmployeeAllocation[]
-  billingRates     BillingRate[]
-  timesheetEntries TimesheetEntry[]
-  sprints          Sprint[]
-  workItems        WorkItem[]
-  expenses         Expense[]
-  invoices         Invoice[]
+  client            Client               @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  deliveryManager   User                 @relation("DeliveryManagerProjects", fields: [deliveryManagerId], references: [id], onDelete: Restrict)
+  members           ProjectMember[]
+  allocations       EmployeeAllocation[]
+  billingRates      BillingRate[]
+  timesheetEntries  TimesheetEntry[]
+  sprints           Sprint[]
+  workItems         WorkItem[]
+  expenses          Expense[]
+  invoices          Invoice[]
+  projectActivities ProjectActivity[]
+  resourceRequests  ResourceRequest[]
 
   @@index([clientId])
   @@index([deliveryManagerId])
@@ -495,6 +522,7 @@ model ActivityType {
   entries TimesheetEntry[]
 }
 
+
 model TimesheetHeader {
   id             String          @id @default(cuid())
   employeeId     String
@@ -541,28 +569,34 @@ model TimesheetDay {
 }
 
 model TimesheetEntry {
-  id             String         @id @default(cuid())
-  dayId          String
-  projectId      String?
-  activityTypeId String
-  hours          Decimal        @db.Decimal(4, 2)
-  description    String
-  approvalStatus ApprovalStatus
-  workItemId     String?
-  isActive       Boolean        @default(true)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id                String         @id @default(cuid())
+  dayId             String
+  projectId         String?
+  projectActivityId String?
+  activityTypeId    String?
+  hours             Decimal        @db.Decimal(4, 2)
+  description       String
+  approvalStatus    ApprovalStatus
+  workLocation      WorkLocation   @default(OFFSHORE)
+  shift             Shift          @default(DAY)
+  category          EntryCategory  @default(PROJECT_DELIVERY)
+  workItemId        String?
+  isActive          Boolean        @default(true)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
-  day          TimesheetDay        @relation(fields: [dayId], references: [id], onDelete: Cascade)
-  project      Project?            @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  activityType ActivityType        @relation(fields: [activityTypeId], references: [id], onDelete: Restrict)
-  workItem     WorkItem?           @relation(fields: [workItemId], references: [id], onDelete: Restrict)
-  approvals    TimesheetApproval[]
-  comments     TimesheetComment[]
-  invoiceItems InvoiceItem[]
+  day             TimesheetDay        @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  project         Project?            @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  projectActivity ProjectActivity?    @relation(fields: [projectActivityId], references: [id], onDelete: Restrict)
+  activityType    ActivityType?       @relation(fields: [activityTypeId], references: [id], onDelete: Restrict)
+  workItem        WorkItem?           @relation(fields: [workItemId], references: [id], onDelete: Restrict)
+  approvals       TimesheetApproval[]
+  comments        TimesheetComment[]
+  invoiceItems    InvoiceItem[]
 
   @@index([dayId])
   @@index([projectId])
+  @@index([projectActivityId])
   @@index([activityTypeId])
   @@index([workItemId])
   @@index([approvalStatus])
@@ -700,8 +734,6 @@ model Currency {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  countries    Country[]
-  clients      Client[]
   billingRates BillingRate[]
   expenses     Expense[]
   invoices     Invoice[]
@@ -889,3 +921,77 @@ model ConfigurationSetting {
 
   @@index([categoryId])
 }
+
+model SystemSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Announcement {
+  id          String   @id @default(cuid())
+  title       String
+  content     String
+  publishFrom DateTime
+  publishTo   DateTime
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ProjectActivity {
+  id          String      @id @default(cuid())
+  projectId   String
+  name        String
+  billingType BillingType
+  description String?
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  entries TimesheetEntry[]
+
+  @@index([projectId])
+}
+
+model ResourceRequest {
+  id               String          @id @default(cuid())
+  projectId        String
+  designationId    String
+  quantity         Int             @default(1)
+  experienceYears  Int
+  requestedById    String
+  priority         String          // "HIGH", "MEDIUM", "LOW"
+  status           ApprovalStatus  @default(PENDING)
+  isActive         Boolean         @default(true)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  project          Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  designation      Designation     @relation(fields: [designationId], references: [id], onDelete: Restrict)
+  requestedBy      User            @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+
+  @@index([projectId])
+  @@index([designationId])
+  @@index([requestedById])
+}
+
+model ApprovalDelegation {
+  id           String    @id @default(cuid())
+  delegatorId  String
+  delegateeId  String
+  fromDate     DateTime
+  toDate       DateTime
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([delegatorId])
+  @@index([delegateeId])
+}
+
