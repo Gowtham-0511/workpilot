@@ -16,12 +16,13 @@ export default async function DeliveryManagerLayout({
     redirect("/login");
   }
 
-  // Allow Delivery Manager and Admin roles to view the dashboard
+  // Allow Delivery Manager, TMG, and Admin roles to view the dashboard
   const hasAccess = user.userRoles.some((ur) => {
     const roleName = ur.role.name.toLowerCase();
     return (
       roleName === "delivery manager" ||
       roleName === "delivery_manager" ||
+      roleName === "tmg" ||
       roleName === "admin"
     );
   });

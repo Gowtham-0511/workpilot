@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
-import { upsertUser, importEmployees } from "../actions/admin";
+import { upsertUser, importEmployees, bulkUpdateReportingManagers } from "../actions/admin";
 import {
   Search,
   Edit2,
@@ -13,6 +13,7 @@ import {
   FileSpreadsheet,
   CheckCircle2,
   ShieldCheck,
+  Users2,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -52,6 +53,7 @@ interface UserManagementClientProps {
   designations: any[];
   roles: any[];
   hideRoles?: boolean;
+  isFinanceView?: boolean;
 }
 
 // instrument-panel micro-label — mono, uppercase, wide tracking
@@ -102,6 +104,7 @@ export default function UserManagementClient({
   designations,
   roles,
   hideRoles = false,
+  isFinanceView = false,
 }: UserManagementClientProps) {
   const [users, setUsers] = useState(initialUsers);
   const [searchTerm, setSearchTerm] = useState("");
@@ -119,6 +122,13 @@ export default function UserManagementClient({
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [csvFileContent, setCsvFileContent] = useState("");
   const [importReport, setImportReport] = useState<any | null>(null);
+
+  // Bulk Edit State
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+  const [bulkManagerId, setBulkManagerId] = useState("");
+  const [bulkErrorMsg, setBulkErrorMsg] = useState("");
+  const [bulkSuccessMsg, setBulkSuccessMsg] = useState("");
 
   const [formData, setFormData] = useState({
     employeeCode: "",
@@ -219,6 +229,55 @@ export default function UserManagementClient({
         ? prev.roleIds.filter((id) => id !== roleId)
         : [...prev.roleIds, roleId];
       return { ...prev, roleIds: newRoleIds };
+    });
+  };
+
+  const toggleSelectUser = (userId: string) => {
+    setSelectedUserIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+    );
+  };
+
+  const toggleSelectAllUsers = () => {
+    const allFilteredIds = filteredUsers.map((u) => u.id);
+    const areAllSelected = allFilteredIds.length > 0 && allFilteredIds.every((id) => selectedUserIds.includes(id));
+
+    if (areAllSelected) {
+      setSelectedUserIds((prev) => prev.filter((id) => !allFilteredIds.includes(id)));
+    } else {
+      setSelectedUserIds((prev) => {
+        const union = new Set([...prev, ...allFilteredIds]);
+        return Array.from(union);
+      });
+    }
+  };
+
+  const handleBulkSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setBulkErrorMsg("");
+    setBulkSuccessMsg("");
+
+    if (selectedUserIds.length === 0) {
+      setBulkErrorMsg("No employees selected.");
+      return;
+    }
+
+    startTransition(async () => {
+      const result = await bulkUpdateReportingManagers(
+        selectedUserIds,
+        bulkManagerId === MANAGER_NONE ? null : bulkManagerId
+      );
+
+      if (result.success) {
+        setBulkSuccessMsg("Reporting managers updated successfully!");
+        setTimeout(() => {
+          setIsBulkModalOpen(false);
+          setSelectedUserIds([]);
+          window.location.reload();
+        }, 1000);
+      } else {
+        setBulkErrorMsg(result.error || "Failed to update reporting managers.");
+      }
     });
   };
 
@@ -427,14 +486,32 @@ export default function UserManagementClient({
         </div>
 
         <div className="flex items-center gap-2 self-end lg:self-center">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsImportModalOpen(true)}
-            title="Import from CSV"
-          >
-            <Upload /> Import
-          </Button>
+          {isFinanceView && selectedUserIds.length > 0 && (
+            <Button
+              variant="default"
+              size="sm"
+              className="bg-violet-600 hover:bg-violet-700 text-white"
+              onClick={() => {
+                setBulkManagerId(MANAGER_NONE);
+                setBulkErrorMsg("");
+                setBulkSuccessMsg("");
+                setIsBulkModalOpen(true);
+              }}
+            >
+              <Users2 className="size-4 mr-1.5" />
+              Bulk Edit Manager ({selectedUserIds.length})
+            </Button>
+          )}
+          {!isFinanceView && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsImportModalOpen(true)}
+              title="Import from CSV"
+            >
+              <Upload /> Import
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -443,9 +520,11 @@ export default function UserManagementClient({
           >
             <Download /> Export
           </Button>
-          <Button size="sm" onClick={openAddModal}>
-            <UserPlus /> Add Employee
-          </Button>
+          {!isFinanceView && (
+            <Button size="sm" onClick={openAddModal}>
+              <UserPlus /> Add Employee
+            </Button>
+          )}
         </div>
       </div>
 
@@ -461,6 +540,17 @@ export default function UserManagementClient({
           <Table>
             <TableHeader>
               <TableRow className="border-border bg-muted/40 hover:bg-muted/40">
+                {isFinanceView && (
+                  <TableHead className="w-[40px] px-4">
+                    <Checkbox
+                      checked={
+                        filteredUsers.length > 0 &&
+                        filteredUsers.every((u) => selectedUserIds.includes(u.id))
+                      }
+                      onCheckedChange={toggleSelectAllUsers}
+                    />
+                  </TableHead>
+                )}
                 <TableHead className="font-clock text-[0.62rem] uppercase tracking-[0.14em] text-muted-foreground">
                   Employee
                 </TableHead>
@@ -482,7 +572,7 @@ export default function UserManagementClient({
               {filteredUsers.length === 0 ? (
                 <TableRow className="hover:bg-transparent">
                   <TableCell
-                    colSpan={5}
+                    colSpan={isFinanceView ? 6 : 5}
                     className="h-32 text-center align-middle"
                   >
                     <div className="flex flex-col items-center gap-1">
@@ -504,6 +594,14 @@ export default function UserManagementClient({
                   const meta = statusMeta(user.status);
                   return (
                     <TableRow key={user.id} className="border-border">
+                      {isFinanceView && (
+                        <TableCell className="px-4 py-3 align-middle">
+                          <Checkbox
+                            checked={selectedUserIds.includes(user.id)}
+                            onCheckedChange={() => toggleSelectUser(user.id)}
+                          />
+                        </TableCell>
+                      )}
                       <TableCell className="py-3">
                         <div className="flex items-center gap-3">
                           <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10 font-clock text-[0.7rem] font-semibold text-primary ring-1 ring-inset ring-primary/15">
@@ -561,7 +659,7 @@ export default function UserManagementClient({
                             size="sm"
                             onClick={() => openEditModal(user)}
                           >
-                            <Edit2 /> {hideRoles ? "Edit Profile" : "Edit Roles"}
+                            <Edit2 /> {isFinanceView ? "Edit Manager" : hideRoles ? "Edit Profile" : "Edit Roles"}
                           </Button>
                         </div>
                       </TableCell>
@@ -584,11 +682,11 @@ export default function UserManagementClient({
               ) : (
                 <UserCheck className="size-5 text-primary" />
               )}
-              {editUserId ? (hideRoles ? "Edit employee profile" : "Edit portal roles") : "Create employee profile"}
+              {editUserId ? (isFinanceView ? "Edit reporting manager" : hideRoles ? "Edit employee profile" : "Edit portal roles") : "Create employee profile"}
             </DialogTitle>
             <DialogDescription>
               {editUserId
-                ? (hideRoles ? "Update designating info and reporting managers." : "Update which portal roles this employee can access.")
+                ? (isFinanceView ? "Change the reporting line for this employee." : hideRoles ? "Update designating info and reporting managers." : "Update which portal roles this employee can access.")
                 : "Provision a new employee with department, designation, and portal roles."}
             </DialogDescription>
           </DialogHeader>
@@ -612,245 +710,276 @@ export default function UserManagementClient({
               )}
 
               {(!editUserId || hideRoles) && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>Employee Code *</Label>
-                  <Input
-                    required
-                    disabled={!!editUserId}
-                    value={formData.employeeCode}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        employeeCode: e.target.value,
-                      }))
-                    }
-                    placeholder="EMP001"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>Email Address *</Label>
-                  <Input
-                    type="email"
-                    required
-                    disabled={!!editUserId}
-                    value={formData.email}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        email: e.target.value,
-                      }))
-                    }
-                    placeholder="employee@workpilot.com"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>First Name *</Label>
-                  <Input
-                    required
-                    value={formData.firstName}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        firstName: e.target.value,
-                      }))
-                    }
-                    placeholder="John"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>Last Name *</Label>
-                  <Input
-                    required
-                    value={formData.lastName}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        lastName: e.target.value,
-                      }))
-                    }
-                    placeholder="Doe"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>Display Name *</Label>
-                  <Input
-                    required
-                    value={formData.displayName}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        displayName: e.target.value,
-                      }))
-                    }
-                    placeholder="John Doe"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>Phone Number</Label>
-                  <Input
-                    value={formData.phone}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        phone: e.target.value,
-                      }))
-                    }
-                    placeholder="+91 99999 99999"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>Operating Country *</Label>
-                  <Select
-                    value={formData.countryId}
-                    onValueChange={(v) =>
-                      setFormData((prev) => ({ ...prev, countryId: v }))
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select country" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {countries.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name} ({c.code})
+                isFinanceView ? (
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Reporting Manager</Label>
+                    <Select
+                      value={formData.managerId || MANAGER_NONE}
+                      onValueChange={(v) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          managerId: v === MANAGER_NONE ? "" : v,
+                        }))
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="No Manager / Bench" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={MANAGER_NONE}>
+                          No Manager / Bench
                         </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                        {users
+                          .filter((u) => u.id !== editUserId)
+                          .map((u) => (
+                            <SelectItem key={u.id} value={u.id}>
+                              {u.displayName} ({u.employeeCode})
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>Employee Code *</Label>
+                      <Input
+                        required
+                        disabled={!!editUserId}
+                        value={formData.employeeCode}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            employeeCode: e.target.value,
+                          }))
+                        }
+                        placeholder="EMP001"
+                      />
+                    </div>
 
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>Department *</Label>
-                  <Select
-                    value={formData.departmentId}
-                    onValueChange={(v) =>
-                      setFormData((prev) => ({ ...prev, departmentId: v }))
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select department" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {departments.map((d) => (
-                        <SelectItem key={d.id} value={d.id}>
-                          {d.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>Email Address *</Label>
+                      <Input
+                        type="email"
+                        required
+                        disabled={!!editUserId}
+                        value={formData.email}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            email: e.target.value,
+                          }))
+                        }
+                        placeholder="employee@workpilot.com"
+                      />
+                    </div>
 
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>Designation *</Label>
-                  <Select
-                    value={formData.designationId}
-                    onValueChange={(v) =>
-                      setFormData((prev) => ({ ...prev, designationId: v }))
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select designation" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {designations.map((des) => (
-                        <SelectItem key={des.id} value={des.id}>
-                          {des.name} (L{des.level})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>First Name *</Label>
+                      <Input
+                        required
+                        value={formData.firstName}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            firstName: e.target.value,
+                          }))
+                        }
+                        placeholder="John"
+                      />
+                    </div>
 
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>Reporting Manager</Label>
-                  <Select
-                    value={formData.managerId || MANAGER_NONE}
-                    onValueChange={(v) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        managerId: v === MANAGER_NONE ? "" : v,
-                      }))
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="No Manager / Bench" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={MANAGER_NONE}>
-                        No Manager / Bench
-                      </SelectItem>
-                      {users
-                        .filter((u) => u.id !== editUserId)
-                        .map((u) => (
-                          <SelectItem key={u.id} value={u.id}>
-                            {u.displayName} ({u.employeeCode})
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>Last Name *</Label>
+                      <Input
+                        required
+                        value={formData.lastName}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            lastName: e.target.value,
+                          }))
+                        }
+                        placeholder="Doe"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>Display Name *</Label>
+                      <Input
+                        required
+                        value={formData.displayName}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            displayName: e.target.value,
+                          }))
+                        }
+                        placeholder="John Doe"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>Phone Number</Label>
+                      <Input
+                        value={formData.phone}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            phone: e.target.value,
+                          }))
+                        }
+                        placeholder="+91 99999 99999"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>Operating Country *</Label>
+                      <Select
+                        value={formData.countryId}
+                        onValueChange={(v) =>
+                          setFormData((prev) => ({ ...prev, countryId: v }))
+                        }
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Select country" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {countries.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name} ({c.code})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>Department *</Label>
+                      <Select
+                        value={formData.departmentId}
+                        onValueChange={(v) =>
+                          setFormData((prev) => ({ ...prev, departmentId: v }))
+                        }
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Select department" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {departments.map((d) => (
+                            <SelectItem key={d.id} value={d.id}>
+                              {d.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>Designation *</Label>
+                      <Select
+                        value={formData.designationId}
+                        onValueChange={(v) =>
+                          setFormData((prev) => ({ ...prev, designationId: v }))
+                        }
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="Select designation" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {designations.map((des) => (
+                            <SelectItem key={des.id} value={des.id}>
+                              {des.name} (L{des.level})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>Reporting Manager</Label>
+                      <Select
+                        value={formData.managerId || MANAGER_NONE}
+                        onValueChange={(v) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            managerId: v === MANAGER_NONE ? "" : v,
+                          }))
+                        }
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue placeholder="No Manager / Bench" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={MANAGER_NONE}>
+                            No Manager / Bench
                           </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                          {users
+                            .filter((u) => u.id !== editUserId)
+                            .map((u) => (
+                              <SelectItem key={u.id} value={u.id}>
+                                {u.displayName} ({u.employeeCode})
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
 
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>Employment Type</Label>
-                  <Select
-                    value={formData.employmentType}
-                    onValueChange={(v) =>
-                      setFormData((prev) => ({ ...prev, employmentType: v }))
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="FULL_TIME">Full Time</SelectItem>
-                      <SelectItem value="PART_TIME">Part Time</SelectItem>
-                      <SelectItem value="CONTRACT">Contract</SelectItem>
-                      <SelectItem value="INTERN">Intern</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>Employment Type</Label>
+                      <Select
+                        value={formData.employmentType}
+                        onValueChange={(v) =>
+                          setFormData((prev) => ({ ...prev, employmentType: v }))
+                        }
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="FULL_TIME">Full Time</SelectItem>
+                          <SelectItem value="PART_TIME">Part Time</SelectItem>
+                          <SelectItem value="CONTRACT">Contract</SelectItem>
+                          <SelectItem value="INTERN">Intern</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
 
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>Employee Status</Label>
-                  <Select
-                    value={formData.status}
-                    onValueChange={(v) =>
-                      setFormData((prev) => ({ ...prev, status: v }))
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="ACTIVE">Active</SelectItem>
-                      <SelectItem value="INACTIVE">Inactive</SelectItem>
-                      <SelectItem value="ON_LEAVE">On Leave</SelectItem>
-                      <SelectItem value="TERMINATED">Terminated</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>Employee Status</Label>
+                      <Select
+                        value={formData.status}
+                        onValueChange={(v) =>
+                          setFormData((prev) => ({ ...prev, status: v }))
+                        }
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="ACTIVE">Active</SelectItem>
+                          <SelectItem value="INACTIVE">Inactive</SelectItem>
+                          <SelectItem value="ON_LEAVE">On Leave</SelectItem>
+                          <SelectItem value="TERMINATED">Terminated</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
 
-                <div className="space-y-1.5">
-                  <Label className={fieldLabel}>Joining Date</Label>
-                  <Input
-                    type="date"
-                    value={formData.joiningDate}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        joiningDate: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
+                    <div className="space-y-1.5">
+                      <Label className={fieldLabel}>Joining Date</Label>
+                      <Input
+                        type="date"
+                        value={formData.joiningDate}
+                        onChange={(e) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            joiningDate: e.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+                )
               )}
 
               {/* Roles Selector */}
@@ -917,7 +1046,7 @@ export default function UserManagementClient({
               </Button>
               <Button type="submit" disabled={isPending}>
                 {isPending && <Loader2 className="animate-spin" />}
-                {editUserId ? "Save Roles" : "Save Employee"}
+                {editUserId ? (isFinanceView ? "Save Changes" : "Save Roles") : "Save Employee"}
               </Button>
             </DialogFooter>
           </form>
@@ -1032,6 +1161,76 @@ export default function UserManagementClient({
               </DialogFooter>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Edit Manager Dialog */}
+      <Dialog open={isBulkModalOpen} onOpenChange={setIsBulkModalOpen}>
+        <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-md">
+          <DialogHeader className="border-b border-border p-6">
+            <DialogTitle className="flex items-center gap-2 font-display text-lg">
+              <Users2 className="size-5 text-primary" />
+              Bulk Edit Reporting Manager
+            </DialogTitle>
+            <DialogDescription>
+              Assign a new Reporting Manager to the {selectedUserIds.length} selected employee{selectedUserIds.length > 1 ? "s" : ""}.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleBulkSubmit}>
+            <div className="space-y-4 p-6">
+              <div className="space-y-1.5">
+                <Label className={fieldLabel}>New Reporting Manager</Label>
+                <Select
+                  value={bulkManagerId}
+                  onValueChange={setBulkManagerId}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="No Manager / Bench" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={MANAGER_NONE}>
+                      No Manager / Bench
+                    </SelectItem>
+                    {users
+                      .filter((u) => !selectedUserIds.includes(u.id))
+                      .map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.displayName} ({u.employeeCode})
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {bulkErrorMsg && (
+                <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  {bulkErrorMsg}
+                </div>
+              )}
+              {bulkSuccessMsg && (
+                <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-xs text-success">
+                  <CheckCircle2 className="size-3.5" />
+                  {bulkSuccessMsg}
+                </div>
+              )}
+            </div>
+
+            <DialogFooter className="mx-0 mb-0 rounded-b-xl border-t border-border p-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsBulkModalOpen(false)}
+                disabled={isPending}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isPending}>
+                {isPending && <Loader2 className="animate-spin" />}
+                Save Changes
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

@@ -77,20 +77,12 @@ export default async function DMProjectDetailsPage({ params, searchParams }: Pro
 
   const approvalsRes = await getPendingApprovals(user.id, id);
   const pendingTimesheets = approvalsRes.success && approvalsRes.data ? approvalsRes.data : [];
-
-  const resourceRequests = await prisma.resourceRequest.findMany({
-    where: { projectId: id, isActive: true },
-    include: { designation: true, requestedBy: true },
-    orderBy: { createdAt: "desc" },
-  });
-
   const tabs = [
     { id: "overview", name: "Overview", icon: Layers, count: 0 },
     { id: "team", name: "Team", icon: Users, count: team.length },
     { id: "timesheets", name: "Timesheets", icon: Clock, count: pendingTimesheets.length },
     { id: "reports", name: "Reports", icon: FileText, count: 0 },
     { id: "utilization", name: "Utilization", icon: TrendingUp, count: 0 },
-    { id: "requests", name: "Resource Requests", icon: UserPlus, count: resourceRequests.length },
   ];
 
   return (
@@ -254,13 +246,6 @@ export default async function DMProjectDetailsPage({ params, searchParams }: Pro
               <h3 className="font-display text-lg font-semibold text-foreground">
                 Project Staff Allocations
               </h3>
-              <Link
-                href={`/dashboard/delivery-manager/resource-requests?projectId=${project.id}`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-              >
-                <UserPlus className="size-4" />
-                Request Resource
-              </Link>
             </div>
 
             {team.length === 0 ? (
@@ -294,13 +279,6 @@ export default async function DMProjectDetailsPage({ params, searchParams }: Pro
                         </span>
                       </div>
                     </div>
-                    <Link
-                      href={`/dashboard/delivery-manager/release?employeeId=${member.employeeId}&projectId=${id}`}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[0.7rem] font-medium text-destructive transition-colors hover:bg-destructive/15"
-                    >
-                      <UserMinus className="size-3.5" />
-                      Release
-                    </Link>
                   </div>
                 ))}
               </div>
@@ -353,77 +331,6 @@ export default async function DMProjectDetailsPage({ params, searchParams }: Pro
                         Review
                       </Link>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {activeTab === "requests" && (
-          <div className="rounded-xl border border-border bg-card p-6 shadow-sm">
-            <div className="mb-5 flex items-center justify-between gap-3">
-              <h3 className="font-display text-lg font-semibold text-foreground">
-                TMG Resource Requests
-              </h3>
-              <Link
-                href={`/dashboard/delivery-manager/resource-requests?projectId=${project.id}`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-              >
-                <UserPlus className="size-4" />
-                Staff Request
-              </Link>
-            </div>
-
-            {resourceRequests.length === 0 ? (
-              <div className="flex flex-col items-center gap-1 py-10 text-center">
-                <UserPlus className="size-7 text-muted-foreground/40" />
-                <p className="text-sm text-muted-foreground">
-                  No staffing requests made for this project.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {resourceRequests.map((req) => (
-                  <div
-                    key={req.id}
-                    className="flex flex-col justify-between gap-4 rounded-lg border border-border bg-muted/20 p-5 md:flex-row md:items-center"
-                  >
-                    <div>
-                      <span className="block text-sm font-semibold text-foreground">
-                        {req.designation.name} ({req.quantity} position)
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        Experience: {req.experienceYears}+ years
-                      </span>
-                      <div className="mt-2 flex items-center gap-3">
-                        <span
-                          className={cn(
-                            "inline-flex rounded border px-1.5 py-0.5 text-[0.62rem] font-semibold",
-                            req.priority === "HIGH"
-                              ? "border-destructive/30 bg-destructive/10 text-destructive"
-                              : "border-border bg-muted text-muted-foreground"
-                          )}
-                        >
-                          {req.priority}
-                        </span>
-                        <span className="text-[0.7rem] text-muted-foreground">
-                          Requested: {new Date(req.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
-                    </div>
-                    <span
-                      className={cn(
-                        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide",
-                        req.status === "APPROVED"
-                          ? "border-success/30 bg-success/10 text-success"
-                          : req.status === "PENDING"
-                          ? "border-warning/30 bg-warning/10 text-warning"
-                          : "border-destructive/30 bg-destructive/10 text-destructive"
-                      )}
-                    >
-                      {req.status}
-                    </span>
                   </div>
                 ))}
               </div>

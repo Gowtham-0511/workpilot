@@ -579,11 +579,11 @@ export async function getTimesheetForWeek(
       holidays.map((h) => [h.holidayDate.toISOString().split("T")[0], h.holidayName])
     );
 
-    // Approved leaves for this week
+    // Approved or Pending leaves for this week
     const approvedLeaves = await prisma.leaveRequest.findMany({
       where: {
         employeeId,
-        status: LeaveStatus.APPROVED,
+        status: { in: [LeaveStatus.APPROVED, LeaveStatus.PENDING] },
         isActive: true,
         fromDate: { lte: weekEnd },
         toDate: { gte: weekStart },

@@ -53,7 +53,6 @@ export type RoleKey =
   | "delivery-manager"
   | "employee"
   | "finance"
-  | "tmg"
   | "approvals"
   | "executive";
 
@@ -147,11 +146,6 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
             icon: CheckSquare,
           },
           {
-            name: "Resource Requests",
-            href: "/dashboard/delivery-manager/resource-requests",
-            icon: UserPlus,
-          },
-          {
             name: "Utilization",
             href: "/dashboard/delivery-manager/utilization",
             icon: TrendingUp,
@@ -160,11 +154,6 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
             name: "Project Reports",
             href: "/dashboard/delivery-manager/reports",
             icon: BarChart3,
-          },
-          {
-            name: "Release Resource",
-            href: "/dashboard/delivery-manager/release",
-            icon: UserMinus,
           },
         ],
       },
@@ -245,6 +234,11 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
             icon: FolderKanban,
           },
           {
+            name: "Release Resource",
+            href: "/dashboard/finance/release",
+            icon: UserMinus,
+          },
+          {
             name: "Users",
             href: "/dashboard/finance/users",
             icon: Users,
@@ -263,41 +257,6 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
             name: "Reports",
             href: "/dashboard/finance/reports",
             icon: ClipboardList,
-          },
-        ],
-      },
-    ],
-  },
-
-  tmg: {
-    subtitle: "Resource Management",
-    roleLabel: "Resource Officer",
-    homeHref: "/dashboard/tmg",
-    navGroups: [
-      {
-        label: null,
-        items: [
-          { name: "Overview", href: "/dashboard/tmg", icon: LayoutDashboard },
-          { name: "Bench Employees", href: "/dashboard/tmg/bench", icon: Users },
-          {
-            name: "Employee Allocation",
-            href: "/dashboard/tmg/allocation",
-            icon: UserCheck,
-          },
-          {
-            name: "Resource Requests",
-            href: "/dashboard/tmg/requests",
-            icon: ClipboardList,
-          },
-          {
-            name: "Project Allocations",
-            href: "/dashboard/tmg/projects",
-            icon: Briefcase,
-          },
-          {
-            name: "Approval Center",
-            href: "/dashboard/approvals",
-            icon: CheckSquare,
           },
         ],
       },

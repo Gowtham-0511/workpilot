@@ -90,9 +90,12 @@ export default function DashboardShell({
 
   const config = NAV_CONFIG[roleKey];
 
-  // Roles the user can switch to, excluding the one they are currently viewing.
+  // Roles the user can switch to, excluding the one they are currently viewing and TMG.
   const otherRoles = userRoles.filter(
-    (ur) => ur.role.name.toLowerCase().replace(/\s+/g, "-") !== roleKey
+    (ur) => {
+      const name = ur.role.name.toLowerCase();
+      return name !== "tmg" && name.replace(/\s+/g, "-") !== roleKey;
+    }
   );
 
   const isItemActive = (href: string) =>

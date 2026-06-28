@@ -122,26 +122,10 @@ export default async function DeliveryManagerDashboard() {
       icon: Clock,
       warn: true,
     },
-    {
-      label: "Resource Requests",
-      value: metrics.pendingResourceRequests,
-      hint: "Pending TMG",
-      icon: UserPlus,
-    },
-    {
-      label: "Upcoming Releases",
-      value: metrics.employeesReleasing,
-      hint: "Next 30 days",
-      icon: CalendarRange,
-    },
   ];
 
   const quickActions = [
     { label: "Approve Timesheets", href: "/dashboard/approvals" },
-    {
-      label: "Request Resources",
-      href: "/dashboard/delivery-manager/resource-requests",
-    },
     {
       label: "View Projects & Team",
       href: "/dashboard/delivery-manager/projects",

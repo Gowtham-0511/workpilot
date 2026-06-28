@@ -1469,3 +1469,38 @@ export async function updateSystemSettings(settings: { key: string; value: strin
     return { success: false, error: error.message || "An error occurred" };
   }
 }
+
+export async function bulkUpdateReportingManagers(employeeIds: string[], managerId: string | null) {
+  try {
+    await prisma.$transaction(async (tx) => {
+      for (const empId of employeeIds) {
+        // 1. Deactivate old active reporting relationships
+        await tx.employeeReporting.updateMany({
+          where: { employeeId: empId, isActive: true },
+          data: { isActive: false, effectiveTo: new Date() },
+        });
+
+        // 2. If a manager is selected, create new reporting relationship
+        if (managerId && managerId !== "") {
+          await tx.employeeReporting.create({
+            data: {
+              employeeId: empId,
+              managerId: managerId,
+              reportingType: "ORGANIZATION",
+              effectiveFrom: new Date(),
+              isActive: true,
+            },
+          });
+        }
+      }
+    });
+
+    revalidatePath("/dashboard/finance/users");
+    revalidatePath("/dashboard/admin/users");
+    return { success: true };
+  } catch (error: any) {
+    console.error("bulkUpdateReportingManagers error:", error);
+    return { success: false, error: error.message || "An error occurred" };
+  }
+}
+

@@ -594,6 +594,26 @@ export async function releaseEmployeeFromDM(data: {
         },
       });
 
+      // Also deactivate ProjectMember
+      const projectMember = await tx.projectMember.findUnique({
+        where: {
+          projectId_userId: {
+            projectId: validated.projectId,
+            userId: validated.employeeId,
+          },
+        },
+      });
+
+      if (projectMember) {
+        await tx.projectMember.update({
+          where: { id: projectMember.id },
+          data: {
+            isActive: false,
+            endDate: new Date(validated.releaseDate),
+          },
+        });
+      }
+
       // Find TMG lead or default
       const defaultTMG = await tx.user.findFirst({
         where: {

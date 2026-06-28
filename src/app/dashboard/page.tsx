@@ -39,7 +39,10 @@ export default async function DashboardPage() {
     return aIndex - bIndex;
   });
 
-  const primaryRole = sortedRoles[0].role.name.toLowerCase().replace(/\s+/g, '-');
+  let primaryRole = sortedRoles[0].role.name.toLowerCase().replace(/\s+/g, '-');
+  if (primaryRole === "tmg") {
+    primaryRole = "delivery-manager";
+  }
 
   redirect(`/dashboard/${primaryRole}`);
 }

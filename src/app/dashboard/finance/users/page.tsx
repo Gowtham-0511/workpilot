@@ -114,6 +114,7 @@ export default async function FinanceUsersPage() {
         designations={designations}
         roles={roles}
         hideRoles={true}
+        isFinanceView={true}
       />
     </div>
   );

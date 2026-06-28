@@ -22,10 +22,8 @@ export default async function ApprovalsLayout({
     roles.includes("delivery manager") || roles.includes("delivery_manager");
   const isTMG = roles.includes("tmg");
 
-  const roleKey: RoleKey = isDM
+  const roleKey: RoleKey = (isDM || isTMG)
     ? "delivery-manager"
-    : isTMG
-    ? "tmg"
     : "approvals";
 
   return (
