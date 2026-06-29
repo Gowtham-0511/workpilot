@@ -265,6 +265,21 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
           },
         ],
       },
+      {
+        label: "Approvals",
+        items: [
+          {
+            name: "Timesheet Approvals",
+            href: "/dashboard/finance/timesheet-approvals",
+            icon: Clock,
+          },
+          {
+            name: "Leave Approvals",
+            href: "/dashboard/finance/leave-approvals",
+            icon: CalendarDays,
+          },
+        ],
+      },
     ],
   },
 
