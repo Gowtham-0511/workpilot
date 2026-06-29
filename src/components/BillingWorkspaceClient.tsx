@@ -130,8 +130,7 @@ export default function BillingWorkspaceClient({
               Pending Invoice Runs
             </h3>
             <p className="mt-1 text-xs text-muted-foreground">
-              Calculated automatically from approved delivery-manager
-              timesheets.
+              Calculated automatically from approved timesheets.
             </p>
           </div>
           <span className="inline-flex items-center rounded-full border border-primary/20 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">

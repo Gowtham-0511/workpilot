@@ -295,21 +295,7 @@ export async function seedProjectManagement(prisma: PrismaClient) {
   }
   console.log('✓ Billing Rates seeded');
 
-  // 7. Activity Types
-  const activityTypes = [
-    { id: 'act-type-coding', code: 'CODING', name: 'Software Coding', description: 'Writing code for features & fixes', billingType: BillingType.BILLABLE, isActive: true },
-    { id: 'act-type-testing', code: 'TESTING', name: 'Testing/QA', description: 'Functional and automated testing', billingType: BillingType.BILLABLE, isActive: true },
-    { id: 'act-type-meeting', code: 'MEETING', name: 'Sync/Alignment Meeting', description: 'Project meetings and standups', billingType: BillingType.NON_BILLABLE, isActive: true },
-  ];
 
-  for (const type of activityTypes) {
-    await prisma.activityType.upsert({
-      where: { code: type.code },
-      update: type,
-      create: type,
-    });
-  }
-  console.log('✓ Activity Types seeded');
 
   // 8. Leave Types & Leave Requests
   const leaveTypes = [
@@ -466,6 +452,9 @@ export async function seedProjectManagement(prisma: PrismaClient) {
     description: 'Worked on AWS VPC configuration.',
     approvalStatus: ApprovalStatus.APPROVED,
     workItemId: 'work-item-1',
+    workLocationId: 'opt-loc-offshore',
+    shiftId: 'opt-shift-day',
+    categoryId: 'opt-cat-proj-delivery',
   };
 
   await prisma.timesheetEntry.upsert({

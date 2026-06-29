@@ -128,9 +128,9 @@ export default async function DeliveryManagerDashboard() {
     { label: "Approve Timesheets", href: "/dashboard/approvals" },
     {
       label: "View Projects & Team",
-      href: "/dashboard/delivery-manager/projects",
+      href: "/dashboard/approval-workspace/projects",
     },
-    { label: "Project Reports", href: "/dashboard/delivery-manager/reports" },
+    { label: "Project Reports", href: "/dashboard/approval-workspace/reports" },
   ];
 
   return (
@@ -139,7 +139,7 @@ export default async function DeliveryManagerDashboard() {
       <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
           <p className="font-clock text-[0.68rem] uppercase tracking-[0.24em] text-muted-foreground">
-            Delivery Management · Overview
+            Approval Workspace · Overview
           </p>
           <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
             {greeting}, {user.firstName}
@@ -345,7 +345,7 @@ export default async function DeliveryManagerDashboard() {
                     </td>
                     <td className="px-6 py-4 text-right">
                       <Link
-                        href={`/dashboard/delivery-manager/projects/${proj.id}`}
+                        href={`/dashboard/approval-workspace/projects/${proj.id}`}
                         className="text-xs font-medium text-primary hover:underline"
                       >
                         View details &rarr;

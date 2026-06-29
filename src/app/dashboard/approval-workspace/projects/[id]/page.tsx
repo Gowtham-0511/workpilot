@@ -59,7 +59,7 @@ export default async function DMProjectDetailsPage({ params, searchParams }: Pro
           You are either not authorized to view this project, or the project does not exist.
         </p>
         <Link
-          href="/dashboard/delivery-manager/projects"
+          href="/dashboard/approval-workspace/projects"
           className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
         >
           <ArrowLeft className="size-4" />
@@ -90,7 +90,7 @@ export default async function DMProjectDetailsPage({ params, searchParams }: Pro
       {/* Back link & header */}
       <div className="space-y-4">
         <Link
-          href="/dashboard/delivery-manager/projects"
+          href="/dashboard/approval-workspace/projects"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft className="size-3.5" />
@@ -129,7 +129,7 @@ export default async function DMProjectDetailsPage({ params, searchParams }: Pro
           return (
             <Link
               key={t.id}
-              href={`/dashboard/delivery-manager/projects/${id}?tab=${t.id}`}
+              href={`/dashboard/approval-workspace/projects/${id}?tab=${t.id}`}
               className={cn(
                 "flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-colors",
                 isActive
@@ -325,7 +325,7 @@ export default async function DMProjectDetailsPage({ params, searchParams }: Pro
                         </span>
                       </div>
                       <Link
-                        href="/dashboard/delivery-manager/approvals"
+                        href="/dashboard/approval-workspace/approvals"
                         className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                       >
                         Review
@@ -390,11 +390,11 @@ export default async function DMProjectDetailsPage({ params, searchParams }: Pro
               Project Level Reporting
             </h3>
             <p className="max-w-sm text-sm text-muted-foreground">
-              Access the main Delivery Manager reporting center to export detailed weekly logs and
+              Access the main reporting center to export detailed weekly logs and
               utilization audits for billing.
             </p>
             <Link
-              href="/dashboard/delivery-manager/reports"
+              href="/dashboard/approval-workspace/reports"
               className="inline-flex rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
             >
               Go to Reports

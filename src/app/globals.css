@@ -217,6 +217,39 @@
   }
 }
 
+/* ---- Dashboard weekly progress bar: grows from left on load ---- */
+@keyframes wp-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.wp-grow {
+  transform-origin: left center;
+  animation: wp-grow 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ---- Soft sheen sweep for primary instruments ---- */
+@keyframes wp-sheen {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(220%);
+  }
+}
+
+.wp-sheen {
+  animation: wp-sheen 2.6s cubic-bezier(0.4, 0, 0.2, 1) 0.6s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wp-grow,
+  .wp-sheen {
+    animation: none !important;
+  }
+}
+
 /* ---- Thin, themed scrollbar ---- */
 .wp-scroll {
   scrollbar-width: thin;

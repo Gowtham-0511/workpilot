@@ -19,6 +19,7 @@ export default async function DashboardPage() {
     "admin",
     "finance",
     "tmg",
+    "approver",
     "delivery-manager",
     "delivery_manager",
     "employee"
@@ -40,8 +41,8 @@ export default async function DashboardPage() {
   });
 
   let primaryRole = sortedRoles[0].role.name.toLowerCase().replace(/\s+/g, '-');
-  if (primaryRole === "tmg") {
-    primaryRole = "delivery-manager";
+  if (primaryRole === "tmg" || primaryRole === "delivery-manager" || primaryRole === "delivery_manager" || primaryRole === "approver") {
+    primaryRole = "approval-workspace";
   }
 
   redirect(`/dashboard/${primaryRole}`);

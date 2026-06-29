@@ -25,9 +25,13 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
   const normalizedTargetRole = normalizeRole(decodedRole);
   
   // Find original role name from database for clean display (e.g. "Delivery Manager" instead of "delivery-manager")
-  const currentRoleName = userRoles.find(
+  let currentRoleName = userRoles.find(
     (ur) => normalizeRole(ur.role.name) === normalizedTargetRole
   )?.role.name || decodedRole;
+
+  if (currentRoleName.toLowerCase() === "delivery manager" || currentRoleName.toLowerCase() === "delivery_manager" || currentRoleName.toLowerCase() === "tmg" || currentRoleName.toLowerCase() === "approver") {
+    currentRoleName = "Approver";
+  }
 
   // Check if user has this role
   const hasAccess =
@@ -95,7 +99,10 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {userRoles.map((ur) => {
-                    const rSlug = ur.role.name.toLowerCase().replace(/\s+/g, '-');
+                    let rSlug = ur.role.name.toLowerCase().replace(/\s+/g, '-');
+                    if (rSlug === "delivery-manager" || rSlug === "delivery_manager" || rSlug === "tmg" || rSlug === "approver") {
+                      rSlug = "approval-workspace";
+                    }
                     const isActive = normalizeRole(ur.role.name) === normalizedTargetRole;
                     return (
                       <a href={`/dashboard/${rSlug}`} key={ur.id} title={`Switch to ${ur.role.name} dashboard`}>

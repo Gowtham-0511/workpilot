@@ -2,9 +2,11 @@
 
 import React, { useState, useTransition } from "react";
 import {
-  upsertActivityType,
   upsertLeaveType,
   upsertCurrency,
+  upsertShiftOption,
+  upsertLocationOption,
+  upsertCategoryOption,
 } from "../actions/admin";
 import {
   Plus,
@@ -48,13 +50,15 @@ import {
 } from "@/components/ui/dialog";
 
 interface LookupsManagementClientProps {
-  initialActivityTypes: any[];
   initialLeaveTypes: any[];
   initialCurrencies: any[];
   countries: any[];
+  initialShifts?: any[];
+  initialLocations?: any[];
+  initialCategories?: any[];
 }
 
-type TabKey = "activity" | "leave" | "currency";
+type TabKey = "leave" | "currency" | "shift" | "location" | "category";
 
 const fieldLabel =
   "font-clock text-[0.6rem] uppercase tracking-[0.16em] text-muted-foreground";
@@ -63,9 +67,11 @@ const headCls =
   "font-clock text-[0.62rem] uppercase tracking-[0.14em] text-muted-foreground";
 
 const TABS: { key: TabKey; label: string; icon: typeof ListChecks }[] = [
-  { key: "activity", label: "Activity Types", icon: ListChecks },
   { key: "leave", label: "Leave Types", icon: Heart },
   { key: "currency", label: "Currencies", icon: Coins },
+  { key: "shift", label: "Shifts", icon: ListChecks },
+  { key: "location", label: "Locations", icon: ListChecks },
+  { key: "category", label: "Categories", icon: ListChecks },
 ];
 
 function StatusBadge({ active }: { active: boolean }) {
@@ -91,28 +97,20 @@ function StatusBadge({ active }: { active: boolean }) {
 }
 
 export default function LookupsManagementClient({
-  initialActivityTypes,
   initialLeaveTypes,
   initialCurrencies,
   countries,
+  initialShifts = [],
+  initialLocations = [],
+  initialCategories = [],
 }: LookupsManagementClientProps) {
-  const [activeTab, setActiveTab] = useState<TabKey>("activity");
+  const [activeTab, setActiveTab] = useState<TabKey>("leave");
   const [isPending, startTransition] = useTransition();
 
   // Modal control
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
-
-  // Activity Form
-  const [editActivityId, setEditActivityId] = useState<string | null>(null);
-  const [activityForm, setActivityForm] = useState({
-    code: "",
-    name: "",
-    description: "",
-    billingType: "BILLABLE",
-    isActive: true,
-  });
 
   // Leave Form
   const [editLeaveId, setEditLeaveId] = useState<string | null>(null);
@@ -135,33 +133,31 @@ export default function LookupsManagementClient({
     isActive: true,
   });
 
-  const openAddActivity = () => {
-    setEditActivityId(null);
-    setActivityForm({
-      code: "",
-      name: "",
-      description: "",
-      billingType: "BILLABLE",
-      isActive: true,
-    });
-    setErrorMsg("");
-    setSuccessMsg("");
-    setIsModalOpen(true);
-  };
+  // Shift Form
+  const [editShiftId, setEditShiftId] = useState<string | null>(null);
+  const [shiftForm, setShiftForm] = useState({
+    code: "",
+    name: "",
+    isActive: true,
+  });
 
-  const openEditActivity = (act: any) => {
-    setEditActivityId(act.id);
-    setActivityForm({
-      code: act.code,
-      name: act.name,
-      description: act.description || "",
-      billingType: act.billingType,
-      isActive: act.isActive,
-    });
-    setErrorMsg("");
-    setSuccessMsg("");
-    setIsModalOpen(true);
-  };
+  // Location Form
+  const [editLocationId, setEditLocationId] = useState<string | null>(null);
+  const [locationForm, setLocationForm] = useState({
+    code: "",
+    name: "",
+    isActive: true,
+  });
+
+  // Category Form
+  const [editCategoryId, setEditCategoryId] = useState<string | null>(null);
+  const [categoryForm, setCategoryForm] = useState({
+    code: "",
+    name: "",
+    isActive: true,
+  });
+
+
 
   const openAddLeave = () => {
     setEditLeaveId(null);
@@ -221,34 +217,55 @@ export default function LookupsManagementClient({
     setIsModalOpen(true);
   };
 
-  const handleActivitySubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const openAddShift = () => {
+    setEditShiftId(null);
+    setShiftForm({ code: "", name: "", isActive: true });
     setErrorMsg("");
     setSuccessMsg("");
-
-    if (!activityForm.code || !activityForm.name) {
-      setErrorMsg("Code and name are required.");
-      return;
-    }
-
-    startTransition(async () => {
-      const res = await upsertActivityType({
-        id: editActivityId || undefined,
-        ...activityForm,
-        billingType: activityForm.billingType as any,
-      });
-
-      if (res.success) {
-        setSuccessMsg("Activity type saved successfully!");
-        setTimeout(() => {
-          setIsModalOpen(false);
-          window.location.reload();
-        }, 1000);
-      } else {
-        setErrorMsg(res.error || "Failed to save activity type.");
-      }
-    });
+    setIsModalOpen(true);
   };
+
+  const openEditShift = (item: any) => {
+    setEditShiftId(item.id);
+    setShiftForm({ code: item.code, name: item.name, isActive: item.isActive });
+    setErrorMsg("");
+    setSuccessMsg("");
+    setIsModalOpen(true);
+  };
+
+  const openAddLocation = () => {
+    setEditLocationId(null);
+    setLocationForm({ code: "", name: "", isActive: true });
+    setErrorMsg("");
+    setSuccessMsg("");
+    setIsModalOpen(true);
+  };
+
+  const openEditLocation = (item: any) => {
+    setEditLocationId(item.id);
+    setLocationForm({ code: item.code, name: item.name, isActive: item.isActive });
+    setErrorMsg("");
+    setSuccessMsg("");
+    setIsModalOpen(true);
+  };
+
+  const openAddCategory = () => {
+    setEditCategoryId(null);
+    setCategoryForm({ code: "", name: "", isActive: true });
+    setErrorMsg("");
+    setSuccessMsg("");
+    setIsModalOpen(true);
+  };
+
+  const openEditCategory = (item: any) => {
+    setEditCategoryId(item.id);
+    setCategoryForm({ code: item.code, name: item.name, isActive: item.isActive });
+    setErrorMsg("");
+    setSuccessMsg("");
+    setIsModalOpen(true);
+  };
+
+
 
   const handleLeaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -306,39 +323,137 @@ export default function LookupsManagementClient({
     });
   };
 
+  const handleShiftSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    setSuccessMsg("");
+
+    if (!shiftForm.code || !shiftForm.name) {
+      setErrorMsg("Code and name are required.");
+      return;
+    }
+
+    startTransition(async () => {
+      const res = await upsertShiftOption({
+        id: editShiftId || undefined,
+        ...shiftForm,
+      });
+
+      if (res.success) {
+        setSuccessMsg("Shift option saved successfully!");
+        setTimeout(() => {
+          setIsModalOpen(false);
+          window.location.reload();
+        }, 1000);
+      } else {
+        setErrorMsg(res.error || "Failed to save shift option.");
+      }
+    });
+  };
+
+  const handleLocationSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    setSuccessMsg("");
+
+    if (!locationForm.code || !locationForm.name) {
+      setErrorMsg("Code and name are required.");
+      return;
+    }
+
+    startTransition(async () => {
+      const res = await upsertLocationOption({
+        id: editLocationId || undefined,
+        ...locationForm,
+      });
+
+      if (res.success) {
+        setSuccessMsg("Location option saved successfully!");
+        setTimeout(() => {
+          setIsModalOpen(false);
+          window.location.reload();
+        }, 1000);
+      } else {
+        setErrorMsg(res.error || "Failed to save location option.");
+      }
+    });
+  };
+
+  const handleCategorySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg("");
+    setSuccessMsg("");
+
+    if (!categoryForm.code || !categoryForm.name) {
+      setErrorMsg("Code and name are required.");
+      return;
+    }
+
+    startTransition(async () => {
+      const res = await upsertCategoryOption({
+        id: editCategoryId || undefined,
+        ...categoryForm,
+      });
+
+      if (res.success) {
+        setSuccessMsg("Category option saved successfully!");
+        setTimeout(() => {
+          setIsModalOpen(false);
+          window.location.reload();
+        }, 1000);
+      } else {
+        setErrorMsg(res.error || "Failed to save category option.");
+      }
+    });
+  };
+
   const counts: Record<TabKey, number> = {
-    activity: initialActivityTypes.length,
     leave: initialLeaveTypes.length,
     currency: initialCurrencies.length,
+    shift: initialShifts.length,
+    location: initialLocations.length,
+    category: initialCategories.length,
   };
 
   const addHandlers: Record<TabKey, () => void> = {
-    activity: openAddActivity,
     leave: openAddLeave,
     currency: openAddCurrency,
+    shift: openAddShift,
+    location: openAddLocation,
+    category: openAddCategory,
   };
 
   const addLabels: Record<TabKey, string> = {
-    activity: "Add Activity",
     leave: "Add Leave Type",
     currency: "Add Currency",
+    shift: "Add Shift",
+    location: "Add Location",
+    category: "Add Category",
   };
 
   const activeMeta = TABS.find((t) => t.key === activeTab)!;
   const DialogIcon = activeMeta.icon;
 
   const dialogTitle =
-    activeTab === "activity"
-      ? editActivityId
-        ? "Edit activity type"
-        : "Add activity type"
-      : activeTab === "leave"
+    activeTab === "leave"
       ? editLeaveId
         ? "Edit leave type"
         : "Add leave type"
-      : editCurrencyId
-      ? "Edit currency"
-      : "Add currency";
+      : activeTab === "currency"
+      ? editCurrencyId
+        ? "Edit currency"
+        : "Add currency"
+      : activeTab === "shift"
+      ? editShiftId
+        ? "Edit shift option"
+        : "Add shift option"
+      : activeTab === "location"
+      ? editLocationId
+        ? "Edit location option"
+        : "Add location option"
+      : editCategoryId
+      ? "Edit category option"
+      : "Add category option";
 
   return (
     <div className="space-y-5">
@@ -385,75 +500,7 @@ export default function LookupsManagementClient({
         </Button>
       </div>
 
-      {/* ACTIVITY TYPES PANEL */}
-      {activeTab === "activity" && (
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableHead className={headCls}>Code</TableHead>
-                  <TableHead className={headCls}>Activity</TableHead>
-                  <TableHead className={headCls}>Billing</TableHead>
-                  <TableHead className={headCls}>Status</TableHead>
-                  <TableHead className={cn(headCls, "text-right")}>
-                    Actions
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {initialActivityTypes.length === 0 ? (
-                  <EmptyRow colSpan={5} label="No activity types yet." />
-                ) : (
-                  initialActivityTypes.map((act) => (
-                    <TableRow key={act.id} className="border-border">
-                      <TableCell className="font-clock text-xs font-medium uppercase tracking-[0.08em] text-foreground">
-                        {act.code}
-                      </TableCell>
-                      <TableCell>
-                        <div className="font-medium text-foreground">
-                          {act.name}
-                        </div>
-                        {act.description && (
-                          <div className="text-xs text-muted-foreground">
-                            {act.description}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            act.billingType === "BILLABLE"
-                              ? "border-primary/30 bg-primary/10 text-primary"
-                              : "border-border bg-muted text-muted-foreground"
-                          )}
-                        >
-                          {act.billingType === "BILLABLE"
-                            ? "Billable"
-                            : "Non-billable"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge active={act.isActive} />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => openEditActivity(act)}
-                        >
-                          <Edit2 /> Edit
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
-      )}
+
 
       {/* LEAVE TYPES PANEL */}
       {activeTab === "leave" && (
@@ -583,6 +630,132 @@ export default function LookupsManagementClient({
         </div>
       )}
 
+      {/* SHIFTS PANEL */}
+      {activeTab === "shift" && (
+        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableHead className={headCls}>Code</TableHead>
+                  <TableHead className={headCls}>Name</TableHead>
+                  <TableHead className={headCls}>Status</TableHead>
+                  <TableHead className={cn(headCls, "text-right")}>Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {initialShifts.length === 0 ? (
+                  <EmptyRow colSpan={4} label="No shifts yet." />
+                ) : (
+                  initialShifts.map((s) => (
+                    <TableRow key={s.id} className="border-border">
+                      <TableCell className="font-clock text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                        {s.code}
+                      </TableCell>
+                      <TableCell className="font-medium text-foreground">
+                        {s.name}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge active={s.isActive} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="outline" size="sm" onClick={() => openEditShift(s)}>
+                          <Edit2 /> Edit
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
+
+      {/* LOCATIONS PANEL */}
+      {activeTab === "location" && (
+        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableHead className={headCls}>Code</TableHead>
+                  <TableHead className={headCls}>Name</TableHead>
+                  <TableHead className={headCls}>Status</TableHead>
+                  <TableHead className={cn(headCls, "text-right")}>Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {initialLocations.length === 0 ? (
+                  <EmptyRow colSpan={4} label="No locations yet." />
+                ) : (
+                  initialLocations.map((l) => (
+                    <TableRow key={l.id} className="border-border">
+                      <TableCell className="font-clock text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                        {l.code}
+                      </TableCell>
+                      <TableCell className="font-medium text-foreground">
+                        {l.name}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge active={l.isActive} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="outline" size="sm" onClick={() => openEditLocation(l)}>
+                          <Edit2 /> Edit
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
+
+      {/* CATEGORIES PANEL */}
+      {activeTab === "category" && (
+        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableHead className={headCls}>Code</TableHead>
+                  <TableHead className={headCls}>Name</TableHead>
+                  <TableHead className={headCls}>Status</TableHead>
+                  <TableHead className={cn(headCls, "text-right")}>Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {initialCategories.length === 0 ? (
+                  <EmptyRow colSpan={4} label="No categories yet." />
+                ) : (
+                  initialCategories.map((c) => (
+                    <TableRow key={c.id} className="border-border">
+                      <TableCell className="font-clock text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                        {c.code}
+                      </TableCell>
+                      <TableCell className="font-medium text-foreground">
+                        {c.name}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge active={c.isActive} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="outline" size="sm" onClick={() => openEditCategory(c)}>
+                          <Edit2 /> Edit
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
+
       {/* COMBINED MODAL */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
         <DialogContent className="sm:max-w-md">
@@ -592,8 +765,6 @@ export default function LookupsManagementClient({
               {dialogTitle}
             </DialogTitle>
             <DialogDescription>
-              {activeTab === "activity" &&
-                "Billing type is inherited by every timesheet entry of this activity."}
               {activeTab === "leave" &&
                 "Leave codes are scoped to an operating country."}
               {activeTab === "currency" &&
@@ -601,86 +772,7 @@ export default function LookupsManagementClient({
             </DialogDescription>
           </DialogHeader>
 
-          {/* Activity form */}
-          {activeTab === "activity" && (
-            <form onSubmit={handleActivitySubmit} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label className={fieldLabel}>Activity Code *</Label>
-                <Input
-                  required
-                  value={activityForm.code}
-                  onChange={(e) =>
-                    setActivityForm((p) => ({ ...p, code: e.target.value }))
-                  }
-                  placeholder="DEV, MEET"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className={fieldLabel}>Name *</Label>
-                <Input
-                  required
-                  value={activityForm.name}
-                  onChange={(e) =>
-                    setActivityForm((p) => ({ ...p, name: e.target.value }))
-                  }
-                  placeholder="Development, Client Meeting"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className={fieldLabel}>Billing Type</Label>
-                <Select
-                  value={activityForm.billingType}
-                  onValueChange={(v) =>
-                    setActivityForm((p) => ({ ...p, billingType: v }))
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="BILLABLE">Billable</SelectItem>
-                    <SelectItem value="NON_BILLABLE">Non-Billable</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label className={fieldLabel}>Description</Label>
-                <Textarea
-                  value={activityForm.description}
-                  onChange={(e) =>
-                    setActivityForm((p) => ({
-                      ...p,
-                      description: e.target.value,
-                    }))
-                  }
-                  rows={2}
-                />
-              </div>
-              <ActiveToggle
-                checked={activityForm.isActive}
-                onChange={(v) =>
-                  setActivityForm((p) => ({ ...p, isActive: v }))
-                }
-              />
 
-              <FormMessages errorMsg={errorMsg} successMsg={successMsg} />
-
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsModalOpen(false)}
-                  disabled={isPending}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isPending}>
-                  {isPending && <Loader2 className="animate-spin" />}
-                  Save Activity
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
 
           {/* Leave form */}
           {activeTab === "leave" && (
@@ -832,6 +924,153 @@ export default function LookupsManagementClient({
                 <Button type="submit" disabled={isPending}>
                   {isPending && <Loader2 className="animate-spin" />}
                   Save Currency
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+
+          {/* Shift form */}
+          {activeTab === "shift" && (
+            <form onSubmit={handleShiftSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label className={fieldLabel}>Shift Code *</Label>
+                <Input
+                  required
+                  value={shiftForm.code}
+                  onChange={(e) =>
+                    setShiftForm((p) => ({ ...p, code: e.target.value.toUpperCase() }))
+                  }
+                  placeholder="DAY, NIGHT"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className={fieldLabel}>Shift Name *</Label>
+                <Input
+                  required
+                  value={shiftForm.name}
+                  onChange={(e) =>
+                    setShiftForm((p) => ({ ...p, name: e.target.value }))
+                  }
+                  placeholder="Day Shift, Night Shift"
+                />
+              </div>
+              <ActiveToggle
+                checked={shiftForm.isActive}
+                onChange={(v) =>
+                  setShiftForm((p) => ({ ...p, isActive: v }))
+                }
+              />
+              <FormMessages errorMsg={errorMsg} successMsg={successMsg} />
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsModalOpen(false)}
+                  disabled={isPending}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isPending}>
+                  {isPending && <Loader2 className="animate-spin" />}
+                  Save Shift
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+
+          {/* Location form */}
+          {activeTab === "location" && (
+            <form onSubmit={handleLocationSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label className={fieldLabel}>Location Code *</Label>
+                <Input
+                  required
+                  value={locationForm.code}
+                  onChange={(e) =>
+                    setLocationForm((p) => ({ ...p, code: e.target.value.toUpperCase() }))
+                  }
+                  placeholder="OFFSHORE, ONSITE"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className={fieldLabel}>Location Name *</Label>
+                <Input
+                  required
+                  value={locationForm.name}
+                  onChange={(e) =>
+                    setLocationForm((p) => ({ ...p, name: e.target.value }))
+                  }
+                  placeholder="Offshore, Onsite"
+                />
+              </div>
+              <ActiveToggle
+                checked={locationForm.isActive}
+                onChange={(v) =>
+                  setLocationForm((p) => ({ ...p, isActive: v }))
+                }
+              />
+              <FormMessages errorMsg={errorMsg} successMsg={successMsg} />
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsModalOpen(false)}
+                  disabled={isPending}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isPending}>
+                  {isPending && <Loader2 className="animate-spin" />}
+                  Save Location
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+
+          {/* Category form */}
+          {activeTab === "category" && (
+            <form onSubmit={handleCategorySubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label className={fieldLabel}>Category Code *</Label>
+                <Input
+                  required
+                  value={categoryForm.code}
+                  onChange={(e) =>
+                    setCategoryForm((p) => ({ ...p, code: e.target.value.toUpperCase() }))
+                  }
+                  placeholder="BENCH, PROJECT_DELIVERY"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className={fieldLabel}>Category Name *</Label>
+                <Input
+                  required
+                  value={categoryForm.name}
+                  onChange={(e) =>
+                    setCategoryForm((p) => ({ ...p, name: e.target.value }))
+                  }
+                  placeholder="Bench, Project Delivery"
+                />
+              </div>
+              <ActiveToggle
+                checked={categoryForm.isActive}
+                onChange={(v) =>
+                  setCategoryForm((p) => ({ ...p, isActive: v }))
+                }
+              />
+              <FormMessages errorMsg={errorMsg} successMsg={successMsg} />
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsModalOpen(false)}
+                  disabled={isPending}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isPending}>
+                  {isPending && <Loader2 className="animate-spin" />}
+                  Save Category
                 </Button>
               </DialogFooter>
             </form>

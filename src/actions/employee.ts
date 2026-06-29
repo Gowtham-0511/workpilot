@@ -21,14 +21,14 @@ import { z } from "zod";
 
 const TimesheetEntrySchema = z.object({
   dayId: z.string().min(1, "Day is required"),
-  projectId: z.string().nullable(),
-  projectActivityId: z.string().nullable().optional(),
-  activityTypeId: z.string().nullable().optional(),
+  projectId: z.string().min(1, "Project is required"),
+  projectActivityId: z.string().min(1, "Activity is required"),
+  billingType: z.enum(["BILLABLE", "NON_BILLABLE"]),
   hours: z.number().min(0).max(24),
   description: z.string().min(1, "Description is required"),
-  workLocation: z.nativeEnum(WorkLocation),
-  shift: z.nativeEnum(Shift),
-  category: z.nativeEnum(EntryCategory),
+  workLocationId: z.string().min(1, "Location is required"),
+  shiftId: z.string().min(1, "Shift is required"),
+  categoryId: z.string().min(1, "Category is required"),
   workItemId: z.string().nullable().optional(),
 });
 
@@ -623,7 +623,9 @@ export async function getTimesheetForWeek(
               include: {
                 project: true,
                 projectActivity: true,
-                activityType: true,
+                workLocation: true,
+                shift: true,
+                category: true,
               },
               where: { isActive: true },
             },
@@ -672,7 +674,9 @@ export async function getTimesheetForWeek(
                 include: {
                   project: true,
                   projectActivity: true,
-                  activityType: true,
+                  workLocation: true,
+                  shift: true,
+                  category: true,
                 },
                 where: { isActive: true },
               },
@@ -867,12 +871,6 @@ export async function getTimesheetForWeek(
       orderBy: { name: "asc" },
     });
 
-    // Get activity types
-    const activityTypes = await prisma.activityType.findMany({
-      where: { isActive: true },
-      orderBy: { name: "asc" },
-    });
-
     // Calculate totals
     const totalLoggedHours = header.days.reduce(
       (sum, d) => sum + Number(d.loggedHours),
@@ -880,6 +878,21 @@ export async function getTimesheetForWeek(
     );
 
     const isOverdue = header.status === TimesheetStatus.DRAFT && new Date(header.weekEnd) < new Date();
+
+    const [shiftOptions, locationOptions, categoryOptions] = await Promise.all([
+      prisma.shiftOption.findMany({
+        where: { isActive: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.locationOption.findMany({
+        where: { isActive: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.categoryOption.findMany({
+        where: { isActive: true },
+        orderBy: { name: "asc" },
+      }),
+    ]);
     
     return {
       success: true,
@@ -906,13 +919,15 @@ export async function getTimesheetForWeek(
             projectName: e.project?.name || null,
             projectActivityId: e.projectActivityId,
             projectActivityName: e.projectActivity?.name || null,
-            activityTypeId: e.activityTypeId,
-            activityTypeName: e.activityType?.name || null,
+            billingType: e.billingType,
             hours: Number(e.hours),
             description: e.description,
-            workLocation: e.workLocation,
-            shift: e.shift,
-            category: e.category,
+            workLocation: e.workLocation?.code || "OFFSHORE",
+            shift: e.shift?.code || "DAY",
+            category: e.category?.code || "PROJECT_DELIVERY",
+            workLocationId: e.workLocationId,
+            shiftId: e.shiftId,
+            categoryId: e.categoryId,
             workItemId: e.workItemId,
           })),
         })),
@@ -923,11 +938,20 @@ export async function getTimesheetForWeek(
           name: pa.name,
           billingType: pa.billingType,
         })),
-        activityTypes: activityTypes.map((at) => ({
-          id: at.id,
-          code: at.code,
-          name: at.name,
-          billingType: at.billingType,
+        shiftOptions: shiftOptions.map((so) => ({
+          id: so.id,
+          code: so.code,
+          name: so.name,
+        })),
+        locationOptions: locationOptions.map((lo) => ({
+          id: lo.id,
+          code: lo.code,
+          name: lo.name,
+        })),
+        categoryOptions: categoryOptions.map((co) => ({
+          id: co.id,
+          code: co.code,
+          name: co.name,
         })),
         isBench,
         weeklyHours,
@@ -966,7 +990,11 @@ export async function saveTimesheetDraft(formData: unknown) {
       return { success: false, error: "Timesheet not found" };
     }
 
-    if (header.status !== TimesheetStatus.DRAFT && header.status !== TimesheetStatus.RETURNED) {
+    if (
+      header.status !== TimesheetStatus.DRAFT &&
+      header.status !== TimesheetStatus.RETURNED &&
+      header.status !== TimesheetStatus.OVERDUE
+    ) {
       return {
         success: false,
         error: "Timesheet cannot be edited in its current status",
@@ -987,13 +1015,13 @@ export async function saveTimesheetDraft(formData: unknown) {
         data: entries.map((e) => ({
           dayId: e.dayId,
           projectId: e.projectId,
-          projectActivityId: e.projectActivityId || null,
-          activityTypeId: e.activityTypeId || null,
+          projectActivityId: e.projectActivityId,
+          billingType: e.billingType,
           hours: e.hours,
           description: e.description,
-          workLocation: e.workLocation,
-          shift: e.shift,
-          category: e.category,
+          workLocationId: e.workLocationId,
+          shiftId: e.shiftId,
+          categoryId: e.categoryId,
           approvalStatus: ApprovalStatus.PENDING,
           workItemId: e.workItemId || null,
         })),
@@ -1060,7 +1088,11 @@ export async function submitTimesheet(timesheetHeaderId: string) {
       return { success: false, error: "Timesheet not found" };
     }
 
-    if (header.status !== TimesheetStatus.DRAFT && header.status !== TimesheetStatus.RETURNED) {
+    if (
+      header.status !== TimesheetStatus.DRAFT &&
+      header.status !== TimesheetStatus.RETURNED &&
+      header.status !== TimesheetStatus.OVERDUE
+    ) {
       return {
         success: false,
         error: "Timesheet cannot be submitted in its current status",

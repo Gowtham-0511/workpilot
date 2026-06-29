@@ -94,7 +94,8 @@ export default function DashboardShell({
   const otherRoles = userRoles.filter(
     (ur) => {
       const name = ur.role.name.toLowerCase();
-      return name !== "tmg" && name.replace(/\s+/g, "-") !== roleKey;
+      const isViewingWorkspace = roleKey === "approval-workspace" && (name === "delivery manager" || name === "delivery_manager" || name === "tmg" || name === "approver");
+      return name !== "tmg" && !isViewingWorkspace && name.replace(/\s+/g, "-") !== roleKey;
     }
   );
 
@@ -247,7 +248,12 @@ export default function DashboardShell({
                   Main dashboard
                 </Link>
                 {otherRoles.map((ur) => {
-                  const slug = ur.role.name.toLowerCase().replace(/\s+/g, "-");
+                  let slug = ur.role.name.toLowerCase().replace(/\s+/g, "-");
+                  let displayName = ur.role.name;
+                  if (slug === "delivery-manager" || slug === "delivery_manager" || slug === "tmg" || slug === "approver") {
+                    slug = "approval-workspace";
+                    displayName = "Approver";
+                  }
                   return (
                     <Link
                       key={ur.role.name}
@@ -256,7 +262,7 @@ export default function DashboardShell({
                       className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs capitalize text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                     >
                       <span className="size-1.5 rounded-full bg-primary" />
-                      {ur.role.name} view
+                      {displayName} view
                     </Link>
                   );
                 })}

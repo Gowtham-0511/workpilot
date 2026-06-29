@@ -59,13 +59,7 @@ const ProjectRoleValidation = z.object({
   isActive: z.boolean(),
 });
 
-const ActivityTypeValidation = z.object({
-  code: z.string().min(2, "Activity code must be at least 2 characters").toUpperCase(),
-  name: z.string().min(2, "Activity name must be at least 2 characters"),
-  description: z.string().optional().nullable(),
-  billingType: z.enum(["BILLABLE", "NON_BILLABLE"]),
-  isActive: z.boolean(),
-});
+
 
 const RoleValidation = z.object({
   name: z.string().min(2, "Role name must be at least 2 characters"),
@@ -624,58 +618,7 @@ export async function upsertRole(data: {
 // SYSTEM LOOKUP ACTIONS (ACTIVITY TYPES, LEAVE TYPES, CURRENCIES)
 // ----------------------------------------------------
 
-export async function upsertActivityType(data: {
-  id?: string;
-  code: string;
-  name: string;
-  description?: string;
-  billingType: BillingType;
-  isActive: boolean;
-}) {
-  try {
-    const validated = ActivityTypeValidation.parse(data);
 
-    // Check code uniqueness
-    const existing = await prisma.activityType.findUnique({
-      where: { code: validated.code },
-    });
-    if (existing && existing.id !== data.id) {
-      return { success: false, error: `Activity code '${validated.code}' already exists.` };
-    }
-
-    let activityType;
-    if (data.id) {
-      activityType = await prisma.activityType.update({
-        where: { id: data.id },
-        data: {
-          code: validated.code,
-          name: validated.name,
-          description: validated.description || null,
-          billingType: validated.billingType,
-          isActive: validated.isActive,
-        },
-      });
-    } else {
-      activityType = await prisma.activityType.create({
-        data: {
-          code: validated.code,
-          name: validated.name,
-          description: validated.description || null,
-          billingType: validated.billingType,
-          isActive: validated.isActive,
-        },
-      });
-    }
-    revalidatePath("/dashboard/admin/lookups");
-    return { success: true, activityType };
-  } catch (error: any) {
-    console.error("upsertActivityType error:", error);
-    if (error instanceof z.ZodError) {
-      return { success: false, error: error.issues[0]?.message || "Validation failed" };
-    }
-    return { success: false, error: error.message || "An error occurred" };
-  }
-}
 
 export async function upsertLeaveType(data: {
   id?: string;
@@ -1500,6 +1443,127 @@ export async function bulkUpdateReportingManagers(employeeIds: string[], manager
     return { success: true };
   } catch (error: any) {
     console.error("bulkUpdateReportingManagers error:", error);
+    return { success: false, error: error.message || "An error occurred" };
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Dynamic Timesheet Lookups
+// ─────────────────────────────────────────────────────────────────────────────
+
+const ShiftValidation = z.object({
+  id: z.string().optional(),
+  code: z.string().min(2, "Shift code must be at least 2 characters").toUpperCase(),
+  name: z.string().min(2, "Shift name must be at least 2 characters"),
+  isActive: z.boolean(),
+});
+
+const LocationValidation = z.object({
+  id: z.string().optional(),
+  code: z.string().min(2, "Location code must be at least 2 characters").toUpperCase(),
+  name: z.string().min(2, "Location name must be at least 2 characters"),
+  isActive: z.boolean(),
+});
+
+const CategoryValidation = z.object({
+  id: z.string().optional(),
+  code: z.string().min(2, "Category code must be at least 2 characters").toUpperCase(),
+  name: z.string().min(2, "Category name must be at least 2 characters"),
+  isActive: z.boolean(),
+});
+
+export async function upsertShiftOption(formData: unknown) {
+  try {
+    const parsed = ShiftValidation.safeParse(formData);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: parsed.error.issues.map((i) => i.message).join(", "),
+      };
+    }
+
+    const { id, code, name, isActive } = parsed.data;
+
+    if (id) {
+      await prisma.shiftOption.update({
+        where: { id },
+        data: { code, name, isActive },
+      });
+    } else {
+      await prisma.shiftOption.create({
+        data: { code, name, isActive },
+      });
+    }
+
+    revalidatePath("/dashboard/finance/lookups");
+    revalidatePath("/dashboard/admin/lookups");
+    return { success: true };
+  } catch (error: any) {
+    console.error("upsertShiftOption error:", error);
+    return { success: false, error: error.message || "An error occurred" };
+  }
+}
+
+export async function upsertLocationOption(formData: unknown) {
+  try {
+    const parsed = LocationValidation.safeParse(formData);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: parsed.error.issues.map((i) => i.message).join(", "),
+      };
+    }
+
+    const { id, code, name, isActive } = parsed.data;
+
+    if (id) {
+      await prisma.locationOption.update({
+        where: { id },
+        data: { code, name, isActive },
+      });
+    } else {
+      await prisma.locationOption.create({
+        data: { code, name, isActive },
+      });
+    }
+
+    revalidatePath("/dashboard/finance/lookups");
+    revalidatePath("/dashboard/admin/lookups");
+    return { success: true };
+  } catch (error: any) {
+    console.error("upsertLocationOption error:", error);
+    return { success: false, error: error.message || "An error occurred" };
+  }
+}
+
+export async function upsertCategoryOption(formData: unknown) {
+  try {
+    const parsed = CategoryValidation.safeParse(formData);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: parsed.error.issues.map((i) => i.message).join(", "),
+      };
+    }
+
+    const { id, code, name, isActive } = parsed.data;
+
+    if (id) {
+      await prisma.categoryOption.update({
+        where: { id },
+        data: { code, name, isActive },
+      });
+    } else {
+      await prisma.categoryOption.create({
+        data: { code, name, isActive },
+      });
+    }
+
+    revalidatePath("/dashboard/finance/lookups");
+    revalidatePath("/dashboard/admin/lookups");
+    return { success: true };
+  } catch (error: any) {
+    console.error("upsertCategoryOption error:", error);
     return { success: false, error: error.message || "An error occurred" };
   }
 }

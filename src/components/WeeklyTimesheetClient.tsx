@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition, useCallback } from "react";
+import { useState, useTransition, useCallback, useEffect } from "react";
 import { cn } from "@/lib/utils";
 import {
   saveTimesheetDraft,
   submitTimesheet,
   getTimesheetForWeek,
+  applyLeave,
 } from "@/actions/employee";
 import {
   ChevronLeft,
@@ -22,7 +23,18 @@ import {
   Info,
   CalendarRange,
   CircleCheck,
+  Lock,
+  CalendarClock,
+  X,
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -30,17 +42,19 @@ import {
 
 interface TimesheetEntry {
   id?: string;
-  projectId: string | null;
+  projectId: string;
   projectName?: string | null;
-  projectActivityId?: string | null;
+  projectActivityId: string;
   projectActivityName?: string | null;
-  activityTypeId: string | null;
-  activityTypeName?: string | null;
+  billingType: "BILLABLE" | "NON_BILLABLE";
   hours: number;
   description: string;
   workLocation?: string;
   shift?: string;
   category?: string;
+  workLocationId?: string | null;
+  shiftId?: string | null;
+  categoryId?: string | null;
   workItemId?: string | null;
 }
 
@@ -85,17 +99,33 @@ interface ProjectActivityOption {
   billingType: string;
 }
 
+export interface LeaveTypeOption {
+  id: string;
+  code: string;
+  name: string;
+  isPaid: boolean;
+}
+
+interface OptionItem {
+  id: string;
+  code: string;
+  name: string;
+}
+
 interface WeeklyTimesheetClientProps {
   initialHeader: TimesheetHeader;
   initialDays: TimesheetDay[];
   allocatedProjects: ProjectOption[];
   projectActivities: ProjectActivityOption[];
-  activityTypes: ActivityTypeOption[];
   isBench: boolean;
   weeklyHours: number;
   workingHoursPerDay: number;
   weekendDays: string[];
   employeeId: string;
+  leaveTypes: LeaveTypeOption[];
+  shiftOptions: OptionItem[];
+  locationOptions: OptionItem[];
+  categoryOptions: OptionItem[];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -124,6 +154,41 @@ function statusStyle(status: string) {
   }
 }
 
+/** Default focused day: today if it's in-week, else the first working day. */
+function computeDefaultDayIndex(
+  daysArr: TimesheetDay[],
+  weekendDays: string[]
+): number {
+  const todayStr = new Date().toDateString();
+  const todayIdx = daysArr.findIndex(
+    (d) => new Date(d.workDate).toDateString() === todayStr
+  );
+  if (todayIdx >= 0) return todayIdx;
+  const weekdayIdx = daysArr.findIndex((d) => {
+    const name = new Date(d.workDate)
+      .toLocaleDateString("en-US", { weekday: "long" })
+      .toLowerCase();
+    return !weekendDays.includes(name);
+  });
+  return weekdayIdx >= 0 ? weekdayIdx : 0;
+}
+
+function BillablePill({ billable }: { billable: boolean }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-clock text-[0.52rem] font-bold uppercase tracking-[0.1em]",
+        billable
+          ? "bg-success/12 text-success"
+          : "bg-muted text-muted-foreground"
+      )}
+    >
+      <span className="size-1 rounded-full bg-current" />
+      {billable ? "Billable" : "Non-billable"}
+    </span>
+  );
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Component
 // ─────────────────────────────────────────────────────────────────────────────
@@ -133,15 +198,21 @@ export default function WeeklyTimesheetClient({
   initialDays,
   allocatedProjects,
   projectActivities,
-  activityTypes,
   isBench,
   weeklyHours,
   workingHoursPerDay,
   weekendDays,
   employeeId,
+  leaveTypes,
+  shiftOptions = [],
+  locationOptions = [],
+  categoryOptions = [],
 }: WeeklyTimesheetClientProps) {
   const [header, setHeader] = useState<TimesheetHeader>(initialHeader);
   const [days, setDays] = useState<TimesheetDay[]>(initialDays);
+  const [selectedDayIndex, setSelectedDayIndex] = useState<number>(() =>
+    computeDefaultDayIndex(initialDays, weekendDays)
+  );
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<{
     type: "success" | "error";
@@ -149,7 +220,88 @@ export default function WeeklyTimesheetClient({
   } | null>(null);
   const [savingIndicator, setSavingIndicator] = useState(false);
 
-  const isEditable = header.status === "DRAFT" || header.status === "RETURNED";
+  // Leave request dialog states
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [leaveTypeId, setLeaveTypeId] = useState("");
+  const [leaveFromDate, setLeaveFromDate] = useState("");
+  const [leaveToDate, setLeaveToDate] = useState("");
+  const [leaveReason, setLeaveReason] = useState("");
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [leaveSuccess, setLeaveSuccess] = useState<string | null>(null);
+  const [isLeavePending, startLeaveTransition] = useTransition();
+
+  useEffect(() => {
+    if (leaveTypes.length > 0 && !leaveTypeId) {
+      setLeaveTypeId(leaveTypes[0].id);
+    }
+  }, [leaveTypes, leaveTypeId]);
+
+  const calculateLeaveDays = (from: string, to: string): number => {
+    if (!from || !to) return 0;
+    const start = new Date(from);
+    const end = new Date(to);
+    if (end < start) return 0;
+    let count = 0;
+    const cursor = new Date(start);
+    while (cursor <= end) {
+      const day = cursor.getDay();
+      if (day !== 0 && day !== 6) count++;
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return count;
+  };
+
+  const leaveTotalDays = calculateLeaveDays(leaveFromDate, leaveToDate);
+
+  const resetLeaveForm = () => {
+    setLeaveFromDate("");
+    setLeaveToDate("");
+    setLeaveReason("");
+    setLeaveError(null);
+    setLeaveSuccess(null);
+  };
+
+  const handleLeaveSubmit = () => {
+    setLeaveError(null);
+    setLeaveSuccess(null);
+
+    if (!leaveTypeId || !leaveFromDate || !leaveToDate) {
+      setLeaveError("Please fill all required fields.");
+      return;
+    }
+    if (leaveTotalDays <= 0) {
+      setLeaveError("The end date must be on or after the start date.");
+      return;
+    }
+
+    startLeaveTransition(async () => {
+      const result = await applyLeave({
+        employeeId,
+        leaveTypeId,
+        fromDate: leaveFromDate,
+        toDate: leaveToDate,
+        totalDays: leaveTotalDays,
+        reason: leaveReason || undefined,
+      });
+
+      if (result.success) {
+        setLeaveSuccess("Leave request submitted successfully.");
+        resetLeaveForm();
+        loadWeek(header.weekStart);
+        setTimeout(() => {
+          setLeaveModalOpen(false);
+          setLeaveSuccess(null);
+        }, 1500);
+      } else {
+        setLeaveError(result.error || "Failed to apply for leave.");
+      }
+    });
+  };
+
+  const isEditable =
+    header.status === "DRAFT" ||
+    header.status === "RETURNED" ||
+    header.status === "OVERDUE";
 
   // ─────────────────────────────────────────────────────────────────────────
   // Week Navigation
@@ -161,6 +313,9 @@ export default function WeeklyTimesheetClient({
       if (result.success && result.data) {
         setHeader(result.data.header);
         setDays(result.data.days);
+        setSelectedDayIndex(
+          computeDefaultDayIndex(result.data.days, weekendDays)
+        );
         setMessage(null);
       }
     });
@@ -184,11 +339,19 @@ export default function WeeklyTimesheetClient({
 
   const addEntry = (dayIndex: number) => {
     const newDays = [...days];
-    const defaultProjectId = allocatedProjects[0]?.id || null;
+    const defaultProjectId = allocatedProjects[0]?.id || "";
     const defaultProjectActivityId = defaultProjectId
       ? projectActivities.find((pa) => pa.projectId === defaultProjectId)?.id ||
-        null
-      : null;
+        ""
+      : "";
+
+    const defaultLocation = locationOptions.find((lo) => lo.code === "OFFSHORE") || locationOptions[0];
+    const defaultShift = shiftOptions.find((so) => so.code === "DAY") || shiftOptions[0];
+    const defaultCategory = categoryOptions.find((co) => co.code === (isBench ? "BENCH" : "PROJECT_DELIVERY")) || categoryOptions[0];
+
+    const defaultBillingType = defaultProjectId && defaultProjectActivityId
+      ? projectActivities.find((pa) => pa.id === defaultProjectActivityId)?.billingType || "BILLABLE"
+      : "BILLABLE";
 
     newDays[dayIndex] = {
       ...newDays[dayIndex],
@@ -197,12 +360,15 @@ export default function WeeklyTimesheetClient({
         {
           projectId: defaultProjectId,
           projectActivityId: defaultProjectActivityId,
-          activityTypeId: defaultProjectId ? null : activityTypes[0]?.id || null,
+          billingType: defaultBillingType as "BILLABLE" | "NON_BILLABLE",
           hours: 0,
           description: "",
-          workLocation: "OFFSHORE",
-          shift: "DAY",
-          category: isBench ? "BENCH" : "PROJECT_DELIVERY",
+          workLocation: defaultLocation?.code || "OFFSHORE",
+          shift: defaultShift?.code || "DAY",
+          category: defaultCategory?.code || (isBench ? "BENCH" : "PROJECT_DELIVERY"),
+          workLocationId: defaultLocation?.id || null,
+          shiftId: defaultShift?.id || null,
+          categoryId: defaultCategory?.id || null,
           workItemId: null,
         },
       ],
@@ -236,29 +402,41 @@ export default function WeeklyTimesheetClient({
       entry.hours =
         typeof value === "number" ? value : parseFloat(value as string) || 0;
     } else if (field === "projectId") {
-      entry.projectId = value as string | null;
+      entry.projectId = (value as string) || "";
       if (entry.projectId) {
         const firstAct = projectActivities.find(
           (pa) => pa.projectId === entry.projectId
         );
-        entry.projectActivityId = firstAct ? firstAct.id : null;
-        entry.activityTypeId = null;
+        entry.projectActivityId = firstAct ? firstAct.id : "";
+        if (firstAct) {
+          entry.billingType = firstAct.billingType as "BILLABLE" | "NON_BILLABLE";
+        }
       } else {
-        entry.projectActivityId = null;
-        entry.activityTypeId = activityTypes[0]?.id || null;
+        entry.projectActivityId = "";
       }
     } else if (field === "projectActivityId") {
-      entry.projectActivityId = value as string | null;
-    } else if (field === "activityTypeId") {
-      entry.activityTypeId = value as string | null;
+      entry.projectActivityId = (value as string) || "";
+      const act = projectActivities.find((pa) => pa.id === value);
+      if (act) {
+        entry.billingType = act.billingType as "BILLABLE" | "NON_BILLABLE";
+      }
+    } else if (field === "billingType") {
+      entry.billingType = value as "BILLABLE" | "NON_BILLABLE";
     } else if (field === "description") {
       entry.description = value as string;
-    } else if (field === "workLocation") {
-      entry.workLocation = value as string;
-    } else if (field === "shift") {
-      entry.shift = value as string;
-    } else if (field === "category") {
-      entry.category = value as string;
+    } else if (field === "workLocationId") {
+      entry.workLocationId = value as string | null;
+      // Keep workLocation string code in sync for components that might read it
+      const option = locationOptions.find((lo) => lo.id === value);
+      if (option) entry.workLocation = option.code;
+    } else if (field === "shiftId") {
+      entry.shiftId = value as string | null;
+      const option = shiftOptions.find((so) => so.id === value);
+      if (option) entry.shift = option.code;
+    } else if (field === "categoryId") {
+      entry.categoryId = value as string | null;
+      const option = categoryOptions.find((co) => co.id === value);
+      if (option) entry.category = option.code;
     } else if (field === "workItemId") {
       entry.workItemId = value as string | null;
     }
@@ -306,6 +484,13 @@ export default function WeeklyTimesheetClient({
     [workingHoursPerDay, weekendDays]
   );
 
+  const entryBillable = useCallback(
+    (entry: TimesheetEntry): boolean | null => {
+      return entry.billingType === "BILLABLE";
+    },
+    []
+  );
+
   const totalLoggedHours = days.reduce((sum, d) => sum + d.loggedHours, 0);
   const remainingHours = weeklyHours - totalLoggedHours;
   const hasValidationErrors = days.some(
@@ -331,14 +516,14 @@ export default function WeeklyTimesheetClient({
           .filter((e) => e.hours > 0 || e.description)
           .map((e) => ({
             dayId: day.id,
-            projectId: e.projectId,
-            projectActivityId: e.projectActivityId || null,
-            activityTypeId: e.activityTypeId || null,
+            projectId: e.projectId || "",
+            projectActivityId: e.projectActivityId || "",
+            billingType: e.billingType || "BILLABLE",
             hours: e.hours,
             description: e.description || "—",
-            workLocation: e.workLocation || "OFFSHORE",
-            shift: e.shift || "DAY",
-            category: e.category || "PROJECT_DELIVERY",
+            workLocationId: e.workLocationId || locationOptions.find((lo) => lo.code === "OFFSHORE")?.id || locationOptions[0]?.id || "",
+            shiftId: e.shiftId || shiftOptions.find((so) => so.code === "DAY")?.id || shiftOptions[0]?.id || "",
+            categoryId: e.categoryId || categoryOptions.find((co) => co.code === (isBench ? "BENCH" : "PROJECT_DELIVERY"))?.id || categoryOptions[0]?.id || "",
             workItemId: e.workItemId || null,
           }))
       );
@@ -373,9 +558,9 @@ export default function WeeklyTimesheetClient({
           .filter((e) => e.hours > 0)
           .map((e) => ({
             dayId: day.id,
-            projectId: e.projectId,
-            projectActivityId: e.projectActivityId || null,
-            activityTypeId: e.activityTypeId || null,
+            projectId: e.projectId || "",
+            projectActivityId: e.projectActivityId || "",
+            billingType: e.billingType || "BILLABLE",
             hours: e.hours,
             description: e.description || "—",
             workLocation: e.workLocation || "OFFSHORE",
@@ -434,15 +619,20 @@ export default function WeeklyTimesheetClient({
     return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   };
 
-  const scrollToDay = (i: number) => {
-    document
-      .getElementById(`ts-day-${i}`)
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const stepDay = (direction: "prev" | "next") => {
+    setSelectedDayIndex((i) =>
+      direction === "next"
+        ? Math.min(days.length - 1, i + 1)
+        : Math.max(0, i - 1)
+    );
   };
 
   // ─────────────────────────────────────────────────────────────────────────
   // Render
   // ─────────────────────────────────────────────────────────────────────────
+
+  const selectedDay = days[selectedDayIndex];
+  const todayStr = new Date(mountNow).toDateString();
 
   return (
     <div className="space-y-6">
@@ -467,9 +657,9 @@ export default function WeeklyTimesheetClient({
         </div>
       )}
 
-      {/* ── Command deck: week nav + overview ───────────────────────────── */}
+      {/* ── Command deck: week nav + day selector + overview ─────────────── */}
       <section
-        className="wp-rise relative overflow-hidden rounded-3xl border border-border bg-card p-5 shadow-xl shadow-primary/5 sm:p-6"
+        className="wp-rise relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-lg shadow-primary/5 sm:p-5"
         style={{ animationDelay: "100ms" }}
       >
         <div
@@ -488,12 +678,12 @@ export default function WeeklyTimesheetClient({
               onClick={() => navigateWeek("prev")}
               disabled={isPending}
               aria-label="Previous week"
-              className="inline-flex size-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-foreground disabled:opacity-50"
+              className="inline-flex size-8 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-foreground disabled:opacity-50"
             >
               <ChevronLeft className="size-4" />
             </button>
-            <div className="min-w-[12rem] text-center">
-              <h2 className="font-display text-lg font-bold tracking-tight text-foreground">
+            <div className="min-w-[10rem] text-center">
+              <h2 className="font-display text-base font-bold tracking-tight text-foreground">
                 {formatDate(header.weekStart)} – {formatDate(header.weekEnd)}
               </h2>
               <p className="font-clock text-[0.6rem] uppercase tracking-[0.16em] text-muted-foreground">
@@ -506,7 +696,7 @@ export default function WeeklyTimesheetClient({
               onClick={() => navigateWeek("next")}
               disabled={isPending}
               aria-label="Next week"
-              className="inline-flex size-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-foreground disabled:opacity-50"
+              className="inline-flex size-8 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-foreground disabled:opacity-50"
             >
               <ChevronRight className="size-4" />
             </button>
@@ -516,6 +706,146 @@ export default function WeeklyTimesheetClient({
             {isPending && (
               <Loader2 className="size-4 animate-spin text-primary" />
             )}
+
+            {/* Request Leave Modal */}
+            <Dialog open={leaveModalOpen} onOpenChange={setLeaveModalOpen}>
+              <DialogTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 font-clock text-[0.6rem] font-medium uppercase tracking-[0.14em] text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                >
+                  <CalendarClock className="size-3.5 text-primary" />
+                  Request Leave
+                </button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-[425px]">
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2 text-foreground">
+                    <CalendarClock className="size-5 text-primary" />
+                    Request Time Off
+                  </DialogTitle>
+                  <DialogDescription>
+                    Submit a leave request directly. Approved leaves will automatically reflect on your timesheet.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="grid gap-4 py-4">
+                  {/* Toast-like notifications inline in Dialog */}
+                  {(leaveSuccess || leaveError) && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className={cn(
+                        "flex items-center gap-2.5 rounded-xl border p-3 text-sm animate-in fade-in slide-in-from-top-1 duration-200",
+                        leaveSuccess
+                          ? "border-success/30 bg-success/8 text-success"
+                          : "border-destructive/30 bg-destructive/8 text-destructive"
+                      )}
+                    >
+                      {leaveSuccess ? (
+                        <CircleCheck className="size-4 shrink-0" />
+                      ) : (
+                        <AlertCircle className="size-4 shrink-0" />
+                      )}
+                      {leaveSuccess || leaveError}
+                    </div>
+                  )}
+
+                  <div className="grid gap-2">
+                    <span className={labelCls}>
+                      Leave type <span className="text-destructive">*</span>
+                    </span>
+                    <select
+                      value={leaveTypeId}
+                      onChange={(e) => setLeaveTypeId(e.target.value)}
+                      className={fieldCls}
+                    >
+                      {leaveTypes.map((lt) => (
+                        <option key={lt.id} value={lt.id}>
+                          {lt.name} {lt.isPaid ? "(Paid)" : "(Unpaid)"}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="grid gap-2">
+                      <span className={labelCls}>
+                        From <span className="text-destructive">*</span>
+                      </span>
+                      <input
+                        type="date"
+                        value={leaveFromDate}
+                        onChange={(e) => setLeaveFromDate(e.target.value)}
+                        className={cn(fieldCls, "dark:[color-scheme:dark]")}
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <span className={labelCls}>
+                        To <span className="text-destructive">*</span>
+                      </span>
+                      <input
+                        type="date"
+                        value={leaveToDate}
+                        min={leaveFromDate}
+                        onChange={(e) => setLeaveToDate(e.target.value)}
+                        className={cn(fieldCls, "dark:[color-scheme:dark]")}
+                      />
+                    </div>
+                  </div>
+
+                  {leaveTotalDays > 0 && (
+                    <div className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-primary">
+                      <CalendarDays className="size-4 shrink-0" />
+                      <span className="font-clock tabular-nums">
+                        {leaveTotalDays} working day{leaveTotalDays > 1 ? "s" : ""}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="grid gap-2">
+                    <span className={labelCls}>Reason</span>
+                    <textarea
+                      value={leaveReason}
+                      onChange={(e) => setLeaveReason(e.target.value)}
+                      rows={3}
+                      placeholder="Optional notes for your approver..."
+                      className={cn(
+                        fieldCls,
+                        "resize-none placeholder:text-muted-foreground/50"
+                      )}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-3 border-t border-border pt-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetLeaveForm();
+                      setLeaveModalOpen(false);
+                    }}
+                    className="rounded-xl border border-border px-4 py-2 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLeaveSubmit}
+                    disabled={isLeavePending || leaveTotalDays <= 0}
+                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:shadow-md hover:shadow-primary/30 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+                  >
+                    {isLeavePending ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Send className="size-3.5" />
+                    )}
+                    {isLeavePending ? "Submitting…" : "Submit"}
+                  </button>
+                </div>
+              </DialogContent>
+            </Dialog>
+
             {!isCurrentWeek && (
               <button
                 type="button"
@@ -539,8 +869,12 @@ export default function WeeklyTimesheetClient({
           </div>
         </div>
 
-        {/* Day-strip overview */}
-        <div className="relative mt-6 grid grid-cols-7 gap-1.5 sm:gap-3">
+        {/* Day selector strip — compact chips; click a day to edit it below */}
+        <div
+          role="tablist"
+          aria-label="Days of the week"
+          className="relative mt-4 grid grid-cols-7 gap-1.5 sm:gap-2"
+        >
           {days.map((day, i) => {
             const dayShort = new Date(day.workDate)
               .toLocaleDateString("en-US", { weekday: "short" })
@@ -548,6 +882,8 @@ export default function WeeklyTimesheetClient({
             const dateNum = new Date(day.workDate).getDate();
             const dayName = formatDate(day.workDate, "day").toLowerCase();
             const isWeekend = weekendDays.includes(dayName);
+            const isToday = new Date(day.workDate).toDateString() === todayStr;
+            const isSelected = i === selectedDayIndex;
             const ratio = Math.min(1, day.loggedHours / workingHoursPerDay);
             const v = getDayValidation(day);
 
@@ -567,69 +903,102 @@ export default function WeeklyTimesheetClient({
               <button
                 key={day.id}
                 type="button"
-                onClick={() => scrollToDay(i)}
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setSelectedDayIndex(i)}
                 className={cn(
-                  "group flex flex-col items-center gap-1.5 rounded-xl border p-2 transition-colors",
-                  isWeekend
-                    ? "border-transparent"
-                    : "border-border/60 hover:border-primary/40 hover:bg-accent/40"
+                  "group relative flex flex-col gap-1.5 rounded-xl border px-2 py-1.5 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                  isSelected
+                    ? "border-primary/50 bg-primary/[0.06] shadow-sm shadow-primary/10"
+                    : isWeekend
+                      ? "border-transparent hover:bg-accent/30"
+                      : "border-border/60 hover:border-primary/40 hover:bg-accent/40"
                 )}
               >
-                <span
-                  className={cn(
-                    "font-clock text-[0.56rem] font-medium uppercase tracking-[0.1em]",
-                    isWeekend ? "text-muted-foreground/50" : "text-muted-foreground"
-                  )}
-                >
-                  {dayShort}
-                </span>
-                <div className="relative flex h-14 w-5 items-end overflow-hidden rounded-full bg-muted">
-                  <div
-                    className={cn("w-full rounded-full transition-all duration-500", barColor)}
-                    style={{ height: `${Math.max(ratio * 100, day.loggedHours > 0 ? 12 : 0)}%` }}
-                  />
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className={cn(
+                      "flex items-center gap-1 font-clock text-[0.54rem] font-semibold uppercase tracking-[0.06em]",
+                      isSelected
+                        ? "text-primary"
+                        : isWeekend
+                          ? "text-muted-foreground/50"
+                          : "text-muted-foreground"
+                    )}
+                  >
+                    {dayShort}
+                    {isToday && (
+                      <span className="size-1 rounded-full bg-primary" />
+                    )}
+                  </span>
+                  <span className="font-clock text-[0.54rem] tabular-nums text-muted-foreground/40">
+                    {dateNum}
+                  </span>
                 </div>
                 <span
                   className={cn(
-                    "font-clock text-[0.62rem] font-semibold tabular-nums",
-                    day.loggedHours > 0 ? "text-foreground" : "text-muted-foreground/50"
+                    "font-clock text-sm font-semibold leading-none tabular-nums",
+                    day.loggedHours > 0
+                      ? "text-foreground"
+                      : "text-muted-foreground/40"
                   )}
                 >
                   {day.loggedHours}
+                  <span className="text-[0.6rem] font-normal text-muted-foreground/40">
+                    h
+                  </span>
                 </span>
-                <span className="font-clock text-[0.5rem] tabular-nums text-muted-foreground/40">
-                  {dateNum}
-                </span>
+                <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className={cn(
+                      "h-full rounded-full transition-all duration-500",
+                      barColor
+                    )}
+                    style={{
+                      width: `${Math.max(ratio * 100, day.loggedHours > 0 ? 14 : 0)}%`,
+                    }}
+                  />
+                </div>
               </button>
             );
           })}
         </div>
 
-        {/* Weekly totals + progress */}
-        <div className="relative mt-6 border-t border-border pt-5">
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-xl border border-border bg-muted/30 p-3">
-              <p className={labelCls}>Expected</p>
-              <p className="font-clock text-2xl font-semibold tabular-nums text-foreground">
+        {/* Weekly totals + progress — inline, no boxes */}
+        <div className="relative mt-4 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+          <div className="flex items-center gap-4 sm:gap-6">
+            <div>
+              <p className="font-clock text-[0.52rem] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                Expected
+              </p>
+              <p className="font-clock text-lg font-semibold tabular-nums text-foreground">
                 {weeklyHours}h
               </p>
             </div>
-            <div className="rounded-xl border border-border bg-muted/30 p-3">
-              <p className={labelCls}>Logged</p>
+            <span className="h-8 w-px bg-border" />
+            <div>
+              <p className="font-clock text-[0.52rem] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                Logged
+              </p>
               <p
                 className={cn(
-                  "font-clock text-2xl font-semibold tabular-nums",
-                  totalLoggedHours >= weeklyHours ? "text-success" : "text-primary"
+                  "font-clock text-lg font-semibold tabular-nums",
+                  totalLoggedHours >= weeklyHours
+                    ? "text-success"
+                    : "text-primary"
                 )}
               >
                 {totalLoggedHours}h
               </p>
             </div>
-            <div className="rounded-xl border border-border bg-muted/30 p-3">
-              <p className={labelCls}>Remaining</p>
+            <span className="h-8 w-px bg-border" />
+            <div>
+              <p className="font-clock text-[0.52rem] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                Remaining
+              </p>
               <p
                 className={cn(
-                  "font-clock text-2xl font-semibold tabular-nums",
+                  "font-clock text-lg font-semibold tabular-nums",
                   remainingHours > 0
                     ? "text-warning"
                     : remainingHours === 0
@@ -642,12 +1011,14 @@ export default function WeeklyTimesheetClient({
             </div>
           </div>
 
-          <div className="mt-4 flex items-center gap-3">
-            <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+          <div className="flex items-center gap-3 sm:max-w-sm sm:flex-1">
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted ring-1 ring-inset ring-border">
               <div
                 className={cn(
-                  "h-full rounded-full transition-all duration-700",
-                  totalLoggedHours >= weeklyHours ? "bg-success" : "bg-primary"
+                  "h-full rounded-full bg-gradient-to-r transition-all duration-700",
+                  totalLoggedHours >= weeklyHours
+                    ? "from-success to-chart-5"
+                    : "from-primary to-chart-3"
                 )}
                 style={{ width: `${weekPct}%` }}
               />
@@ -656,19 +1027,21 @@ export default function WeeklyTimesheetClient({
               {weekPct}%
             </span>
           </div>
-          {remainingHours > 0 && isEditable && (
-            <p className="mt-2.5 flex items-center gap-1.5 text-xs text-warning">
-              <AlertCircle className="size-3.5" />
-              Log {remainingHours} more hour{remainingHours !== 1 ? "s" : ""} to
-              unlock submit.
-            </p>
-          )}
         </div>
+        {remainingHours > 0 && isEditable && (
+          <p className="relative mt-2.5 flex items-center gap-1.5 text-xs text-warning">
+            <AlertCircle className="size-3.5" />
+            Log {remainingHours} more hour{remainingHours !== 1 ? "s" : ""} to
+            unlock submit.
+          </p>
+        )}
       </section>
 
-      {/* ── Daily entries ───────────────────────────────────────────────── */}
-      <div className="space-y-4">
-        {days.map((day, dayIndex) => {
+      {/* ── Focused day panel ───────────────────────────────────────────── */}
+      {selectedDay &&
+        (() => {
+          const day = selectedDay;
+          const dayIndex = selectedDayIndex;
           const dayName = formatDate(day.workDate, "day");
           const dateStr = formatDate(day.workDate, "full");
           const isWeekend = weekendDays.includes(dayName.toLowerCase());
@@ -681,21 +1054,20 @@ export default function WeeklyTimesheetClient({
 
           return (
             <section
-              key={day.id}
-              id={`ts-day-${dayIndex}`}
               className={cn(
-                "scroll-mt-24 overflow-hidden rounded-3xl border bg-card transition-colors",
+                "wp-rise overflow-hidden rounded-3xl border bg-card transition-colors",
                 validation?.type === "error"
                   ? "border-destructive/40"
                   : "border-border"
               )}
+              style={{ animationDelay: "160ms" }}
             >
-              {/* Day header */}
-              <div className="flex items-center justify-between gap-3 px-5 py-3.5">
-                <div className="flex flex-wrap items-center gap-2.5">
+              {/* Day header + stepper */}
+              <div className="flex items-center justify-between gap-3 px-5 py-4">
+                <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                   <h3
                     className={cn(
-                      "font-display text-sm font-semibold",
+                      "font-display text-lg font-bold tracking-tight",
                       muted ? "text-muted-foreground" : "text-foreground"
                     )}
                   >
@@ -722,32 +1094,54 @@ export default function WeeklyTimesheetClient({
                     </span>
                   )}
                 </div>
-                <div className="flex shrink-0 items-center gap-2.5">
-                  {validation && (
+                <div className="flex shrink-0 items-center gap-3">
+                  <div className="flex flex-col items-end">
+                    {validation && (
+                      <span
+                        className={cn(
+                          "font-clock text-[0.58rem] font-medium uppercase tracking-[0.08em]",
+                          validation.type === "error"
+                            ? "text-destructive"
+                            : "text-warning"
+                        )}
+                      >
+                        {validation.message}
+                      </span>
+                    )}
                     <span
                       className={cn(
-                        "font-clock text-[0.6rem] font-medium uppercase tracking-[0.08em]",
-                        validation.type === "error"
-                          ? "text-destructive"
-                          : "text-warning"
+                        "font-clock text-sm font-semibold tabular-nums",
+                        day.loggedHours > 0
+                          ? "text-foreground"
+                          : "text-muted-foreground/50"
                       )}
                     >
-                      {validation.message}
+                      {day.loggedHours}
+                      <span className="text-muted-foreground/50">
+                        /{workingHoursPerDay}h
+                      </span>
                     </span>
-                  )}
-                  <span
-                    className={cn(
-                      "font-clock text-sm font-semibold tabular-nums",
-                      day.loggedHours > 0
-                        ? "text-foreground"
-                        : "text-muted-foreground/50"
-                    )}
-                  >
-                    {day.loggedHours}
-                    <span className="text-muted-foreground/50">
-                      /{workingHoursPerDay}h
-                    </span>
-                  </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => stepDay("prev")}
+                      disabled={dayIndex === 0}
+                      aria-label="Previous day"
+                      className="inline-flex size-8 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-foreground disabled:opacity-40"
+                    >
+                      <ChevronLeft className="size-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepDay("next")}
+                      disabled={dayIndex === days.length - 1}
+                      aria-label="Next day"
+                      className="inline-flex size-8 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-foreground disabled:opacity-40"
+                    >
+                      <ChevronRight className="size-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -786,23 +1180,42 @@ export default function WeeklyTimesheetClient({
 
               {/* Entries */}
               {!day.isLeave && (
-                <div className="space-y-3 p-4">
-                  {isWeekend && day.entries.length === 0 && (
-                    <p className="py-1 text-center text-xs text-muted-foreground/70">
-                      Weekend — no regular entry required.
-                    </p>
-                  )}
-
+                <div className="space-y-3 p-4 sm:p-5">
                   {day.entries.map((entry, entryIndex) => {
                     const approver = entry.projectId
                       ? allocatedProjects.find((p) => p.id === entry.projectId)
                           ?.deliveryManagerName
                       : null;
+                    const billable = entryBillable(entry);
                     return (
                       <div
                         key={entryIndex}
-                        className="rounded-xl border border-border bg-muted/20 p-3.5"
+                        className="rounded-2xl border border-border bg-muted/20 p-4"
                       >
+                        {/* Entry head: index · billability · remove */}
+                        <div className="mb-3 flex items-center justify-between gap-2">
+                          <span className="font-clock text-[0.54rem] font-medium uppercase tracking-[0.14em] text-muted-foreground/70">
+                            Entry {entryIndex + 1}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {billable !== null && (
+                              <BillablePill billable={billable} />
+                            )}
+                            {isEditable && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  removeEntry(dayIndex, entryIndex)
+                                }
+                                aria-label="Remove entry"
+                                className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground/60 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
                         <div className="grid grid-cols-12 gap-3">
                           {/* Project */}
                           <label className="col-span-12 md:col-span-4">
@@ -836,139 +1249,60 @@ export default function WeeklyTimesheetClient({
 
                           {/* Activity */}
                           <label className="col-span-12 md:col-span-4">
-                            <span className={labelCls}>Activity</span>
-                            {entry.projectId ? (
-                              <select
-                                value={entry.projectActivityId || ""}
-                                onChange={(e) =>
-                                  updateEntry(
-                                    dayIndex,
-                                    entryIndex,
-                                    "projectActivityId",
-                                    e.target.value || null
-                                  )
-                                }
-                                disabled={!isEditable}
-                                className={fieldCls}
-                              >
-                                <option value="">Select task</option>
-                                {projectActivities
-                                  .filter(
-                                    (pa) => pa.projectId === entry.projectId
-                                  )
-                                  .map((pa) => (
-                                    <option key={pa.id} value={pa.id}>
-                                      {pa.name} (
-                                      {pa.billingType === "BILLABLE"
-                                        ? "Billable"
-                                        : "Non-Billable"}
-                                      )
-                                    </option>
-                                  ))}
-                              </select>
-                            ) : (
-                              <select
-                                value={entry.activityTypeId || ""}
-                                onChange={(e) =>
-                                  updateEntry(
-                                    dayIndex,
-                                    entryIndex,
-                                    "activityTypeId",
-                                    e.target.value || null
-                                  )
-                                }
-                                disabled={!isEditable}
-                                className={fieldCls}
-                              >
-                                <option value="">Select activity</option>
-                                {activityTypes.map((at) => (
-                                  <option key={at.id} value={at.id}>
-                                    {at.name} (
-                                    {at.billingType === "BILLABLE"
+                            <span className={labelCls}>Activity *</span>
+                            <select
+                              value={entry.projectActivityId || ""}
+                              onChange={(e) =>
+                                updateEntry(
+                                  dayIndex,
+                                  entryIndex,
+                                  "projectActivityId",
+                                  e.target.value || ""
+                                )
+                              }
+                              disabled={!isEditable || !entry.projectId}
+                              className={fieldCls}
+                            >
+                              <option value="">Select activity</option>
+                              {projectActivities
+                                .filter(
+                                  (pa) => pa.projectId === entry.projectId
+                                )
+                                .map((pa) => (
+                                  <option key={pa.id} value={pa.id}>
+                                    {pa.name} (
+                                    {pa.billingType === "BILLABLE"
                                       ? "Billable"
                                       : "Non-Billable"}
                                     )
                                   </option>
                                 ))}
-                              </select>
-                            )}
-                          </label>
-
-                          {/* Location */}
-                          <label className="col-span-4 md:col-span-2">
-                            <span className={labelCls}>Location</span>
-                            <select
-                              value={entry.workLocation || "OFFSHORE"}
-                              onChange={(e) =>
-                                updateEntry(
-                                  dayIndex,
-                                  entryIndex,
-                                  "workLocation",
-                                  e.target.value
-                                )
-                              }
-                              disabled={!isEditable}
-                              className={fieldCls}
-                            >
-                              <option value="OFFSHORE">Offshore</option>
-                              <option value="ONSITE">Onsite</option>
                             </select>
                           </label>
 
-                          {/* Shift */}
-                          <label className="col-span-4 md:col-span-2">
-                            <span className={labelCls}>Shift</span>
+                          {/* Billing Type */}
+                          <label className="col-span-12 md:col-span-2">
+                            <span className={labelCls}>Billing *</span>
                             <select
-                              value={entry.shift || "DAY"}
+                              value={entry.billingType || "BILLABLE"}
                               onChange={(e) =>
                                 updateEntry(
                                   dayIndex,
                                   entryIndex,
-                                  "shift",
+                                  "billingType",
                                   e.target.value
                                 )
                               }
                               disabled={!isEditable}
                               className={fieldCls}
                             >
-                              <option value="DAY">Day</option>
-                              <option value="NOON">Noon</option>
-                              <option value="NIGHT">Night</option>
-                            </select>
-                          </label>
-
-                          {/* Category */}
-                          <label className="col-span-4 md:col-span-3">
-                            <span className={labelCls}>Category</span>
-                            <select
-                              value={entry.category || "PROJECT_DELIVERY"}
-                              onChange={(e) =>
-                                updateEntry(
-                                  dayIndex,
-                                  entryIndex,
-                                  "category",
-                                  e.target.value
-                                )
-                              }
-                              disabled={!isEditable}
-                              className={fieldCls}
-                            >
-                              <option value="PROJECT_DELIVERY">
-                                Project Delivery
-                              </option>
-                              <option value="BENCH">Bench</option>
-                              <option value="BOOTCAMP">Bootcamp</option>
-                              <option value="MANAGEMENT">Management</option>
-                              <option value="OJT">OJT</option>
-                              <option value="ONDEMAND">Ondemand</option>
-                              <option value="PRIMARY_SUPPORT">
-                                Primary Support
-                              </option>
+                              <option value="BILLABLE">Billable</option>
+                              <option value="NON_BILLABLE">Non-Billable</option>
                             </select>
                           </label>
 
                           {/* Hours */}
-                          <label className="col-span-3 md:col-span-2">
+                          <label className="col-span-12 md:col-span-2">
                             <span className={labelCls}>Hours</span>
                             <input
                               type="number"
@@ -995,7 +1329,7 @@ export default function WeeklyTimesheetClient({
                           </label>
 
                           {/* Description */}
-                          <label className="col-span-9 md:col-span-4">
+                          <label className="col-span-12 md:col-span-6">
                             <span className={labelCls}>Description</span>
                             <input
                               type="text"
@@ -1017,48 +1351,119 @@ export default function WeeklyTimesheetClient({
                             />
                           </label>
 
-                          {/* Delete */}
-                          <div className="col-span-12 flex items-end justify-end md:col-span-1">
-                            {isEditable && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  removeEntry(dayIndex, entryIndex)
-                                }
-                                aria-label="Remove entry"
-                                className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground/60 transition-colors hover:bg-destructive/10 hover:text-destructive"
-                              >
-                                <Trash2 className="size-4" />
-                              </button>
-                            )}
-                          </div>
+                          {/* Location */}
+                          <label className="col-span-4 md:col-span-2">
+                            <span className={labelCls}>Location</span>
+                            <select
+                              value={entry.workLocationId || ""}
+                              onChange={(e) =>
+                                updateEntry(
+                                  dayIndex,
+                                  entryIndex,
+                                  "workLocationId",
+                                  e.target.value
+                                )
+                              }
+                              disabled={!isEditable}
+                              className={fieldCls}
+                            >
+                              <option value="" disabled>Select Location</option>
+                              {locationOptions.map((lo) => (
+                                <option key={lo.id} value={lo.id}>
+                                  {lo.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          {/* Shift */}
+                          <label className="col-span-4 md:col-span-2">
+                            <span className={labelCls}>Shift</span>
+                            <select
+                              value={entry.shiftId || ""}
+                              onChange={(e) =>
+                                updateEntry(
+                                  dayIndex,
+                                  entryIndex,
+                                  "shiftId",
+                                  e.target.value
+                                )
+                              }
+                              disabled={!isEditable}
+                              className={fieldCls}
+                            >
+                              <option value="" disabled>Select Shift</option>
+                              {shiftOptions.map((so) => (
+                                <option key={so.id} value={so.id}>
+                                  {so.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          {/* Category */}
+                          <label className="col-span-4 md:col-span-2">
+                            <span className={labelCls}>Category</span>
+                            <select
+                              value={entry.categoryId || ""}
+                              onChange={(e) =>
+                                updateEntry(
+                                  dayIndex,
+                                  entryIndex,
+                                  "categoryId",
+                                  e.target.value
+                                )
+                              }
+                              disabled={!isEditable}
+                              className={fieldCls}
+                            >
+                              <option value="" disabled>Select Category</option>
+                              {categoryOptions.map((co) => (
+                                <option key={co.id} value={co.id}>
+                                  {co.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
                         </div>
                       </div>
                     );
                   })}
 
+                  {/* Empty / add states */}
+                  {day.entries.length === 0 && (
+                    <div className="flex flex-col items-center gap-1 py-6 text-center">
+                      <span className="mb-1 flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                        <CalendarDays className="size-5" />
+                      </span>
+                      <p className="text-sm font-medium text-foreground">
+                        {isWeekend
+                          ? "Weekend — no entry required"
+                          : "Nothing logged yet"}
+                      </p>
+                      {isEditable && (
+                        <p className="text-xs text-muted-foreground">
+                          Add an entry to log your hours for {dayName}.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   {isEditable && (
                     <button
                       type="button"
                       onClick={() => addEntry(dayIndex)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-2 text-xs font-medium text-primary transition-colors hover:border-primary/50 hover:bg-primary/5"
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border py-2.5 text-xs font-medium text-primary transition-colors hover:border-primary/50 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
                       <Plus className="size-3.5" />
                       Add entry
                     </button>
                   )}
-
-                  {day.entries.length === 0 && !isEditable && !isWeekend && (
-                    <p className="py-2 text-center text-xs text-muted-foreground/60">
-                      No entries for this day.
-                    </p>
-                  )}
                 </div>
               )}
             </section>
           );
-        })}
-      </div>
+        })()}
 
       {/* ── Sticky action bar ───────────────────────────────────────────── */}
       {isEditable ? (
@@ -1090,7 +1495,7 @@ export default function WeeklyTimesheetClient({
                 type="button"
                 onClick={handleSaveDraft}
                 disabled={isPending}
-                className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-accent active:translate-y-px disabled:opacity-50"
               >
                 <Save className="size-4" />
                 Save draft
@@ -1104,7 +1509,7 @@ export default function WeeklyTimesheetClient({
                     ? `Log ${remainingHours} more hours to submit`
                     : undefined
                 }
-                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:shadow-md hover:shadow-primary/30 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:shadow-md hover:shadow-primary/30 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
               >
                 <Send className="size-4" />
                 Submit week
@@ -1113,17 +1518,21 @@ export default function WeeklyTimesheetClient({
           </div>
         </div>
       ) : (
-        header.status !== "DRAFT" && (
+        !isEditable && (
           <div className="flex flex-col items-center gap-2 rounded-3xl border border-border bg-card p-7 text-center">
             <span className="flex size-11 items-center justify-center rounded-xl bg-success/12 text-success">
-              <CheckCircle2 className="size-5" />
+              {header.status === "APPROVED" ? (
+                <CheckCircle2 className="size-5" />
+              ) : (
+                <Lock className="size-5" />
+              )}
             </span>
             <p className="text-sm text-muted-foreground">
               This timesheet has been{" "}
               <span className="font-semibold text-foreground">
                 {header.status.replace("_", " ").toLowerCase()}
               </span>
-              .
+              {" "}and is now read-only.
             </p>
           </div>
         )

@@ -9,7 +9,7 @@ export async function seedRoles(prisma: PrismaClient) {
     },
     {
       id: 'role-delivery-manager',
-      name: 'Delivery Manager',
+      name: 'Approver',
       description: 'Access to manage departmental team delivery, project metrics, and approvals.',
     },
     {

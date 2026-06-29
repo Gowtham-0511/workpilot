@@ -7,7 +7,7 @@ import {
   Clock,
   FolderKanban,
   CalendarDays,
-  Receipt,
+  PieChart,
   Bell,
   ArrowRight,
   ArrowUpRight,
@@ -80,7 +80,7 @@ function HoursGauge({
   const tipY = 100 - R * Math.cos(p * 2 * Math.PI);
 
   return (
-    <div className="relative size-48 shrink-0 sm:size-56">
+    <div className="relative size-40 shrink-0 sm:size-48">
       <svg viewBox="0 0 200 200" className="size-full">
         <defs>
           <linearGradient id="wp-gauge-grad" x1="0" y1="0" x2="1" y2="1">
@@ -153,7 +153,7 @@ function HoursGauge({
           {complete ? "Complete" : "Logged"}
         </span>
         <span className="mt-0.5 flex items-baseline gap-0.5">
-          <span className="font-clock text-5xl font-semibold leading-none tabular-nums text-foreground [text-shadow:0_0_34px_color-mix(in_oklch,var(--primary),transparent_45%)]">
+          <span className="font-clock text-4xl font-semibold leading-none tabular-nums text-foreground [text-shadow:0_0_34px_color-mix(in_oklch,var(--primary),transparent_45%)]">
             {logged}
           </span>
           <span className="font-clock text-base font-medium text-muted-foreground">
@@ -178,6 +178,7 @@ function HoursGauge({
   );
 }
 
+/** Three readouts grouped in one panel — divided, never nested cards. */
 function StatReadout({
   label,
   value,
@@ -190,19 +191,55 @@ function StatReadout({
   dot: string;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-muted/30 p-3">
-      <p className="flex items-center gap-1.5 font-clock text-[0.56rem] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+    <div>
+      <p className="flex items-center gap-1.5 font-clock text-[0.52rem] font-medium uppercase tracking-[0.16em] text-muted-foreground">
         <span className={cn("size-1.5 rounded-full", dot)} />
         {label}
       </p>
       <p
         className={cn(
-          "mt-2 font-clock text-2xl font-semibold tabular-nums",
+          "mt-1 font-clock text-xl font-semibold tabular-nums",
           accent ?? "text-foreground"
         )}
       >
         {value}
       </p>
+    </div>
+  );
+}
+
+/** Linear breakdown of the week — logged fill against the remaining track. */
+function WeekBar({ pct, complete }: { pct: number; complete: boolean }) {
+  const accent = complete
+    ? "from-success to-chart-5"
+    : "from-primary to-chart-3";
+  return (
+    <div
+      className="relative h-2.5 w-full overflow-hidden rounded-full bg-muted ring-1 ring-inset ring-border"
+      role="progressbar"
+      aria-valuenow={pct}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label="Weekly hours logged"
+    >
+      <div
+        className={cn(
+          "wp-grow relative h-full rounded-full bg-gradient-to-r",
+          accent
+        )}
+        style={{ width: `${Math.max(pct, 2)}%` }}
+      >
+        {/* one-shot sheen sweep over the filled portion */}
+        <span className="pointer-events-none absolute inset-y-0 left-0 w-1/3 skew-x-12 bg-white/25 wp-sheen" />
+      </div>
+      {/* quartile ticks */}
+      {[25, 50, 75].map((t) => (
+        <span
+          key={t}
+          className="absolute top-1/2 h-2.5 w-px -translate-y-1/2 bg-background/60"
+          style={{ left: `${t}%` }}
+        />
+      ))}
     </div>
   );
 }
@@ -237,15 +274,17 @@ function QuickAction({
   href,
   icon: Icon,
   label,
+  hint,
 }: {
   href: string;
   icon: React.ElementType;
   label: string;
+  hint: string;
 }) {
   return (
     <Link
       href={href}
-      className="group relative flex flex-col gap-4 overflow-hidden rounded-2xl border border-border bg-card p-5 transition-all duration-200 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10"
+      className="group relative flex flex-col gap-4 overflow-hidden rounded-2xl border border-border bg-card p-5 transition-all duration-200 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
     >
       {/* azure sheen rises on hover */}
       <span
@@ -260,9 +299,12 @@ function QuickAction({
       <span className="relative flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-inset ring-primary/15 transition-all duration-200 group-hover:bg-primary group-hover:text-primary-foreground group-hover:shadow-lg group-hover:shadow-primary/30">
         <Icon className="size-5" />
       </span>
-      <span className="relative flex items-center justify-between">
-        <span className="text-sm font-medium text-foreground">{label}</span>
-        <ArrowUpRight className="size-4 text-muted-foreground/40 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary" />
+      <span className="relative flex items-start justify-between gap-2">
+        <span className="flex flex-col">
+          <span className="text-sm font-medium text-foreground">{label}</span>
+          <span className="mt-0.5 text-xs text-muted-foreground">{hint}</span>
+        </span>
+        <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-muted-foreground/40 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary" />
       </span>
     </Link>
   );
@@ -282,22 +324,58 @@ function PendingRow({
   return (
     <Link
       href={href}
-      className="group flex items-center justify-between rounded-xl border border-border bg-card/40 p-3 transition-colors hover:border-primary/30 hover:bg-accent/40"
+      className="group flex items-center justify-between py-3 transition-colors first:pt-0 last:pb-0"
     >
       <span className="flex items-center gap-3">
-        <Icon className="size-4 text-muted-foreground transition-colors group-hover:text-primary" />
-        <span className="text-sm text-foreground">{label}</span>
+        <span className="flex size-8 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground transition-colors group-hover:bg-primary/10 group-hover:text-primary">
+          <Icon className="size-4" />
+        </span>
+        <span className="text-sm text-foreground transition-colors group-hover:text-primary">
+          {label}
+        </span>
       </span>
-      {count > 0 ? (
-        <span className="rounded-full bg-warning/15 px-2 py-0.5 font-clock text-[0.62rem] font-bold tabular-nums text-warning">
-          {count}
-        </span>
-      ) : (
-        <span className="font-clock text-[0.56rem] uppercase tracking-[0.16em] text-muted-foreground/60">
-          Clear
-        </span>
-      )}
+      <span className="flex items-center gap-2">
+        {count > 0 ? (
+          <span className="rounded-full bg-warning/15 px-2 py-0.5 font-clock text-[0.62rem] font-bold tabular-nums text-warning">
+            {count}
+          </span>
+        ) : (
+          <span className="font-clock text-[0.56rem] uppercase tracking-[0.16em] text-success">
+            Clear
+          </span>
+        )}
+        <ArrowRight className="size-3.5 text-muted-foreground/40 transition-all group-hover:translate-x-0.5 group-hover:text-primary" />
+      </span>
     </Link>
+  );
+}
+
+function ProjectRow({ project }: { project: ProjectAllocation }) {
+  return (
+    <li className="flex items-center gap-4 py-3.5 first:pt-0 last:pb-0">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 font-clock text-[0.6rem] font-semibold uppercase tracking-wide text-primary ring-1 ring-inset ring-primary/15">
+        {project.projectCode.slice(0, 3)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-foreground">
+          {project.projectName}
+        </p>
+        <p className="truncate font-clock text-[0.62rem] uppercase tracking-[0.12em] text-muted-foreground">
+          {project.clientName}
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-3">
+        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted sm:w-24">
+          <div
+            className="wp-grow h-full rounded-full bg-gradient-to-r from-primary to-chart-3"
+            style={{ width: `${project.allocationPercentage}%` }}
+          />
+        </div>
+        <span className="w-9 text-right font-clock text-xs font-semibold tabular-nums text-primary">
+          {project.allocationPercentage}%
+        </span>
+      </div>
+    </li>
   );
 }
 
@@ -311,6 +389,19 @@ function isoWeek(d: Date): number {
   date.setUTCDate(date.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
   return Math.ceil(((date.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+}
+
+function countdownLabel(target: Date, from: Date): string {
+  const a = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  const b = new Date(
+    target.getFullYear(),
+    target.getMonth(),
+    target.getDate()
+  );
+  const days = Math.round((b.getTime() - a.getTime()) / 86400000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  return `in ${days} days`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -359,14 +450,22 @@ export default async function EmployeeDashboardPage() {
       ? Math.min(100, Math.round((data.loggedHours / data.weeklyHours) * 100))
       : 0;
   const complete = data.remainingHours <= 0 && data.loggedHours > 0;
-  const totalPending =
-    data.pendingTimesheets + data.pendingLeaves + data.pendingExpenses;
+  const remaining = Math.max(0, data.remainingHours);
+
+  // Only items that have a real destination + a rendered row are counted, so the
+  // badge never claims work the page can't actually surface.
+  const totalPending = data.pendingTimesheets + data.pendingLeaves;
+
+  const totalAllocation = data.projectAllocations.reduce(
+    (sum, p) => sum + p.allocationPercentage,
+    0
+  );
 
   return (
     <div className="space-y-7">
-      {/* Header — live readout + greeting */}
+      {/* Header — greeting + glanceable status capsule */}
       <header
-        className="wp-rise flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"
+        className="wp-rise flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
         style={{ animationDelay: "40ms" }}
       >
         <div>
@@ -384,11 +483,44 @@ export default async function EmployeeDashboardPage() {
           </p>
         </div>
 
+        <div
+          className={cn(
+            "inline-flex shrink-0 items-center gap-3 rounded-2xl border px-4 py-3",
+            totalPending > 0
+              ? "border-warning/25 bg-warning/5"
+              : "border-success/25 bg-success/5"
+          )}
+        >
+          <span
+            className={cn(
+              "flex size-9 items-center justify-center rounded-xl",
+              totalPending > 0
+                ? "bg-warning/15 text-warning"
+                : "bg-success/15 text-success"
+            )}
+          >
+            {totalPending > 0 ? (
+              <Bell className="size-4" />
+            ) : (
+              <CheckCircle2 className="size-4" />
+            )}
+          </span>
+          <div className="flex flex-col">
+            <span className="font-clock text-[0.56rem] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+              {totalPending > 0 ? "Needs attention" : "Status"}
+            </span>
+            <span className="text-sm font-semibold text-foreground">
+              {totalPending > 0
+                ? `${totalPending} item${totalPending > 1 ? "s" : ""} waiting`
+                : "All caught up"}
+            </span>
+          </div>
+        </div>
       </header>
 
       {/* Hero — weekly hours instrument */}
       <section
-        className="wp-rise relative overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-xl shadow-primary/5 sm:p-8"
+        className="wp-rise relative overflow-hidden rounded-3xl border border-border bg-card p-5 shadow-lg shadow-primary/5 sm:p-6"
         style={{ animationDelay: "100ms" }}
       >
         {/* layered azure mesh */}
@@ -412,7 +544,7 @@ export default async function EmployeeDashboardPage() {
               "radial-gradient(80% 80% at 70% 30%, black, transparent 75%)",
           }}
         />
-        <div className="relative flex flex-col items-center gap-8 lg:flex-row lg:items-center lg:gap-12">
+        <div className="relative flex flex-col items-center gap-6 lg:flex-row lg:items-center lg:gap-10">
           <HoursGauge
             logged={data.loggedHours}
             expected={data.weeklyHours}
@@ -428,53 +560,67 @@ export default async function EmployeeDashboardPage() {
               <StatusPill status={data.timesheetStatus} />
             </div>
 
-            <div className="mt-5 grid grid-cols-3 gap-3">
+            {/* inline stats, divider-separated — no boxes */}
+            <div className="mt-4 flex items-center gap-4 sm:gap-6">
               <StatReadout
                 label="Allocated"
                 value={`${data.weeklyHours}h`}
                 dot="bg-muted-foreground/50"
               />
+              <span className="h-8 w-px bg-border" />
               <StatReadout
                 label="Logged"
                 value={`${data.loggedHours}h`}
                 accent="text-primary"
                 dot="bg-primary"
               />
+              <span className="h-8 w-px bg-border" />
               <StatReadout
                 label="Remaining"
-                value={`${Math.max(0, data.remainingHours)}h`}
-                accent={
-                  data.remainingHours > 0 ? "text-warning" : "text-success"
-                }
-                dot={data.remainingHours > 0 ? "bg-warning" : "bg-success"}
+                value={`${remaining}h`}
+                accent={remaining > 0 ? "text-warning" : "text-success"}
+                dot={remaining > 0 ? "bg-warning" : "bg-success"}
               />
+            </div>
+
+            <div className="mt-4">
+              <WeekBar pct={pct} complete={complete} />
+              <p className="mt-2 text-xs text-muted-foreground">
+                {complete
+                  ? "Week complete — every expected hour is logged."
+                  : `${remaining}h left to reach your country-policy target of ${data.weeklyHours}h.`}
+              </p>
             </div>
 
             <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <Link
                 href="/dashboard/employee/timesheets"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:shadow-md hover:shadow-primary/30"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:shadow-md hover:shadow-primary/30 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
               >
                 <Clock className="size-4" />
                 {complete ? "Review timesheet" : "Open weekly timesheet"}
                 <ArrowRight className="size-4" />
               </Link>
-              <p className="font-clock text-[0.6rem] uppercase tracking-[0.14em] text-muted-foreground/70">
-                Target from your country policy
-              </p>
+              <Link
+                href="/dashboard/employee/leave"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent/40 active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+              >
+                <CalendarDays className="size-4" />
+                Apply for leave
+              </Link>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Projects + Pending */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      {/* Projects + Pending — asymmetric */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Current projects */}
         <section
-          className="wp-rise rounded-3xl border border-border bg-card p-6"
+          className="wp-rise rounded-3xl border border-border bg-card p-6 lg:col-span-7"
           style={{ animationDelay: "160ms" }}
         >
-          <div className="mb-5 flex items-center justify-between">
+          <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-clock text-[0.62rem] font-medium uppercase tracking-[0.18em] text-muted-foreground">
               <FolderKanban className="size-4 text-primary" />
               Current Projects
@@ -487,50 +633,50 @@ export default async function EmployeeDashboardPage() {
             </Link>
           </div>
           {data.projectAllocations.length > 0 ? (
-            <ul className="space-y-4">
-              {data.projectAllocations.map((project) => (
-                <li key={project.id} className="flex items-center gap-4">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {project.projectName}
-                    </p>
-                    <p className="truncate font-clock text-[0.62rem] uppercase tracking-[0.12em] text-muted-foreground">
-                      {project.clientName}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full bg-primary"
-                        style={{ width: `${project.allocationPercentage}%` }}
-                      />
-                    </div>
-                    <span className="w-9 text-right font-clock text-xs font-semibold tabular-nums text-primary">
-                      {project.allocationPercentage}%
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="divide-y divide-border">
+                {data.projectAllocations.map((project) => (
+                  <ProjectRow key={project.id} project={project} />
+                ))}
+              </ul>
+              <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
+                <span className="font-clock text-[0.56rem] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                  Total allocation
+                </span>
+                <span
+                  className={cn(
+                    "font-clock text-sm font-semibold tabular-nums",
+                    totalAllocation > 100 ? "text-warning" : "text-foreground"
+                  )}
+                >
+                  {totalAllocation}%
+                </span>
+              </div>
+            </>
           ) : data.isBench ? (
-            <div className="flex flex-col items-center py-7 text-center">
-              <span className="mb-3 flex size-11 items-center justify-center rounded-xl bg-warning/12 text-warning">
+            <div className="flex flex-col items-center py-9 text-center">
+              <span className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-warning/12 text-warning ring-1 ring-inset ring-warning/15">
                 <Zap className="size-5" />
               </span>
               <p className="text-sm font-medium text-foreground">
                 You&apos;re on the bench
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Log training and internal activities this week.
+              <p className="mt-1 max-w-xs text-xs text-muted-foreground">
+                Log training and internal activities this week, then check back
+                for your next allocation.
               </p>
             </div>
           ) : (
-            <div className="flex flex-col items-center py-7 text-center">
-              <span className="mb-3 flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+            <div className="flex flex-col items-center py-9 text-center">
+              <span className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
                 <FolderKanban className="size-5" />
               </span>
-              <p className="text-sm text-muted-foreground">
-                No projects allocated yet.
+              <p className="text-sm font-medium text-foreground">
+                No projects allocated yet
+              </p>
+              <p className="mt-1 max-w-xs text-xs text-muted-foreground">
+                Your allocations will appear here once a delivery manager assigns
+                you to a project.
               </p>
             </div>
           )}
@@ -538,10 +684,10 @@ export default async function EmployeeDashboardPage() {
 
         {/* Pending actions */}
         <section
-          className="wp-rise rounded-3xl border border-border bg-card p-6"
+          className="wp-rise rounded-3xl border border-border bg-card p-6 lg:col-span-5"
           style={{ animationDelay: "220ms" }}
         >
-          <div className="mb-5 flex items-center justify-between">
+          <div className="mb-4 flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-clock text-[0.62rem] font-medium uppercase tracking-[0.18em] text-muted-foreground">
               <CheckCircle2 className="size-4 text-primary" />
               Needs Attention
@@ -553,7 +699,7 @@ export default async function EmployeeDashboardPage() {
             )}
           </div>
           {totalPending > 0 ? (
-            <div className="space-y-2.5">
+            <div className="divide-y divide-border">
               <PendingRow
                 href="/dashboard/employee/timesheets"
                 icon={Clock}
@@ -566,17 +712,16 @@ export default async function EmployeeDashboardPage() {
                 label="Leave requests pending"
                 count={data.pendingLeaves}
               />
-
             </div>
           ) : (
-            <div className="flex flex-col items-center py-7 text-center">
-              <span className="mb-3 flex size-11 items-center justify-center rounded-xl bg-success/12 text-success">
+            <div className="flex flex-col items-center py-9 text-center">
+              <span className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-success/12 text-success ring-1 ring-inset ring-success/15">
                 <CheckCircle2 className="size-5" />
               </span>
               <p className="text-sm font-medium text-foreground">
-                You&apos;re all caught up.
+                You&apos;re all caught up
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 max-w-xs text-xs text-muted-foreground">
                 Nothing is waiting on you right now.
               </p>
             </div>
@@ -594,17 +739,25 @@ export default async function EmployeeDashboardPage() {
             href="/dashboard/employee/timesheets"
             icon={Clock}
             label="Fill timesheet"
+            hint="Log this week's hours"
           />
           <QuickAction
             href="/dashboard/employee/leave"
             icon={CalendarDays}
             label="Apply leave"
+            hint="Request time off"
           />
-
           <QuickAction
             href="/dashboard/employee/projects"
             icon={FolderKanban}
             label="View projects"
+            hint="Browse your work"
+          />
+          <QuickAction
+            href="/dashboard/employee/allocations"
+            icon={PieChart}
+            label="Allocations"
+            hint="See your split"
           />
         </div>
       </section>
@@ -620,21 +773,35 @@ export default async function EmployeeDashboardPage() {
             Upcoming Holidays
           </h2>
           <ul className="divide-y divide-border">
-            {data.upcomingHolidays.map((holiday) => (
-              <li
-                key={holiday.id}
-                className="flex items-center justify-between py-3 first:pt-0 last:pb-0"
-              >
-                <span className="text-sm text-foreground">{holiday.name}</span>
-                <span className="font-clock text-[0.62rem] uppercase tracking-[0.14em] tabular-nums text-muted-foreground">
-                  {new Date(holiday.date).toLocaleDateString("en-US", {
-                    weekday: "short",
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </span>
-              </li>
-            ))}
+            {data.upcomingHolidays.map((holiday) => {
+              const date = new Date(holiday.date);
+              return (
+                <li
+                  key={holiday.id}
+                  className="flex items-center gap-4 py-3 first:pt-0 last:pb-0"
+                >
+                  <span className="flex size-10 shrink-0 flex-col items-center justify-center rounded-xl bg-primary/8 ring-1 ring-inset ring-primary/12">
+                    <span className="font-clock text-sm font-semibold leading-none tabular-nums text-primary">
+                      {date.getDate()}
+                    </span>
+                    <span className="font-clock text-[0.5rem] uppercase tracking-[0.1em] text-muted-foreground">
+                      {date.toLocaleDateString("en-US", { month: "short" })}
+                    </span>
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+                    {holiday.name}
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end">
+                    <span className="font-clock text-[0.62rem] uppercase tracking-[0.14em] tabular-nums text-muted-foreground">
+                      {date.toLocaleDateString("en-US", { weekday: "short" })}
+                    </span>
+                    <span className="font-clock text-[0.56rem] uppercase tracking-[0.1em] text-primary">
+                      {countdownLabel(date, now)}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

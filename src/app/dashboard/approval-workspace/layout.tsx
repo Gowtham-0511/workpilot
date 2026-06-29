@@ -22,6 +22,7 @@ export default async function DeliveryManagerLayout({
     return (
       roleName === "delivery manager" ||
       roleName === "delivery_manager" ||
+      roleName === "approver" ||
       roleName === "tmg" ||
       roleName === "admin"
     );
@@ -33,7 +34,7 @@ export default async function DeliveryManagerLayout({
 
   return (
     <DashboardShell
-      roleKey="delivery-manager"
+      roleKey="approval-workspace"
       userDisplayName={user.displayName}
       userRoles={user.userRoles}
     >

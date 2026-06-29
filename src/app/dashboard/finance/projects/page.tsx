@@ -51,7 +51,7 @@ export default async function FinanceProjectsPage() {
           Project Management
         </h1>
         <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-          Manage projects, billing configuration, delivery-manager assignments,
+          Manage projects, billing configuration, manager assignments,
           and team member allocations.
         </p>
       </header>

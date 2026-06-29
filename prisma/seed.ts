@@ -36,9 +36,11 @@ async function main() {
   await prisma.timesheetComment.deleteMany({});
   await prisma.timesheetApproval.deleteMany({});
   await prisma.timesheetEntry.deleteMany({});
+  await prisma.shiftOption.deleteMany({});
+  await prisma.locationOption.deleteMany({});
+  await prisma.categoryOption.deleteMany({});
   await prisma.timesheetDay.deleteMany({});
   await prisma.timesheetHeader.deleteMany({});
-  await prisma.activityType.deleteMany({});
   await prisma.workItem.deleteMany({});
   await prisma.sprint.deleteMany({});
   await prisma.leaveRequest.deleteMany({});
@@ -82,6 +84,35 @@ async function main() {
   // 5. Reporting Relationships (depends on Users)
   await seedReporting(prisma);
 
+  console.log('Seeding timesheet options...');
+  await prisma.shiftOption.createMany({
+    data: [
+      { id: "opt-shift-day", code: "DAY", name: "Day" },
+      { id: "opt-shift-noon", code: "NOON", name: "Noon" },
+      { id: "opt-shift-night", code: "NIGHT", name: "Night" },
+    ],
+  });
+
+  await prisma.locationOption.createMany({
+    data: [
+      { id: "opt-loc-offshore", code: "OFFSHORE", name: "Offshore" },
+      { id: "opt-loc-onsite", code: "ONSITE", name: "Onsite" },
+    ],
+  });
+
+  await prisma.categoryOption.createMany({
+    data: [
+      { id: "opt-cat-bench", code: "BENCH", name: "Bench" },
+      { id: "opt-cat-bootcamp", code: "BOOTCAMP", name: "Bootcamp" },
+      { id: "opt-cat-management", code: "MANAGEMENT", name: "Management" },
+      { id: "opt-cat-ojt", code: "OJT", name: "OJT" },
+      { id: "opt-cat-ondemand", code: "ONDEMAND", name: "Ondemand" },
+      { id: "opt-cat-primary-support", code: "PRIMARY_SUPPORT", name: "Primary Support" },
+      { id: "opt-cat-proj-delivery", code: "PROJECT_DELIVERY", name: "Project Delivery" },
+    ],
+  });
+  console.log('✓ Timesheet options seeded');
+
   // 6. Project Management Data
   await seedProjectManagement(prisma);
 
@@ -117,6 +148,7 @@ async function main() {
     });
   }
   console.log('✓ Approval workflows seeded');
+
 
   console.log('Database seeding completed successfully! 🎉');
 }

@@ -20,7 +20,6 @@ export default async function AdminOverviewPage() {
     departmentCount,
     designationCount,
     countryCount,
-    activityCount,
     roleCount,
     workflowCount,
   ] = await Promise.all([
@@ -28,7 +27,6 @@ export default async function AdminOverviewPage() {
     prisma.department.count(),
     prisma.designation.count(),
     prisma.country.count(),
-    prisma.activityType.count(),
     prisma.role.count(),
     prisma.approvalWorkflow.count(),
   ]);
@@ -63,11 +61,11 @@ export default async function AdminOverviewPage() {
       href: "/dashboard/admin/organization",
     },
     {
-      name: "Activity Types",
-      value: activityCount,
-      description: "Timesheet logging master",
-      icon: Activity,
-      href: "/dashboard/admin/lookups",
+      name: "User Roles",
+      value: roleCount,
+      description: "Platform security & access",
+      icon: ShieldCheck,
+      href: "/dashboard/admin/roles",
     },
     {
       name: "Workflows",

@@ -82,7 +82,6 @@ export async function getFinanceDashboardData() {
       },
       include: {
         projectActivity: true,
-        activityType: true,
       },
     });
 
@@ -90,7 +89,7 @@ export async function getFinanceDashboardData() {
     let nonBillableHours = 0;
     approvedEntries.forEach((entry) => {
       const hours = serializeDecimal(entry.hours);
-      const isBillable = entry.projectActivity?.billingType === "BILLABLE" || entry.activityType?.billingType === "BILLABLE";
+      const isBillable = entry.projectActivity?.billingType === "BILLABLE";
       if (isBillable) {
         billableHours += hours;
       } else {
@@ -146,7 +145,6 @@ export async function getUninvoicedBilling() {
       where: {
         approvalStatus: ApprovalStatus.APPROVED,
         isActive: true,
-        projectId: { not: null },
         invoiceItems: {
           none: {},
         },
@@ -605,7 +603,6 @@ export async function getFinanceReportData() {
         where: { approvalStatus: ApprovalStatus.APPROVED, isActive: true },
         include: {
           projectActivity: true,
-          activityType: true,
           day: {
             include: {
               timesheet: {
@@ -653,7 +650,7 @@ export async function getFinanceReportData() {
         employeeHours[empName] = { employee: empName, billable: 0, nonBillable: 0 };
       }
       const hrs = serializeDecimal(entry.hours);
-      const isBillable = entry.projectActivity?.billingType === "BILLABLE" || entry.activityType?.billingType === "BILLABLE";
+      const isBillable = entry.projectActivity?.billingType === "BILLABLE";
       if (isBillable) {
         employeeHours[empName].billable += hrs;
       } else {

@@ -316,7 +316,7 @@ export async function getRevenueBI() {
       }),
       prisma.timesheetEntry.findMany({
         where: { approvalStatus: ApprovalStatus.APPROVED, isActive: true },
-        include: { projectActivity: true, activityType: true },
+        include: { projectActivity: true },
       }),
       prisma.expense.findMany({
         where: { status: ExpenseStatus.APPROVED, isActive: true },
@@ -332,7 +332,7 @@ export async function getRevenueBI() {
 
     entries.forEach((entry) => {
       const hrs = serializeDecimal(entry.hours);
-      const isBillable = entry.projectActivity?.billingType === "BILLABLE" || entry.activityType?.billingType === "BILLABLE";
+      const isBillable = entry.projectActivity?.billingType === "BILLABLE";
       if (isBillable) {
         billableHours += hrs;
       } else {

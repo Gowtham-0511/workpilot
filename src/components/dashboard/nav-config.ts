@@ -50,7 +50,7 @@ export type RoleConfig = {
 
 export type RoleKey =
   | "admin"
-  | "delivery-manager"
+  | "approval-workspace"
   | "employee"
   | "finance"
   | "approvals"
@@ -122,22 +122,22 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
     ],
   },
 
-  "delivery-manager": {
-    subtitle: "Delivery Management",
-    roleLabel: "Delivery Manager",
-    homeHref: "/dashboard/delivery-manager",
+  "approval-workspace": {
+    subtitle: "Approval Workspace",
+    roleLabel: "Approver",
+    homeHref: "/dashboard/approval-workspace",
     navGroups: [
       {
         label: null,
         items: [
           {
             name: "Dashboard",
-            href: "/dashboard/delivery-manager",
+            href: "/dashboard/approval-workspace",
             icon: LayoutDashboard,
           },
           {
             name: "My Projects",
-            href: "/dashboard/delivery-manager/projects",
+            href: "/dashboard/approval-workspace/projects",
             icon: Briefcase,
           },
           {
@@ -147,12 +147,12 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
           },
           {
             name: "Utilization",
-            href: "/dashboard/delivery-manager/utilization",
+            href: "/dashboard/approval-workspace/utilization",
             icon: TrendingUp,
           },
           {
             name: "Project Reports",
-            href: "/dashboard/delivery-manager/reports",
+            href: "/dashboard/approval-workspace/reports",
             icon: BarChart3,
           },
         ],
@@ -252,6 +252,11 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
             name: "Exchange Rates",
             href: "/dashboard/finance/exchange-rates",
             icon: Globe,
+          },
+          {
+            name: "System Lookups",
+            href: "/dashboard/finance/lookups",
+            icon: ListChecks,
           },
           {
             name: "Reports",

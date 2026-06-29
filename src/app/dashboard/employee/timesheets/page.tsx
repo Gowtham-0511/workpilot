@@ -1,7 +1,7 @@
 import React from "react";
 import { cn } from "@/lib/utils";
 import { getCurrentUser } from "@/lib/auth";
-import { getTimesheetForWeek, getTimesheetHistory } from "@/actions/employee";
+import { getTimesheetForWeek, getTimesheetHistory, getLeaveTypes } from "@/actions/employee";
 import WeeklyTimesheetClient from "@/components/WeeklyTimesheetClient";
 import { Clock, History, AlertCircle } from "lucide-react";
 
@@ -30,6 +30,10 @@ export default async function EmployeeTimesheetsPage() {
   const historyResult = await getTimesheetHistory(user.id);
   const history =
     historyResult.success && historyResult.data ? historyResult.data : [];
+
+  const leaveTypesResult = await getLeaveTypes(user.countryId);
+  const leaveTypes =
+    leaveTypesResult.success && leaveTypesResult.data ? leaveTypesResult.data : [];
 
   return (
     <div className="space-y-7">
@@ -62,12 +66,15 @@ export default async function EmployeeTimesheetsPage() {
             initialDays={result.data.days}
             allocatedProjects={result.data.allocatedProjects}
             projectActivities={result.data.projectActivities}
-            activityTypes={result.data.activityTypes}
             isBench={result.data.isBench}
             weeklyHours={result.data.weeklyHours}
             workingHoursPerDay={result.data.workingHoursPerDay}
             weekendDays={result.data.weekendDays}
             employeeId={user.id}
+            leaveTypes={leaveTypes}
+            shiftOptions={result.data.shiftOptions || []}
+            locationOptions={result.data.locationOptions || []}
+            categoryOptions={result.data.categoryOptions || []}
           />
 
           {/* Previous timesheets */}

@@ -509,19 +509,6 @@ model BillingRate {
   @@index([currencyId])
 }
 
-model ActivityType {
-  id          String      @id @default(cuid())
-  code        String      @unique
-  name        String
-  description String?
-  billingType BillingType
-  isActive    Boolean     @default(true)
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
-
-  entries TimesheetEntry[]
-}
-
 
 model TimesheetHeader {
   id             String          @id @default(cuid())
@@ -571,25 +558,27 @@ model TimesheetDay {
 model TimesheetEntry {
   id                String         @id @default(cuid())
   dayId             String
-  projectId         String?
-  projectActivityId String?
-  activityTypeId    String?
+  projectId         String
+  projectActivityId String
+  billingType       BillingType    @default(BILLABLE)
   hours             Decimal        @db.Decimal(4, 2)
   description       String
   approvalStatus    ApprovalStatus
-  workLocation      WorkLocation   @default(OFFSHORE)
-  shift             Shift          @default(DAY)
-  category          EntryCategory  @default(PROJECT_DELIVERY)
+  workLocationId    String
+  shiftId           String
+  categoryId        String
   workItemId        String?
   isActive          Boolean        @default(true)
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
   day             TimesheetDay        @relation(fields: [dayId], references: [id], onDelete: Cascade)
-  project         Project?            @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  projectActivity ProjectActivity?    @relation(fields: [projectActivityId], references: [id], onDelete: Restrict)
-  activityType    ActivityType?       @relation(fields: [activityTypeId], references: [id], onDelete: Restrict)
+  project         Project             @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  projectActivity ProjectActivity     @relation(fields: [projectActivityId], references: [id], onDelete: Restrict)
   workItem        WorkItem?           @relation(fields: [workItemId], references: [id], onDelete: Restrict)
+  workLocation    LocationOption      @relation(fields: [workLocationId], references: [id], onDelete: Restrict)
+  shift           ShiftOption         @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  category        CategoryOption      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   approvals       TimesheetApproval[]
   comments        TimesheetComment[]
   invoiceItems    InvoiceItem[]
@@ -597,9 +586,11 @@ model TimesheetEntry {
   @@index([dayId])
   @@index([projectId])
   @@index([projectActivityId])
-  @@index([activityTypeId])
   @@index([workItemId])
   @@index([approvalStatus])
+  @@index([workLocationId])
+  @@index([shiftId])
+  @@index([categoryId])
 }
 
 model TimesheetApproval {
@@ -993,5 +984,35 @@ model ApprovalDelegation {
 
   @@index([delegatorId])
   @@index([delegateeId])
+}
+
+model ShiftOption {
+  id        String           @id @default(cuid())
+  code      String           @unique
+  name      String
+  isActive  Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  entries   TimesheetEntry[]
+}
+
+model LocationOption {
+  id        String           @id @default(cuid())
+  code      String           @unique
+  name      String
+  isActive  Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  entries   TimesheetEntry[]
+}
+
+model CategoryOption {
+  id        String           @id @default(cuid())
+  code      String           @unique
+  name      String
+  isActive  Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  entries   TimesheetEntry[]
 }
 

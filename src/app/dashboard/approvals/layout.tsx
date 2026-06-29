@@ -19,11 +19,11 @@ export default async function ApprovalsLayout({
   // Resolve the user's role to decide which navigation to surface here.
   const roles = user.userRoles.map((ur) => ur.role.name.toLowerCase());
   const isDM =
-    roles.includes("delivery manager") || roles.includes("delivery_manager");
+    roles.includes("delivery manager") || roles.includes("delivery_manager") || roles.includes("approver");
   const isTMG = roles.includes("tmg");
 
   const roleKey: RoleKey = (isDM || isTMG)
-    ? "delivery-manager"
+    ? "approval-workspace"
     : "approvals";
 
   return (

@@ -196,7 +196,7 @@ export default async function DMProjectsPage() {
                 {/* Actions */}
                 <div className="mt-6 space-y-2">
                   <Link
-                    href={`/dashboard/delivery-manager/projects/${proj.id}`}
+                    href={`/dashboard/approval-workspace/projects/${proj.id}`}
                     className="group flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
                   >
                     View Project Details
@@ -204,21 +204,21 @@ export default async function DMProjectsPage() {
                   </Link>
                   <div className="grid grid-cols-3 gap-2">
                     <Link
-                      href={`/dashboard/delivery-manager/projects/${proj.id}?tab=team`}
+                      href={`/dashboard/approval-workspace/projects/${proj.id}?tab=team`}
                       className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/30 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                     >
                       <Users className="size-3.5" />
                       Team
                     </Link>
                     <Link
-                      href={`/dashboard/delivery-manager/projects/${proj.id}?tab=reports`}
+                      href={`/dashboard/approval-workspace/projects/${proj.id}?tab=reports`}
                       className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/30 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                     >
                       <BarChart3 className="size-3.5" />
                       Reports
                     </Link>
                     <Link
-                      href={`/dashboard/delivery-manager/resource-requests?projectId=${proj.id}`}
+                      href={`/dashboard/approval-workspace/resource-requests?projectId=${proj.id}`}
                       className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/30 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                     >
                       <UserPlus className="size-3.5" />

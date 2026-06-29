@@ -315,7 +315,6 @@ export async function getPendingApprovals(dmId: string, projectIdFilter?: string
               include: {
                 project: true,
                 projectActivity: true,
-                activityType: true,
               },
             },
           },
@@ -518,7 +517,7 @@ export async function submitTimesheetApproval(
       }
     });
 
-    revalidatePath("/dashboard/delivery-manager/approvals");
+    revalidatePath("/dashboard/approval-workspace/approvals");
     return { success: true };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -551,7 +550,7 @@ export async function createDMResourceRequest(data: {
       },
     });
 
-    revalidatePath("/dashboard/delivery-manager/resource-requests");
+    revalidatePath("/dashboard/approval-workspace/resource-requests");
     return { success: true, data: request };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -614,43 +613,55 @@ export async function releaseEmployeeFromDM(data: {
         });
       }
 
-      // Find TMG lead or default
-      const defaultTMG = await tx.user.findFirst({
+      // Check if employee has any other active project allocations
+      const activeProjectAllocations = await tx.employeeAllocation.findMany({
         where: {
-          userRoles: {
-            some: {
-              role: {
-                name: "TMG",
+          employeeId: validated.employeeId,
+          isActive: true,
+          allocationStatus: AllocationStatus.PROJECT,
+          id: { not: allocation.id },
+        },
+      });
+
+      if (activeProjectAllocations.length === 0) {
+        // Find TMG lead or default
+        const defaultTMG = await tx.user.findFirst({
+          where: {
+            userRoles: {
+              some: {
+                role: {
+                  name: "TMG",
+                },
               },
             },
           },
-        },
-      });
+        });
 
-      // Create new 100% Bench allocation
-      await tx.employeeAllocation.create({
-        data: {
-          employeeId: validated.employeeId,
-          projectId: null,
-          reportingManagerId: defaultTMG?.id || validated.employeeId,
-          allocationPercentage: 100,
-          allocationStatus: AllocationStatus.BENCH,
-          startDate: new Date(validated.releaseDate),
-          isActive: true,
-        },
-      });
+        // Create new 100% Bench allocation
+        await tx.employeeAllocation.create({
+          data: {
+            employeeId: validated.employeeId,
+            projectId: null,
+            reportingManagerId: defaultTMG?.id || validated.employeeId,
+            allocationPercentage: 100,
+            allocationStatus: AllocationStatus.BENCH,
+            startDate: new Date(validated.releaseDate),
+            isActive: true,
+          },
+        });
 
-      // Update employee bench status details
-      await tx.user.update({
-        where: { id: validated.employeeId },
-        data: {
-          benchStatus: "AVAILABLE",
-          benchStartDate: new Date(validated.releaseDate),
-        },
-      });
+        // Update employee bench status details
+        await tx.user.update({
+          where: { id: validated.employeeId },
+          data: {
+            benchStatus: "AVAILABLE",
+            benchStartDate: new Date(validated.releaseDate),
+          },
+        });
+      }
     });
 
-    revalidatePath("/dashboard/delivery-manager/projects");
+    revalidatePath("/dashboard/approval-workspace/projects");
     return { success: true };
   } catch (error: any) {
     return { success: false, error: error.message };
@@ -701,7 +712,6 @@ export async function getDMReportsData(dmId: string) {
       },
       include: {
         projectActivity: true,
-        activityType: true,
         day: {
           include: {
             timesheet: {
@@ -721,7 +731,7 @@ export async function getDMReportsData(dmId: string) {
 
     entries.forEach(e => {
       const hours = Number(e.hours);
-      const isBillable = e.projectActivity?.billingType === "BILLABLE" || e.activityType?.billingType === "BILLABLE";
+      const isBillable = e.projectActivity?.billingType === "BILLABLE";
       if (isBillable) {
         billableHours += hours;
       } else {
@@ -731,10 +741,10 @@ export async function getDMReportsData(dmId: string) {
       weeklyTimesheetSummary.push({
         employeeName: `${e.day.timesheet.employee.firstName} ${e.day.timesheet.employee.lastName}`,
         project: e.project?.name || "Unknown",
-        activity: e.projectActivity?.name || e.activityType?.name || "Bench Activity",
+        activity: e.projectActivity?.name || "Bench Activity",
         hours,
         date: e.day.workDate,
-        billingType: e.projectActivity?.billingType || e.activityType?.billingType || "NON_BILLABLE",
+        billingType: e.projectActivity?.billingType || "NON_BILLABLE",
         status: e.approvalStatus,
       });
     });
@@ -769,7 +779,7 @@ export async function createProjectActivity(data: {
       },
     });
 
-    revalidatePath(`/dashboard/delivery-manager/projects/${data.projectId}`);
+    revalidatePath(`/dashboard/approval-workspace/projects/${data.projectId}`);
     return { success: true, data: activity };
   } catch (error: any) {
     return { success: false, error: error.message };

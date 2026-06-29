@@ -92,7 +92,7 @@ export async function getPendingApprovals(userId: string) {
         days: {
           include: {
             entries: {
-              include: { project: true, projectActivity: true, activityType: true }
+              include: { project: true, projectActivity: true }
             }
           }
         }
@@ -110,7 +110,7 @@ export async function getPendingApprovals(userId: string) {
               date: d.workDate,
               projectName: e.project?.name,
               projectCode: e.project?.projectCode,
-              activityName: e.projectActivity?.name || e.activityType?.name || "Bench Activity",
+              activityName: e.projectActivity?.name || "Bench Activity",
               hours: Number(e.hours),
               description: e.description
             });
@@ -419,17 +419,38 @@ export async function submitApprovalAction(
               }
             });
 
-            // Create bench allocation
-            await tx.employeeAllocation.create({
-              data: {
+            // Check if employee has any other active project allocations
+            const activeProjectAllocations = await tx.employeeAllocation.findMany({
+              where: {
                 employeeId: allocation.employeeId,
-                reportingManagerId: currentApproverId,
-                allocationPercentage: 100,
-                allocationStatus: AllocationStatus.BENCH,
-                startDate: new Date(),
-                isActive: true
+                isActive: true,
+                allocationStatus: AllocationStatus.PROJECT,
+                id: { not: allocation.id }
               }
             });
+
+            if (activeProjectAllocations.length === 0) {
+              // Create bench allocation
+              await tx.employeeAllocation.create({
+                data: {
+                  employeeId: allocation.employeeId,
+                  reportingManagerId: currentApproverId,
+                  allocationPercentage: 100,
+                  allocationStatus: AllocationStatus.BENCH,
+                  startDate: new Date(),
+                  isActive: true
+                }
+              });
+
+              // Update employee bench status details
+              await tx.user.update({
+                where: { id: allocation.employeeId },
+                data: {
+                  benchStatus: "AVAILABLE",
+                  benchStartDate: new Date()
+                }
+              });
+            }
           }
         } else {
           // Reject release: keep allocation active

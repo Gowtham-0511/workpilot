@@ -3,12 +3,7 @@ import { prisma } from "../../../../lib/prisma";
 import LookupsManagementClient from "../../../../components/LookupsManagementClient";
 
 export default async function AdminLookupsPage() {
-  const [activities, leaves, currencies, countries] = await Promise.all([
-    prisma.activityType.findMany({
-      orderBy: {
-        code: "asc",
-      },
-    }),
+  const [leaves, currencies, countries] = await Promise.all([
     prisma.leaveType.findMany({
       include: {
         country: true,
@@ -39,12 +34,10 @@ export default async function AdminLookupsPage() {
 
   // Lookup readouts — the masthead signature for this page.
   const activeLookups =
-    activities.filter((a) => a.isActive).length +
     leaves.filter((l) => l.isActive).length +
     currencies.filter((c) => c.isActive).length;
 
   const readouts = [
-    { label: "Activity Types", value: activities.length },
     { label: "Leave Types", value: leaves.length },
     { label: "Currencies", value: currencies.length },
     { label: "Active", value: activeLookups, accent: "text-success" },
@@ -61,8 +54,7 @@ export default async function AdminLookupsPage() {
             System Lookups
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            Manage activity types, leave codes, and currency exchange rates used
-            across timesheets and billing.
+            Manage leave codes and currency exchange rates used across billing and timesheets.
           </p>
         </div>
 
@@ -89,7 +81,6 @@ export default async function AdminLookupsPage() {
       </header>
 
       <LookupsManagementClient
-        initialActivityTypes={activities}
         initialLeaveTypes={leaves}
         initialCurrencies={serializedCurrencies}
         countries={countries}
