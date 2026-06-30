@@ -135,12 +135,22 @@ export default function EmployeeAllocationsClient({
     );
   }
 
-  const isOver = totalAllocation > 100;
-  const isUnder = totalAllocation < 100;
-  const denom = Math.max(100, totalAllocation);
+  // When assigned allocations exceed 100% (e.g. finance puts the employee on
+  // two full-time projects), scale every share down proportionally so the
+  // distribution always reads as 100%. Under-allocation is left as-is so the
+  // "unallocated capacity" signal is preserved.
+  const isScaled = totalAllocation > 100;
+  const scale = isScaled ? 100 / totalAllocation : 1;
+  const shareOf = (raw: number) => raw * scale;
+
+  // Display total: 100 when scaled, otherwise the real (under-100) total.
+  const displayTotal = Math.round(totalAllocation * scale);
+  const isOver = displayTotal > 100;
+  const isUnder = displayTotal < 100;
+  const denom = Math.max(100, displayTotal);
   const segments = allocations.map((a, idx) => ({
     id: a.id,
-    pct: a.allocationPercentage,
+    pct: shareOf(a.allocationPercentage),
     color: PALETTE[idx % PALETTE.length],
   }));
 
@@ -159,11 +169,7 @@ export default function EmployeeAllocationsClient({
           }}
         />
         <div className="relative flex flex-col items-center gap-8 lg:flex-row lg:gap-12">
-          <DonutChart
-            segments={segments}
-            total={totalAllocation}
-            denom={denom}
-          />
+          <DonutChart segments={segments} total={displayTotal} denom={denom} />
 
           <div className="w-full flex-1">
             <h2 className="font-clock text-[0.62rem] font-medium uppercase tracking-[0.2em] text-muted-foreground">
@@ -173,6 +179,7 @@ export default function EmployeeAllocationsClient({
             <ul className="mt-4 space-y-3">
               {allocations.map((alloc, idx) => {
                 const color = PALETTE[idx % PALETTE.length];
+                const share = Math.round(shareOf(alloc.allocationPercentage));
                 return (
                   <li key={alloc.id} className="flex items-center gap-3">
                     <span
@@ -186,13 +193,13 @@ export default function EmployeeAllocationsClient({
                       <div
                         className="h-full rounded-full"
                         style={{
-                          width: `${Math.min(100, alloc.allocationPercentage)}%`,
+                          width: `${Math.min(100, share)}%`,
                           backgroundColor: color,
                         }}
                       />
                     </div>
                     <span className="w-10 text-right font-clock text-sm font-semibold tabular-nums text-foreground">
-                      {alloc.allocationPercentage}%
+                      {share}%
                     </span>
                   </li>
                 );
@@ -206,11 +213,11 @@ export default function EmployeeAllocationsClient({
                   <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted">
                     <div
                       className="h-full rounded-full bg-muted-foreground/30"
-                      style={{ width: `${100 - totalAllocation}%` }}
+                      style={{ width: `${100 - displayTotal}%` }}
                     />
                   </div>
                   <span className="w-10 text-right font-clock text-sm font-semibold tabular-nums text-muted-foreground">
-                    {100 - totalAllocation}%
+                    {100 - displayTotal}%
                   </span>
                 </li>
               )}
@@ -220,25 +227,21 @@ export default function EmployeeAllocationsClient({
             <div
               className={cn(
                 "mt-5 flex items-start gap-2.5 rounded-xl border p-3 text-xs",
-                isOver
-                  ? "border-destructive/30 bg-destructive/5 text-destructive"
-                  : isUnder
-                    ? "border-warning/30 bg-warning/5 text-warning"
-                    : "border-success/30 bg-success/5 text-success"
+                isUnder
+                  ? "border-warning/30 bg-warning/5 text-warning"
+                  : "border-success/30 bg-success/5 text-success"
               )}
             >
-              {isOver ? (
-                <AlertTriangle className="size-4 shrink-0" />
-              ) : isUnder ? (
+              {isUnder ? (
                 <AlertTriangle className="size-4 shrink-0" />
               ) : (
                 <CheckCircle2 className="size-4 shrink-0" />
               )}
               <span>
-                {isOver
-                  ? `Your allocation totals ${totalAllocation}% — that's above full capacity. Check with your reporting manager.`
+                {isScaled
+                  ? `You're assigned across ${allocations.length} projects totalling ${totalAllocation}% — the chart shows each project's relative share, scaled to a 100% week.`
                   : isUnder
-                    ? `You have ${100 - totalAllocation}% unallocated capacity. The remainder is typically logged as bench.`
+                    ? `You have ${100 - displayTotal}% unallocated capacity. The remainder is typically logged as bench.`
                     : "Your week is fully allocated at 100%."}
               </span>
             </div>
@@ -251,6 +254,7 @@ export default function EmployeeAllocationsClient({
         {allocations.map((alloc, idx) => {
           const color = PALETTE[idx % PALETTE.length];
           const isBench = alloc.allocationStatus === "BENCH";
+          const share = Math.round(shareOf(alloc.allocationPercentage));
           return (
             <section
               key={alloc.id}
@@ -288,19 +292,26 @@ export default function EmployeeAllocationsClient({
                     </div>
                   </div>
                 </div>
-                <span
-                  className="shrink-0 font-clock text-2xl font-semibold tabular-nums"
-                  style={{ color }}
-                >
-                  {alloc.allocationPercentage}%
-                </span>
+                <div className="shrink-0 text-right">
+                  <span
+                    className="font-clock text-2xl font-semibold tabular-nums"
+                    style={{ color }}
+                  >
+                    {share}%
+                  </span>
+                  {isScaled && (
+                    <span className="block font-clock text-[0.55rem] uppercase tracking-[0.1em] text-muted-foreground">
+                      of {alloc.allocationPercentage}% assigned
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
                 <div
                   className="h-full rounded-full transition-all duration-500"
                   style={{
-                    width: `${Math.min(100, alloc.allocationPercentage)}%`,
+                    width: `${Math.min(100, share)}%`,
                     backgroundColor: color,
                   }}
                 />

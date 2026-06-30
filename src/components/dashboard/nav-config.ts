@@ -18,6 +18,7 @@ import {
   Clock,
   FolderKanban,
   PieChart,
+  Scale,
   CalendarDays,
   Receipt,
   Bell,
@@ -232,6 +233,11 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
             name: "Projects",
             href: "/dashboard/finance/projects",
             icon: FolderKanban,
+          },
+          {
+            name: "Allocations",
+            href: "/dashboard/finance/allocations",
+            icon: Scale,
           },
           {
             name: "Release Resource",
