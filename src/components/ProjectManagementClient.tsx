@@ -34,8 +34,8 @@ const subLabel = "mb-1 block text-[9px] font-bold uppercase text-muted-foregroun
 export default function ProjectManagementClient({
   initialProjects,
   clients,
-  users,
-  projectRoles,
+  users: _users,
+  projectRoles: _projectRoles,
 }: ProjectManagementClientProps) {
   const [projects] = useState(initialProjects);
   const [searchTerm, setSearchTerm] = useState("");
@@ -54,13 +54,11 @@ export default function ProjectManagementClient({
     name: "",
     description: "",
     clientId: clients[0]?.id || "",
-    deliveryManagerId: users[0]?.id || "",
     billingModel: "TIME_AND_MATERIAL",
     startDate: new Date().toISOString().split("T")[0],
     endDate: "",
     status: "ACTIVE",
     isActive: true,
-    members: [] as any[],
     activities: [] as any[],
   });
 
@@ -82,13 +80,11 @@ export default function ProjectManagementClient({
       name: "",
       description: "",
       clientId: clients[0]?.id || "",
-      deliveryManagerId: users[0]?.id || "",
       billingModel: "TIME_AND_MATERIAL",
       startDate: new Date().toISOString().split("T")[0],
       endDate: "",
       status: "ACTIVE",
       isActive: true,
-      members: [],
       activities: [],
     });
     setErrorMsg("");
@@ -103,7 +99,6 @@ export default function ProjectManagementClient({
       name: proj.name,
       description: proj.description || "",
       clientId: proj.clientId,
-      deliveryManagerId: proj.deliveryManagerId,
       billingModel: proj.billingModel,
       startDate: new Date(proj.startDate).toISOString().split("T")[0],
       endDate: proj.endDate
@@ -111,17 +106,6 @@ export default function ProjectManagementClient({
         : "",
       status: proj.status,
       isActive: proj.isActive,
-      members:
-        proj.members?.map((m: any) => ({
-          id: m.id,
-          userId: m.userId,
-          projectRoleId: m.projectRoleId,
-          startDate: new Date(m.startDate).toISOString().split("T")[0],
-          endDate: m.endDate
-            ? new Date(m.endDate).toISOString().split("T")[0]
-            : "",
-          isActive: m.isActive,
-        })) || [],
       activities:
         proj.projectActivities?.map((a: any) => ({
           id: a.id,
@@ -162,38 +146,6 @@ export default function ProjectManagementClient({
     }));
   };
 
-  const handleAddMember = () => {
-    setFormData((prev) => ({
-      ...prev,
-      members: [
-        ...prev.members,
-        {
-          userId: users[0]?.id || "",
-          projectRoleId: projectRoles[0]?.id || "",
-          startDate: prev.startDate,
-          endDate: prev.endDate,
-          isActive: true,
-        },
-      ],
-    }));
-  };
-
-  const handleRemoveMember = (index: number) => {
-    setFormData((prev) => ({
-      ...prev,
-      members: prev.members.filter((_, idx) => idx !== index),
-    }));
-  };
-
-  const handleMemberChange = (index: number, field: string, value: any) => {
-    setFormData((prev) => ({
-      ...prev,
-      members: prev.members.map((m, idx) =>
-        idx === index ? { ...m, [field]: value } : m
-      ),
-    }));
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
@@ -204,22 +156,18 @@ export default function ProjectManagementClient({
       return;
     }
 
-    const userIds = formData.members.map((m) => m.userId);
-    const hasDuplicates = userIds.some((id, idx) => userIds.indexOf(id) !== idx);
-    if (hasDuplicates) {
-      setErrorMsg("An employee cannot be allocated twice to the same project.");
-      return;
-    }
-
     startTransition(async () => {
       const res = await upsertProject({
         id: editProjectId || undefined,
-        ...formData,
+        projectCode: formData.projectCode,
+        name: formData.name,
+        description: formData.description,
+        clientId: formData.clientId,
+        billingModel: formData.billingModel,
+        startDate: formData.startDate,
         endDate: formData.endDate || undefined,
-        members: formData.members.map((m) => ({
-          ...m,
-          endDate: m.endDate || undefined,
-        })),
+        status: formData.status,
+        isActive: formData.isActive,
         activities: formData.activities,
       });
 
@@ -487,25 +435,6 @@ export default function ProjectManagementClient({
                   </select>
                 </div>
                 <div>
-                  <label className={fieldLabel}>Delivery Manager *</label>
-                  <select
-                    value={formData.deliveryManagerId}
-                    onChange={(e) =>
-                      setFormData((p) => ({
-                        ...p,
-                        deliveryManagerId: e.target.value,
-                      }))
-                    }
-                    className={inputClass}
-                  >
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.displayName} ({u.employeeCode})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
                   <label className={fieldLabel}>Billing Mode *</label>
                   <select
                     value={formData.billingModel}
@@ -576,132 +505,11 @@ export default function ProjectManagementClient({
                 Mark as Active Project
               </label>
 
-              {/* Members subform */}
-              <div className="mt-2 border-t border-border pt-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                    Allocate Team Members
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleAddMember}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[10px] font-bold text-foreground transition hover:bg-muted"
-                  >
-                    <Plus className="size-3" /> Allocate Member
-                  </button>
-                </div>
-
-                <div className="wp-scroll max-h-52 space-y-3 overflow-y-auto pr-1">
-                  {formData.members.map((member, index) => (
-                    <div
-                      key={index}
-                      className="relative space-y-3 rounded-xl border border-border bg-muted/30 p-3"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveMember(index)}
-                        aria-label="Remove member"
-                        className="absolute right-3 top-3 text-muted-foreground transition hover:text-destructive"
-                      >
-                        <X className="size-4" />
-                      </button>
-
-                      <div className="grid grid-cols-1 gap-3 pr-6 sm:grid-cols-3">
-                        <div>
-                          <label className={subLabel}>Employee</label>
-                          <select
-                            value={member.userId}
-                            onChange={(e) =>
-                              handleMemberChange(index, "userId", e.target.value)
-                            }
-                            className={smInputClass}
-                          >
-                            {users.map((u) => (
-                              <option key={u.id} value={u.id}>
-                                {u.displayName}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className={subLabel}>Project Role</label>
-                          <select
-                            value={member.projectRoleId}
-                            onChange={(e) =>
-                              handleMemberChange(
-                                index,
-                                "projectRoleId",
-                                e.target.value
-                              )
-                            }
-                            className={smInputClass}
-                          >
-                            {projectRoles.map((pr) => (
-                              <option key={pr.id} value={pr.id}>
-                                {pr.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className={subLabel}>Active Status</label>
-                          <label className="flex cursor-pointer items-center gap-1.5 pt-2 text-xs text-foreground">
-                            <input
-                              type="checkbox"
-                              checked={member.isActive}
-                              onChange={(e) =>
-                                handleMemberChange(
-                                  index,
-                                  "isActive",
-                                  e.target.checked
-                                )
-                              }
-                              className="size-3.5 rounded border-input accent-primary"
-                            />
-                            <span>Active</span>
-                          </label>
-                        </div>
-                        <div>
-                          <label className={subLabel}>Allocation Start</label>
-                          <input
-                            type="date"
-                            required
-                            value={member.startDate}
-                            onChange={(e) =>
-                              handleMemberChange(
-                                index,
-                                "startDate",
-                                e.target.value
-                              )
-                            }
-                            className={smInputClass}
-                          />
-                        </div>
-                        <div>
-                          <label className={subLabel}>Allocation End</label>
-                          <input
-                            type="date"
-                            value={member.endDate}
-                            onChange={(e) =>
-                              handleMemberChange(
-                                index,
-                                "endDate",
-                                e.target.value
-                              )
-                            }
-                            className={smInputClass}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {formData.members.length === 0 && (
-                    <div className="rounded-xl border border-dashed border-border py-4 text-center text-xs italic text-muted-foreground">
-                      No team members allocated.
-                    </div>
-                  )}
-                </div>
-              </div>
+              <p className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+                Delivery Manager and team members are assigned from{" "}
+                <span className="font-semibold text-foreground">Finance → Allocations</span>{" "}
+                after the project is created.
+              </p>
 
               {/* WBS Activities subform */}
               <div className="mt-4 border-t border-border pt-4">
