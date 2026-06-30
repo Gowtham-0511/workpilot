@@ -2,13 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "../lib/prisma";
-import { 
-  EmploymentType, 
-  EmployeeStatus, 
-  WeekStartDay, 
-  BillingType, 
-  AllocationStatus, 
-  ApprovalLevel
+import {
+  EmploymentType,
+  EmployeeStatus,
+  WeekStartDay,
+  BillingType,
+  AllocationStatus,
+  ApprovalLevel,
+  Prisma,
 } from "../generated/prisma";
 import { Decimal } from "../generated/prisma/runtime/client";
 import { z } from "zod";
@@ -105,7 +106,7 @@ const ProjectValidation = z.object({
   name: z.string().min(2, "Project name must be at least 2 characters"),
   description: z.string().optional().nullable(),
   clientId: z.string().min(1, "Client selection is required"),
-  deliveryManagerId: z.string().min(1, "Delivery Manager selection is required"),
+  deliveryManagerId: z.string().optional().nullable(),
   billingModel: z.enum(["TIME_AND_MATERIAL", "FIXED_PRICE", "INTERNAL"]),
   startDate: z.string().refine((val) => !isNaN(Date.parse(val)), {
     message: "Invalid start date format",
@@ -1001,24 +1002,55 @@ export async function upsertClient(data: {
   }
 }
 
+async function resolveReportingManagerId(
+  tx: Prisma.TransactionClient,
+  employeeId: string
+): Promise<string> {
+  const reporting = await tx.employeeReporting.findFirst({
+    where: { employeeId, isActive: true },
+    orderBy: { effectiveFrom: "desc" },
+  });
+  if (reporting?.managerId) return reporting.managerId;
+
+  const fallbackMgr = await tx.user.findFirst({
+    where: {
+      isActive: true,
+      userRoles: { some: { role: { name: { in: ["TMG", "Admin"] } } } },
+    },
+  });
+  return fallbackMgr?.id ?? employeeId;
+}
+
 export async function upsertProject(data: {
   id?: string;
   projectCode: string;
   name: string;
   description?: string;
   clientId: string;
-  deliveryManagerId: string;
+  deliveryManagerId?: string | null;
   billingModel: any;
   startDate: string;
   endDate?: string;
   status: any;
   isActive: boolean;
-  members: any[];
+  members?: any[];
   activities?: any[];
 }) {
   try {
     const validatedProject = ProjectValidation.parse(data);
-    const validatedMembers = data.members.map((m: any) => ProjectMemberValidation.parse(m));
+    const dmId = validatedProject.deliveryManagerId || null;
+    // Members are staffed from the Allocations page and require a DM to act as
+    // their reporting manager. Reject members on a project that has no DM.
+    const incomingMembers = data.members ?? [];
+    if (incomingMembers.length > 0 && !dmId) {
+      return {
+        success: false,
+        error: "Assign a Delivery Manager before adding team members.",
+      };
+    }
+    const validatedMembers = incomingMembers.map((m: any) =>
+      ProjectMemberValidation.parse(m)
+    );
 
     const existing = await prisma.project.findUnique({
       where: { projectCode: validatedProject.projectCode },
@@ -1035,28 +1067,30 @@ export async function upsertProject(data: {
           select: { deliveryManagerId: true },
         });
 
-        if (oldProject && oldProject.deliveryManagerId !== validatedProject.deliveryManagerId) {
-          await tx.employeeAllocation.updateMany({
-            where: {
-              employeeId: oldProject.deliveryManagerId,
-              projectId: data.id,
-              isActive: true,
-            },
-            data: {
-              isActive: false,
-            },
-          });
+        if (oldProject && dmId && oldProject.deliveryManagerId !== dmId) {
+          if (oldProject.deliveryManagerId) {
+            await tx.employeeAllocation.updateMany({
+              where: {
+                employeeId: oldProject.deliveryManagerId,
+                projectId: data.id,
+                isActive: true,
+              },
+              data: {
+                isActive: false,
+              },
+            });
+          }
 
           await tx.employeeAllocation.updateMany({
             where: {
               projectId: data.id,
               isActive: true,
               NOT: {
-                employeeId: validatedProject.deliveryManagerId,
+                employeeId: dmId,
               },
             },
             data: {
-              reportingManagerId: validatedProject.deliveryManagerId,
+              reportingManagerId: dmId,
             },
           });
         }
@@ -1068,7 +1102,7 @@ export async function upsertProject(data: {
             name: validatedProject.name,
             description: validatedProject.description || null,
             clientId: validatedProject.clientId,
-            deliveryManagerId: validatedProject.deliveryManagerId,
+            deliveryManagerId: dmId,
             billingModel: validatedProject.billingModel as any,
             startDate: new Date(validatedProject.startDate),
             endDate: validatedProject.endDate ? new Date(validatedProject.endDate) : null,
@@ -1077,52 +1111,31 @@ export async function upsertProject(data: {
           },
         });
 
-        const dmAlloc = await tx.employeeAllocation.findFirst({
-          where: {
-            employeeId: validatedProject.deliveryManagerId,
-            projectId: updatedProject.id,
-            isActive: true,
-          },
-        });
-
-        if (!dmAlloc) {
-          const reporting = await tx.employeeReporting.findFirst({
+        if (dmId) {
+          const dmAlloc = await tx.employeeAllocation.findFirst({
             where: {
-              employeeId: validatedProject.deliveryManagerId,
+              employeeId: dmId,
+              projectId: updatedProject.id,
               isActive: true,
             },
-            orderBy: { effectiveFrom: "desc" },
           });
 
-          let reportingManagerId = reporting?.managerId;
-          if (!reportingManagerId) {
-            const fallbackMgr = await tx.user.findFirst({
-              where: {
+          if (!dmAlloc) {
+            const reportingManagerId = await resolveReportingManagerId(tx, dmId);
+
+            await tx.employeeAllocation.create({
+              data: {
+                employeeId: dmId,
+                projectId: updatedProject.id,
+                reportingManagerId,
+                allocationPercentage: 100.00,
+                allocationStatus: AllocationStatus.PROJECT,
+                startDate: new Date(validatedProject.startDate),
+                endDate: validatedProject.endDate ? new Date(validatedProject.endDate) : null,
                 isActive: true,
-                userRoles: {
-                  some: {
-                    role: {
-                      name: { in: ["TMG", "Admin"] },
-                    },
-                  },
-                },
               },
             });
-            reportingManagerId = fallbackMgr?.id || validatedProject.deliveryManagerId;
           }
-
-          await tx.employeeAllocation.create({
-            data: {
-              employeeId: validatedProject.deliveryManagerId,
-              projectId: updatedProject.id,
-              reportingManagerId,
-              allocationPercentage: 100.00,
-              allocationStatus: AllocationStatus.PROJECT,
-              startDate: new Date(validatedProject.startDate),
-              endDate: validatedProject.endDate ? new Date(validatedProject.endDate) : null,
-              isActive: true,
-            },
-          });
         }
 
         // WBS Activities Sync
@@ -1226,7 +1239,7 @@ export async function upsertProject(data: {
               await tx.employeeAllocation.update({
                 where: { id: existingAlloc.id },
                 data: {
-                  reportingManagerId: validatedProject.deliveryManagerId,
+                  reportingManagerId: dmId!,
                   startDate: new Date(m.startDate),
                   endDate: m.endDate ? new Date(m.endDate) : null,
                   isActive: m.isActive,
@@ -1237,7 +1250,7 @@ export async function upsertProject(data: {
                 data: {
                   employeeId: m.userId,
                   projectId: updatedProject.id,
-                  reportingManagerId: validatedProject.deliveryManagerId,
+                  reportingManagerId: dmId!,
                   allocationPercentage: 100.00,
                   allocationStatus: AllocationStatus.PROJECT,
                   startDate: new Date(m.startDate),
@@ -1263,7 +1276,7 @@ export async function upsertProject(data: {
                 data: {
                   employeeId: m.userId,
                   projectId: updatedProject.id,
-                  reportingManagerId: validatedProject.deliveryManagerId,
+                  reportingManagerId: dmId!,
                   allocationPercentage: 100.00,
                   allocationStatus: AllocationStatus.PROJECT,
                   startDate: new Date(m.startDate),
@@ -1285,7 +1298,7 @@ export async function upsertProject(data: {
             name: validatedProject.name,
             description: validatedProject.description || null,
             clientId: validatedProject.clientId,
-            deliveryManagerId: validatedProject.deliveryManagerId,
+            deliveryManagerId: dmId,
             billingModel: validatedProject.billingModel as any,
             startDate: new Date(validatedProject.startDate),
             endDate: validatedProject.endDate ? new Date(validatedProject.endDate) : null,
@@ -1294,43 +1307,22 @@ export async function upsertProject(data: {
           },
         });
 
-        const reporting = await tx.employeeReporting.findFirst({
-          where: {
-            employeeId: validatedProject.deliveryManagerId,
-            isActive: true,
-          },
-          orderBy: { effectiveFrom: "desc" },
-        });
+        if (dmId) {
+          const reportingManagerId = await resolveReportingManagerId(tx, dmId);
 
-        let reportingManagerId = reporting?.managerId;
-        if (!reportingManagerId) {
-          const fallbackMgr = await tx.user.findFirst({
-            where: {
+          await tx.employeeAllocation.create({
+            data: {
+              employeeId: dmId,
+              projectId: createdProject.id,
+              reportingManagerId,
+              allocationPercentage: 100.00,
+              allocationStatus: AllocationStatus.PROJECT,
+              startDate: new Date(validatedProject.startDate),
+              endDate: validatedProject.endDate ? new Date(validatedProject.endDate) : null,
               isActive: true,
-              userRoles: {
-                some: {
-                  role: {
-                    name: { in: ["TMG", "Admin"] },
-                  },
-                },
-              },
             },
           });
-          reportingManagerId = fallbackMgr?.id || validatedProject.deliveryManagerId;
         }
-
-        await tx.employeeAllocation.create({
-          data: {
-            employeeId: validatedProject.deliveryManagerId,
-            projectId: createdProject.id,
-            reportingManagerId,
-            allocationPercentage: 100.00,
-            allocationStatus: AllocationStatus.PROJECT,
-            startDate: new Date(validatedProject.startDate),
-            endDate: validatedProject.endDate ? new Date(validatedProject.endDate) : null,
-            isActive: true,
-          },
-        });
 
         // WBS Activities Creation
         if (data.activities && data.activities.length > 0) {
@@ -1363,7 +1355,7 @@ export async function upsertProject(data: {
                 data: {
                   employeeId: m.userId,
                   projectId: createdProject.id,
-                  reportingManagerId: validatedProject.deliveryManagerId,
+                  reportingManagerId: dmId!,
                   allocationPercentage: 100.00,
                   allocationStatus: AllocationStatus.PROJECT,
                   startDate: new Date(m.startDate),
