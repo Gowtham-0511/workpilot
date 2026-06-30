@@ -2,6 +2,12 @@ import NextAuth, { type DefaultSession } from "next-auth";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import { prisma } from "@/lib/prisma";
 
+declare module "@auth/core/jwt" {
+  interface JWT {
+    workpilotUserId?: string;
+  }
+}
+
 declare module "next-auth" {
   interface Session {
     user: {
@@ -74,7 +80,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
 
     async session({ session, token }) {
-      session.user.id = token.workpilotUserId as string;
+      if (!token.workpilotUserId) {
+        throw new Error("workpilotUserId missing from JWT — session is invalid");
+      }
+      session.user.id = token.workpilotUserId;
       return session;
     },
   },
