@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   assignProjectDeliveryManager,
@@ -58,7 +58,15 @@ export default function ProjectAllocationCard({
   const [addForm, setAddForm] = useState(EMPTY_ADD);
   const [pctEdits, setPctEdits] = useState<Record<string, number>>({});
 
-  const hasDm = project.deliveryManagerId !== null;
+  const [dmId, setDmId] = useState<string>(project.deliveryManagerId ?? "");
+
+  useEffect(() => {
+    // Resync local state when the server prop updates after router.refresh()
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDmId(project.deliveryManagerId ?? "");
+  }, [project.deliveryManagerId]);
+
+  const hasDm = dmId !== "";
 
   function run(key: string, fn: () => Promise<{ success: boolean; error?: string }>) {
     setMsg(null);
@@ -67,7 +75,6 @@ export default function ProjectAllocationCard({
       const res = await fn();
       if (res.success) {
         router.refresh();
-        setMsg(null);
       } else {
         setMsg({ type: "error", text: res.error ?? "An error occurred." });
       }
@@ -177,9 +184,10 @@ export default function ProjectAllocationCard({
           ) : null}
           <select
             id={`dm-${project.id}`}
-            defaultValue={project.deliveryManagerId ?? ""}
+            value={dmId}
             disabled={isPending}
             onChange={(e) => {
+              setDmId(e.target.value);
               if (e.target.value) handleAssignDm(e.target.value);
             }}
             className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
@@ -268,10 +276,11 @@ export default function ProjectAllocationCard({
                           value={currentPct}
                           disabled={!hasDm || isPending || m.allocationId === null}
                           onChange={(e) => {
-                            if (m.allocationId === null) return;
+                            const aid = m.allocationId;
+                            if (!aid) return;
                             setPctEdits((prev) => ({
                               ...prev,
-                              [m.allocationId!]: Number(e.target.value),
+                              [aid]: Number(e.target.value),
                             }));
                           }}
                           onBlur={() => {
