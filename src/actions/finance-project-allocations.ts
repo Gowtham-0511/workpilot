@@ -265,7 +265,10 @@ export async function addProjectMember(
       if (existingAlloc) {
         await tx.employeeAllocation.update({
           where: { id: existingAlloc.id },
-          data: { allocationPercentage: data.allocationPercentage },
+          data: {
+            allocationPercentage: data.allocationPercentage,
+            reportingManagerId: project.deliveryManagerId,
+          },
         });
       } else {
         await tx.employeeAllocation.create({
@@ -313,13 +316,16 @@ export async function setMemberAllocation(
     const { allocationId, allocationPercentage } =
       setMemberAllocationSchema.parse(input);
 
-    const alloc = await prisma.employeeAllocation.findUnique({
-      where: { id: allocationId },
-      select: { allocationPercentage: true },
-    });
-    if (!alloc) return { success: false, error: "Allocation not found" };
-
+    let notFound = false;
     await prisma.$transaction(async (tx) => {
+      const alloc = await tx.employeeAllocation.findUnique({
+        where: { id: allocationId },
+        select: { allocationPercentage: true },
+      });
+      if (!alloc) {
+        notFound = true;
+        return;
+      }
       await tx.employeeAllocation.update({
         where: { id: allocationId },
         data: { allocationPercentage },
@@ -335,6 +341,7 @@ export async function setMemberAllocation(
         },
       });
     });
+    if (notFound) return { success: false, error: "Allocation not found" };
 
     revalidatePath("/dashboard/finance/allocations");
     revalidatePath("/dashboard/employee/allocations");
