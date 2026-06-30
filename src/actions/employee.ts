@@ -14,6 +14,38 @@ import {
   EntryCategory,
 } from "../generated/prisma";
 import { z } from "zod";
+import { getCurrentUser } from "../lib/auth";
+import { isAzureOpenAIConfigured } from "../lib/ai/azureOpenAI";
+import {
+  generateEntryDescriptions,
+  type DescriptionSlot,
+} from "../lib/ai/timesheetSuggestions";
+import {
+  distributeDailyHours,
+  pickDefaultActivity,
+  type ActivityChoice,
+} from "../lib/ai/timesheetPlanning";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Editable timesheet statuses
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Statuses in which an employee may still edit and (re)submit a weekly
+ * timesheet. REJECTED is included so an employee can correct a rejected week
+ * and resubmit it — editing recreates the affected days' entries as PENDING and
+ * submit creates fresh PENDING approvals, so the week is re-reviewed cleanly.
+ */
+const EDITABLE_TIMESHEET_STATUSES: readonly TimesheetStatus[] = [
+  TimesheetStatus.DRAFT,
+  TimesheetStatus.RETURNED,
+  TimesheetStatus.OVERDUE,
+  TimesheetStatus.REJECTED,
+];
+
+function isEditableTimesheetStatus(status: TimesheetStatus): boolean {
+  return EDITABLE_TIMESHEET_STATUSES.includes(status);
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Zod Schemas
@@ -59,6 +91,10 @@ const ExpenseSchema = z.object({
 const UpdateProfileSchema = z.object({
   phone: z.string().optional(),
   skills: z.string().optional(),
+});
+
+const SuggestTimesheetSchema = z.object({
+  timesheetHeaderId: z.string().min(1, "Timesheet header ID is required"),
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -275,7 +311,7 @@ export async function getEmployeeProjects(employeeId: string) {
         name: p.name,
         description: p.description,
         clientName: p.client.name,
-        deliveryManagerName: p.deliveryManager.displayName,
+        deliveryManagerName: p.deliveryManager?.displayName ?? "Unassigned",
         role: "Delivery Manager",
         allocationPercentage: allocationMap.get(p.id) || 0,
         status: p.status,
@@ -290,7 +326,7 @@ export async function getEmployeeProjects(employeeId: string) {
         name: m.project.name,
         description: m.project.description,
         clientName: m.project.client.name,
-        deliveryManagerName: m.project.deliveryManager.displayName,
+        deliveryManagerName: m.project.deliveryManager?.displayName ?? "Unassigned",
         role: m.projectRole.name,
         allocationPercentage: allocationMap.get(m.project.id) || 0,
         status: m.project.status,
@@ -686,68 +722,63 @@ export async function getTimesheetForWeek(
           },
         },
       });
-    } else if (header.status === TimesheetStatus.DRAFT) {
-      // Sync approved leaves & holidays to existing draft timesheet days
+    } else if (isEditableTimesheetStatus(header.status)) {
+      // Normalize each day of an editable timesheet against the CURRENT country
+      // policy. This keeps holidays/approved leave in sync AND heals drafts that
+      // were created under a policy that has since changed (e.g. a different
+      // workingHoursPerDay), so the stored expected hours never drift from the
+      // policy the employee is actually held to.
       for (const day of header.days) {
         const dateStr = formatLocalDate(day.workDate);
-        const isLeave = leaveDates.has(dateStr);
+        const dayName = day.workDate
+          .toLocaleDateString("en-US", { weekday: "long" })
+          .toLowerCase();
+        const isWeekend = weekendDays.includes(dayName);
         const isHoliday = holidayMap.has(dateStr);
+        const isLeave = leaveDates.has(dateStr);
+        const holidayName = isHoliday
+          ? holidayMap.get(dateStr) || "Holiday"
+          : null;
 
-        if (isLeave && !day.isLeave) {
-          await prisma.timesheetDay.update({
-            where: { id: day.id },
-            data: {
-              isLeave: true,
-              expectedHours: 0,
-              loggedHours: workingHoursPerDay
-            }
-          });
-          day.isLeave = true;
-          day.expectedHours = 0 as any;
-          day.loggedHours = workingHoursPerDay as any;
-        } else if (!isLeave && day.isLeave) {
-          await prisma.timesheetDay.update({
-            where: { id: day.id },
-            data: {
-              isLeave: false,
-              expectedHours: workingHoursPerDay,
-              loggedHours: 0
-            }
-          });
-          day.isLeave = false;
-          day.expectedHours = workingHoursPerDay as any;
-          day.loggedHours = 0 as any;
-        }
+        // Canonical values derived from the current policy.
+        const expectedHours =
+          isWeekend || isHoliday || isLeave ? 0 : workingHoursPerDay;
+        // Holidays and approved leave are auto-filled so they count toward the
+        // week. For all other days, derive logged hours from the actual entries
+        // rather than preserving the stored value. This heals days that were
+        // previously auto-filled for a pending leave which has since been
+        // rejected/cancelled: with isLeave now false and no real entries, the
+        // stale auto-filled hours correctly drop back to 0.
+        const actualEntryHours = day.entries.reduce(
+          (sum, e) => sum + Number(e.hours),
+          0
+        );
+        const loggedHours =
+          isHoliday || isLeave ? workingHoursPerDay : actualEntryHours;
 
-        // Sync Holiday
-        if (isHoliday && !day.isHoliday) {
+        const needsUpdate =
+          day.isHoliday !== isHoliday ||
+          day.isLeave !== isLeave ||
+          day.holidayName !== holidayName ||
+          Number(day.expectedHours) !== expectedHours ||
+          Number(day.loggedHours) !== loggedHours;
+
+        if (needsUpdate) {
           await prisma.timesheetDay.update({
             where: { id: day.id },
             data: {
-              isHoliday: true,
-              holidayName: holidayMap.get(dateStr) || "Holiday",
-              expectedHours: 0,
-              loggedHours: workingHoursPerDay
-            }
+              isHoliday,
+              isLeave,
+              holidayName,
+              expectedHours,
+              loggedHours,
+            },
           });
-          day.isHoliday = true;
-          day.holidayName = holidayMap.get(dateStr) || "Holiday";
-          day.expectedHours = 0 as any;
-          day.loggedHours = workingHoursPerDay as any;
-        } else if (!isHoliday && day.isHoliday) {
-          await prisma.timesheetDay.update({
-            where: { id: day.id },
-            data: {
-              isHoliday: false,
-              holidayName: null,
-              expectedHours: workingHoursPerDay,
-              loggedHours: 0
-            }
-          });
-          day.isHoliday = false;
-          day.holidayName = null;
-          day.expectedHours = workingHoursPerDay as any;
-          day.loggedHours = 0 as any;
+          day.isHoliday = isHoliday;
+          day.isLeave = isLeave;
+          day.holidayName = holidayName;
+          day.expectedHours = expectedHours as any;
+          day.loggedHours = loggedHours as any;
         }
       }
 
@@ -990,11 +1021,7 @@ export async function saveTimesheetDraft(formData: unknown) {
       return { success: false, error: "Timesheet not found" };
     }
 
-    if (
-      header.status !== TimesheetStatus.DRAFT &&
-      header.status !== TimesheetStatus.RETURNED &&
-      header.status !== TimesheetStatus.OVERDUE
-    ) {
+    if (!isEditableTimesheetStatus(header.status)) {
       return {
         success: false,
         error: "Timesheet cannot be edited in its current status",
@@ -1088,11 +1115,7 @@ export async function submitTimesheet(timesheetHeaderId: string) {
       return { success: false, error: "Timesheet not found" };
     }
 
-    if (
-      header.status !== TimesheetStatus.DRAFT &&
-      header.status !== TimesheetStatus.RETURNED &&
-      header.status !== TimesheetStatus.OVERDUE
-    ) {
+    if (!isEditableTimesheetStatus(header.status)) {
       return {
         success: false,
         error: "Timesheet cannot be submitted in its current status",
@@ -1236,6 +1259,285 @@ export async function getTimesheetHistory(employeeId: string) {
   } catch (error) {
     console.error("getTimesheetHistory error:", error);
     return { success: false, error: "Failed to load timesheet history" };
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AI Timesheet Suggestions (Phase: assists draft only — never auto-submits)
+//
+// Architecture note: the SERVER owns every business rule. It decides which
+// projects to log against, how hours are split (by allocation %, capped by
+// country policy), and derives billingType from the activity. Azure OpenAI is
+// used solely to draft human-readable descriptions. No AI tables are created.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface SuggestedTimesheetEntry {
+  projectId: string;
+  projectActivityId: string;
+  billingType: "BILLABLE" | "NON_BILLABLE";
+  hours: number;
+  description: string;
+}
+
+/**
+ * Generate AI-assisted draft entries for every empty working day of a timesheet.
+ *
+ * Returns suggestions keyed by dayId. The caller (client) merges these into the
+ * editable grid for the employee to review and adjust before saving/submitting.
+ */
+export async function suggestTimesheetEntries(formData: unknown) {
+  try {
+    const parsed = SuggestTimesheetSchema.safeParse(formData);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: parsed.error.issues.map((i) => i.message).join(", "),
+      };
+    }
+
+    const { timesheetHeaderId } = parsed.data;
+
+    // RBAC: only the owning employee may generate suggestions for their sheet.
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+      return { success: false, error: "Not authenticated" };
+    }
+
+    const header = await prisma.timesheetHeader.findUnique({
+      where: { id: timesheetHeaderId },
+      include: {
+        days: {
+          where: { isActive: true },
+          orderBy: { workDate: "asc" },
+          include: { entries: { where: { isActive: true } } },
+        },
+        employee: {
+          include: {
+            country: { include: { policies: { where: { isActive: true } } } },
+          },
+        },
+      },
+    });
+
+    if (!header) {
+      return { success: false, error: "Timesheet not found" };
+    }
+    if (header.employeeId !== currentUser.id) {
+      return { success: false, error: "Not authorized for this timesheet" };
+    }
+    if (!isEditableTimesheetStatus(header.status)) {
+      return {
+        success: false,
+        error: "Suggestions are only available for editable timesheets",
+      };
+    }
+
+    const policy = header.employee.country.policies[0];
+    const workingHoursPerDay = policy ? Number(policy.workingHoursPerDay) : 8;
+    const weekendDays = (policy?.weekendDays || "saturday,sunday")
+      .toLowerCase()
+      .split(",")
+      .map((d) => d.trim());
+
+    // Resolve the projects the employee can legitimately log against, with their
+    // activities. Mirrors the timesheet's allocation logic (PROJECT allocations,
+    // with a BENCH fallback) so we never suggest an unauthorized project.
+    const allocations = await prisma.employeeAllocation.findMany({
+      where: {
+        employeeId: header.employeeId,
+        isActive: true,
+        allocationStatus: AllocationStatus.PROJECT,
+      },
+      include: { project: true },
+    });
+
+    let suggestableProjects = allocations
+      .filter((a) => a.project)
+      .map((a) => ({
+        projectId: a.project!.id,
+        projectName: a.project!.name,
+        weight: Number(a.allocationPercentage) || 0,
+      }));
+
+    if (suggestableProjects.length === 0) {
+      const benchProject = await prisma.project.findFirst({
+        where: { projectCode: "BENCH", isActive: true },
+      });
+      if (benchProject) {
+        suggestableProjects = [
+          {
+            projectId: benchProject.id,
+            projectName: benchProject.name,
+            weight: 100,
+          },
+        ];
+      }
+    }
+
+    if (suggestableProjects.length === 0) {
+      return {
+        success: false,
+        error: "No active project allocation found to base suggestions on",
+      };
+    }
+
+    const projectIds = suggestableProjects.map((p) => p.projectId);
+    const activities = await prisma.projectActivity.findMany({
+      where: { projectId: { in: projectIds }, isActive: true },
+      orderBy: { name: "asc" },
+    });
+
+    const activitiesByProject = new Map<string, ActivityChoice[]>();
+    for (const a of activities) {
+      const list = activitiesByProject.get(a.projectId) ?? [];
+      list.push({
+        id: a.id,
+        name: a.name,
+        billingType: a.billingType as "BILLABLE" | "NON_BILLABLE",
+      });
+      activitiesByProject.set(a.projectId, list);
+    }
+
+    // Only suggest for projects that actually have a usable activity.
+    const projectsWithActivity = suggestableProjects
+      .map((p) => ({
+        ...p,
+        defaultActivity: pickDefaultActivity(
+          activitiesByProject.get(p.projectId) ?? []
+        ),
+      }))
+      .filter((p) => p.defaultActivity !== null);
+
+    if (projectsWithActivity.length === 0) {
+      return {
+        success: false,
+        error: "Allocated projects have no activities configured",
+      };
+    }
+
+    const dailyHours = distributeDailyHours(
+      workingHoursPerDay,
+      projectsWithActivity.map((p) => p.weight)
+    );
+
+    // Build draft entries for each EMPTY working day (skip weekends, holidays,
+    // approved leave, and any day the employee already filled).
+    const suggestions: { dayId: string; entries: SuggestedTimesheetEntry[] }[] =
+      [];
+    const slots: DescriptionSlot[] = [];
+
+    for (const day of header.days) {
+      const weekday = day.workDate
+        .toLocaleDateString("en-US", { weekday: "long" })
+        .toLowerCase();
+      const isWeekend = weekendDays.includes(weekday);
+
+      if (
+        isWeekend ||
+        day.isHoliday ||
+        day.isLeave ||
+        day.entries.length > 0
+      ) {
+        continue;
+      }
+
+      const entries: SuggestedTimesheetEntry[] = [];
+      projectsWithActivity.forEach((project, idx) => {
+        const hours = dailyHours[idx];
+        if (hours <= 0) return;
+        const activity = project.defaultActivity!;
+        const slotId = `${day.id}#${project.projectId}`;
+
+        entries.push({
+          projectId: project.projectId,
+          projectActivityId: activity.id,
+          billingType: activity.billingType,
+          hours,
+          description: "",
+        });
+
+        slots.push({
+          slotId,
+          weekday: day.workDate.toLocaleDateString("en-US", {
+            weekday: "long",
+          }),
+          projectName: project.projectName,
+          activityName: activity.name,
+          billingType: activity.billingType,
+        });
+      });
+
+      if (entries.length > 0) {
+        suggestions.push({ dayId: day.id, entries });
+      }
+    }
+
+    if (suggestions.length === 0) {
+      return {
+        success: true,
+        data: { suggestions: [], filledDays: 0, aiEnabled: false },
+      };
+    }
+
+    // Gather the employee's real recent descriptions to anchor the model's tone.
+    const recentEntries = await prisma.timesheetEntry.findMany({
+      where: {
+        day: { timesheet: { employeeId: header.employeeId } },
+        isActive: true,
+        description: { not: "" },
+      },
+      include: { project: true, projectActivity: true },
+      orderBy: { createdAt: "desc" },
+      take: 12,
+    });
+
+    const recentDescriptions = recentEntries
+      .filter((e) => e.description && e.description !== "—")
+      .map((e) => ({
+        projectName: e.project?.name ?? "",
+        activityName: e.projectActivity?.name ?? "",
+        description: e.description,
+      }));
+
+    const descriptions = await generateEntryDescriptions(slots, {
+      employeeName: header.employee.firstName,
+      recentDescriptions,
+    });
+
+    // Attach descriptions back to the matching entries.
+    for (const day of suggestions) {
+      for (const entry of day.entries) {
+        const slotId = `${day.dayId}#${entry.projectId}`;
+        entry.description =
+          descriptions[slotId] || `Worked on ${entry.projectId}`;
+      }
+    }
+
+    // Audit the AI assist (DoD: audit logging).
+    await prisma.auditLog.create({
+      data: {
+        userId: currentUser.id,
+        entity: "TimesheetHeader",
+        entityId: header.id,
+        action: "AI_SUGGEST_ENTRIES",
+        newValue: {
+          filledDays: suggestions.length,
+          aiEnabled: isAzureOpenAIConfigured(),
+        },
+      },
+    });
+
+    return {
+      success: true,
+      data: {
+        suggestions,
+        filledDays: suggestions.length,
+        aiEnabled: isAzureOpenAIConfigured(),
+      },
+    };
+  } catch (error) {
+    console.error("suggestTimesheetEntries error:", error);
+    return { success: false, error: "Failed to generate suggestions" };
   }
 }
 

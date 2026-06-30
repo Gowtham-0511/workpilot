@@ -205,7 +205,7 @@ export default async function DMProjectDetailsPage({ params, searchParams }: Pro
               </h3>
               <dl className="mt-4 space-y-3.5 text-sm">
                 {[
-                  { label: "Delivery Manager", value: project.deliveryManager.displayName },
+                  { label: "Delivery Manager", value: project.deliveryManager?.displayName ?? "Unassigned" },
                   {
                     label: "Duration",
                     value: `${new Date(project.startDate).toLocaleDateString(undefined, dateFmt)} → ${
