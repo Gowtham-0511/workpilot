@@ -170,15 +170,16 @@ export async function assignProjectDeliveryManager(
         data: { reportingManagerId: deliveryManagerId },
       });
 
-      // Ensure the new DM has a 100%-or-existing allocation on this project.
+      // Ensure the new DM has a 100%-or-existing allocation on this project,
+      // and always normalize their reportingManagerId to their own org manager.
       const existing = await tx.employeeAllocation.findFirst({
         where: { projectId, employeeId: deliveryManagerId, isActive: true },
       });
+      const reportingManagerId = await resolveReportingManagerId(
+        tx,
+        deliveryManagerId
+      );
       if (!existing) {
-        const reportingManagerId = await resolveReportingManagerId(
-          tx,
-          deliveryManagerId
-        );
         await tx.employeeAllocation.create({
           data: {
             employeeId: deliveryManagerId,
@@ -190,6 +191,11 @@ export async function assignProjectDeliveryManager(
             endDate: project.endDate,
             isActive: true,
           },
+        });
+      } else {
+        await tx.employeeAllocation.update({
+          where: { id: existing.id },
+          data: { reportingManagerId },
         });
       }
 
@@ -229,6 +235,11 @@ export async function addProjectMember(
       if (!project.deliveryManagerId) {
         throw new Error(
           "Assign a Delivery Manager to this project before adding members."
+        );
+      }
+      if (data.userId === project.deliveryManagerId) {
+        throw new Error(
+          "The delivery manager is already allocated to this project at 100% and cannot be added as a team member."
         );
       }
 
