@@ -1,11 +1,28 @@
 import React from "react";
 import { Scale } from "lucide-react";
 import { getFinanceAllocations } from "../../../../actions/finance-allocations";
-import FinanceAllocationsClient from "../../../../components/FinanceAllocationsClient";
+import { getFinanceProjects } from "../../../../actions/finance-project-allocations";
+import { prisma } from "../../../../lib/prisma";
+import FinanceAllocationsTabs from "../../../../components/FinanceAllocationsTabs";
 
 export default async function FinanceAllocationsPage() {
-  const res = await getFinanceAllocations();
-  const employees = res.success ? res.data.employees : [];
+  const [projectsRes, allocationsRes, users, projectRoles] = await Promise.all([
+    getFinanceProjects(),
+    getFinanceAllocations(),
+    prisma.user.findMany({
+      where: { isActive: true },
+      orderBy: { displayName: "asc" },
+      select: { id: true, displayName: true },
+    }),
+    prisma.projectRole.findMany({
+      where: { isActive: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
+  ]);
+
+  const projects = projectsRes.success ? projectsRes.data.projects : [];
+  const employees = allocationsRes.success ? allocationsRes.data.employees : [];
 
   return (
     <div className="space-y-6">
@@ -21,13 +38,17 @@ export default async function FinanceAllocationsPage() {
           Allocation Balancing
         </h1>
         <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-          When an employee is assigned to multiple projects their allocation can
-          exceed 100%. Scale any employee&apos;s allocations to rebalance them
-          proportionally to a 100% week.
+          Assign delivery managers and team members to projects, or rebalance
+          employee allocations when they exceed 100% across projects.
         </p>
       </header>
 
-      <FinanceAllocationsClient initialEmployees={employees} />
+      <FinanceAllocationsTabs
+        initialProjects={projects}
+        initialEmployees={employees}
+        users={users}
+        projectRoles={projectRoles}
+      />
     </div>
   );
 }
