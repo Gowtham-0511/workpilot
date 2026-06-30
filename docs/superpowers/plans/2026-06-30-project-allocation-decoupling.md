@@ -123,10 +123,10 @@ with:
                   { label: "Delivery Manager", value: project.deliveryManager?.displayName ?? "Unassigned" },
 ```
 
-- [ ] **Step 4: Verify the codebase type-checks clean**
+- [ ] **Step 4: Verify the read-path errors are resolved**
 
 Run: `npx tsc --noEmit`
-Expected: no errors.
+Expected: the three errors fixed in this task (`employee.ts:314`, `employee.ts:329`, `approval-workspace/projects/[id]/page.tsx:208`) are GONE. ONE known error remains at `src/actions/admin.ts:1041` (`oldProject.deliveryManagerId` is `string | null`) — this is nullable fallout owned by Task 3; do NOT fix it here. No other errors should appear.
 
 - [ ] **Step 5: Commit**
 
@@ -231,6 +231,35 @@ with:
 ```
 
 Inside that block, replace the two `validatedProject.deliveryManagerId` references (`:1055`, `:1059`) with `dmId`.
+
+Also — because `oldProject.deliveryManagerId` is now `string | null`, the first (deactivate-old-DM) `updateMany` must only run when a previous DM actually existed (otherwise `employeeId: null` is a type error — this is the known `admin.ts:1041` error from Task 1). Wrap it in a null guard. Replace:
+```ts
+          await tx.employeeAllocation.updateMany({
+            where: {
+              employeeId: oldProject.deliveryManagerId,
+              projectId: data.id,
+              isActive: true,
+            },
+            data: {
+              isActive: false,
+            },
+          });
+```
+with:
+```ts
+          if (oldProject.deliveryManagerId) {
+            await tx.employeeAllocation.updateMany({
+              where: {
+                employeeId: oldProject.deliveryManagerId,
+                projectId: data.id,
+                isActive: true,
+              },
+              data: {
+                isActive: false,
+              },
+            });
+          }
+```
 
 Update the `project.update` data (`:1071`) to write the nullable id:
 ```ts
