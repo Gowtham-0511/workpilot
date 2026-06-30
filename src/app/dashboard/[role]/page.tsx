@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "../../../lib/auth";
+import { signOutAction } from "@/actions/auth-actions";
 
 interface DashboardRolePageProps {
   params: Promise<{
@@ -59,11 +60,11 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
                 <span className="text-sm font-medium text-slate-200">{user.displayName}</span>
                 <span className="text-xs text-slate-400">{currentRoleName} View</span>
               </div>
-              <a href="/api/auth/logout">
-                <button className="rounded-lg border border-slate-800 bg-slate-900/60 px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white active:scale-95">
+              <form action={signOutAction}>
+                <button type="submit" className="rounded-lg border border-slate-800 bg-slate-900/60 px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white active:scale-95">
                   Sign Out
                 </button>
-              </a>
+              </form>
             </div>
           </div>
         </div>

@@ -4,6 +4,7 @@ import { ArrowRight, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TimeHero, WorldClocks } from "@/components/login/time-hero";
+import { signInAction } from "@/actions/auth-actions";
 
 interface LoginPageProps {
   searchParams: Promise<{
@@ -95,27 +96,29 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           )}
 
           <div className="mt-5">
-            <Button
-              asChild
-              variant="outline"
-              className="group h-14 w-full max-w-sm justify-center gap-3 rounded-xl border-border bg-card px-6 text-[0.95rem] font-medium shadow-lg shadow-primary/5 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:bg-card hover:shadow-xl hover:shadow-primary/15"
-            >
-              <a href="/api/auth/login">
-                <svg
-                  className="size-5"
-                  viewBox="0 0 23 23"
-                  xmlns="http://www.w3.org/2000/svg"
-                  aria-hidden="true"
-                >
-                  <path fill="#f35325" d="M1 1h10v10H1z" />
-                  <path fill="#81bc06" d="M12 1h10v10H12z" />
-                  <path fill="#05a6f0" d="M1 12h10v10H1z" />
-                  <path fill="#ffba08" d="M12 12h10v10H12z" />
-                </svg>
-                Sign in with Microsoft
-                <ArrowRight className="size-4 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
-              </a>
-            </Button>
+            <form action={signInAction}>
+              <Button
+                asChild
+                variant="outline"
+                className="group h-14 w-full max-w-sm justify-center gap-3 rounded-xl border-border bg-card px-6 text-[0.95rem] font-medium shadow-lg shadow-primary/5 transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:bg-card hover:shadow-xl hover:shadow-primary/15"
+              >
+                <button type="submit">
+                  <svg
+                    className="size-5"
+                    viewBox="0 0 23 23"
+                    xmlns="http://www.w3.org/2000/svg"
+                    aria-hidden="true"
+                  >
+                    <path fill="#f35325" d="M1 1h10v10H1z" />
+                    <path fill="#81bc06" d="M12 1h10v10H12z" />
+                    <path fill="#05a6f0" d="M1 12h10v10H1z" />
+                    <path fill="#ffba08" d="M12 12h10v10H12z" />
+                  </svg>
+                  Sign in with Microsoft
+                  <ArrowRight className="size-4 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
+                </button>
+              </Button>
+            </form>
 
             <p className="mt-4 font-clock text-[0.72rem] uppercase tracking-[0.18em] text-muted-foreground/80">
               Single sign-on · Microsoft Entra ID · Audit-logged
