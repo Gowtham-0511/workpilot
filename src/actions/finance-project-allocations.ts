@@ -7,6 +7,9 @@ import { getCurrentUser } from "../lib/auth";
 import { isFinanceRole } from "../lib/finance/financeApprovalHelpers";
 import {
   assignDeliveryManagerSchema,
+  addProjectMemberSchema,
+  setMemberAllocationSchema,
+  removeProjectMemberSchema,
 } from "../lib/finance/projectResourcing";
 
 export interface FinanceProjectMember {
@@ -204,6 +207,185 @@ export async function assignProjectDeliveryManager(
 
     revalidatePath("/dashboard/finance/allocations");
     return { success: true, data: { projectId } };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+export async function addProjectMember(
+  input: unknown
+): Promise<Result<{ projectId: string }>> {
+  try {
+    const auth = await requireFinanceUser();
+    if (!auth.ok) return { success: false, error: auth.error };
+    const data = addProjectMemberSchema.parse(input);
+
+    await prisma.$transaction(async (tx) => {
+      const project = await tx.project.findUnique({
+        where: { id: data.projectId },
+        select: { deliveryManagerId: true, endDate: true },
+      });
+      if (!project) throw new Error("Project not found");
+      if (!project.deliveryManagerId) {
+        throw new Error(
+          "Assign a Delivery Manager to this project before adding members."
+        );
+      }
+
+      // ProjectMember is unique on [projectId, userId]; reactivate if present.
+      const existingMember = await tx.projectMember.findUnique({
+        where: {
+          projectId_userId: { projectId: data.projectId, userId: data.userId },
+        },
+      });
+      if (existingMember) {
+        await tx.projectMember.update({
+          where: { id: existingMember.id },
+          data: {
+            projectRoleId: data.projectRoleId,
+            startDate: new Date(data.startDate),
+            isActive: true,
+          },
+        });
+      } else {
+        await tx.projectMember.create({
+          data: {
+            projectId: data.projectId,
+            userId: data.userId,
+            projectRoleId: data.projectRoleId,
+            startDate: new Date(data.startDate),
+            isActive: true,
+          },
+        });
+      }
+
+      const existingAlloc = await tx.employeeAllocation.findFirst({
+        where: { projectId: data.projectId, employeeId: data.userId, isActive: true },
+      });
+      if (existingAlloc) {
+        await tx.employeeAllocation.update({
+          where: { id: existingAlloc.id },
+          data: { allocationPercentage: data.allocationPercentage },
+        });
+      } else {
+        await tx.employeeAllocation.create({
+          data: {
+            employeeId: data.userId,
+            projectId: data.projectId,
+            reportingManagerId: project.deliveryManagerId,
+            allocationPercentage: data.allocationPercentage,
+            allocationStatus: AllocationStatus.PROJECT,
+            startDate: new Date(data.startDate),
+            endDate: project.endDate,
+            isActive: true,
+          },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId: auth.userId,
+          entity: "ProjectMember",
+          entityId: data.projectId,
+          action: "ADD_MEMBER",
+          newValue: {
+            userId: data.userId,
+            allocationPercentage: data.allocationPercentage,
+          },
+        },
+      });
+    });
+
+    revalidatePath("/dashboard/finance/allocations");
+    revalidatePath("/dashboard/employee/allocations");
+    return { success: true, data: { projectId: data.projectId } };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+export async function setMemberAllocation(
+  input: unknown
+): Promise<Result<{ allocationId: string }>> {
+  try {
+    const auth = await requireFinanceUser();
+    if (!auth.ok) return { success: false, error: auth.error };
+    const { allocationId, allocationPercentage } =
+      setMemberAllocationSchema.parse(input);
+
+    const alloc = await prisma.employeeAllocation.findUnique({
+      where: { id: allocationId },
+      select: { allocationPercentage: true },
+    });
+    if (!alloc) return { success: false, error: "Allocation not found" };
+
+    await prisma.$transaction(async (tx) => {
+      await tx.employeeAllocation.update({
+        where: { id: allocationId },
+        data: { allocationPercentage },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: auth.userId,
+          entity: "EmployeeAllocation",
+          entityId: allocationId,
+          action: "SET_ALLOCATION",
+          oldValue: { allocationPercentage: Number(alloc.allocationPercentage) },
+          newValue: { allocationPercentage },
+        },
+      });
+    });
+
+    revalidatePath("/dashboard/finance/allocations");
+    revalidatePath("/dashboard/employee/allocations");
+    return { success: true, data: { allocationId } };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+export async function removeProjectMember(
+  input: unknown
+): Promise<Result<{ allocationId: string }>> {
+  try {
+    const auth = await requireFinanceUser();
+    if (!auth.ok) return { success: false, error: auth.error };
+    const { allocationId } = removeProjectMemberSchema.parse(input);
+
+    await prisma.$transaction(async (tx) => {
+      const alloc = await tx.employeeAllocation.findUnique({
+        where: { id: allocationId },
+        select: { employeeId: true, projectId: true },
+      });
+      if (!alloc || !alloc.projectId) {
+        throw new Error("Allocation not found");
+      }
+      await tx.employeeAllocation.update({
+        where: { id: allocationId },
+        data: { isActive: false },
+      });
+      await tx.projectMember.updateMany({
+        where: {
+          projectId: alloc.projectId,
+          userId: alloc.employeeId,
+          isActive: true,
+        },
+        data: { isActive: false },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: auth.userId,
+          entity: "ProjectMember",
+          entityId: alloc.projectId,
+          action: "REMOVE_MEMBER",
+          oldValue: { employeeId: alloc.employeeId },
+        },
+      });
+    });
+
+    revalidatePath("/dashboard/finance/allocations");
+    revalidatePath("/dashboard/employee/allocations");
+    return { success: true, data: { allocationId } };
   } catch (error) {
     return { success: false, error: (error as Error).message };
   }
