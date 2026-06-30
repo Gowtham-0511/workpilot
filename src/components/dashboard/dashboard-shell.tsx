@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useNow } from "@/hooks/use-now";
 import { NAV_CONFIG, type RoleKey } from "@/components/dashboard/nav-config";
+import { signOutAction } from "@/actions/auth-actions";
 
 interface DashboardShellProps {
   roleKey: RoleKey;
@@ -308,13 +309,15 @@ export default function DashboardShell({
 
                 <div className="my-1 h-px bg-border" />
 
-                <a
-                  href="/api/auth/logout"
-                  className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-destructive/85 transition-colors hover:bg-destructive/10 hover:text-destructive"
-                >
-                  <LogOut className="size-3.5" />
-                  Sign out
-                </a>
+                <form action={signOutAction}>
+                  <button
+                    type="submit"
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-destructive/85 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <LogOut className="size-3.5" />
+                    Sign out
+                  </button>
+                </form>
               </div>
             )}
           </div>
