@@ -9,9 +9,9 @@ import {
   BillingType,
   AllocationStatus,
   ApprovalLevel,
-  Prisma,
 } from "../generated/prisma";
 import { Decimal } from "../generated/prisma/runtime/client";
+import { resolveReportingManagerId } from "../lib/reportingManager";
 import { z } from "zod";
 
 // Zod validation schemas for Country Policy & Holiday
@@ -1002,25 +1002,6 @@ export async function upsertClient(data: {
   }
 }
 
-async function resolveReportingManagerId(
-  tx: Prisma.TransactionClient,
-  employeeId: string
-): Promise<string> {
-  const reporting = await tx.employeeReporting.findFirst({
-    where: { employeeId, isActive: true },
-    orderBy: { effectiveFrom: "desc" },
-  });
-  if (reporting?.managerId) return reporting.managerId;
-
-  const fallbackMgr = await tx.user.findFirst({
-    where: {
-      isActive: true,
-      userRoles: { some: { role: { name: { in: ["TMG", "Admin"] } } } },
-    },
-  });
-  return fallbackMgr?.id ?? employeeId;
-}
-
 export async function upsertProject(data: {
   id?: string;
   projectCode: string;
@@ -1171,7 +1152,6 @@ export async function upsertProject(data: {
                 where: { id: a.id },
                 data: {
                   name: a.name,
-                  billingType: a.billingType,
                   description: a.description || null,
                   isActive: a.isActive ?? true,
                 },
@@ -1181,7 +1161,6 @@ export async function upsertProject(data: {
                 data: {
                   projectId: updatedProject.id,
                   name: a.name,
-                  billingType: a.billingType,
                   description: a.description || null,
                   isActive: true,
                 },
@@ -1330,7 +1309,6 @@ export async function upsertProject(data: {
             data: data.activities.map((a: any) => ({
               projectId: createdProject.id,
               name: a.name,
-              billingType: a.billingType,
               description: a.description || null,
               isActive: true,
             })),

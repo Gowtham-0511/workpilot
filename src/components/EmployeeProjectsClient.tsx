@@ -19,7 +19,7 @@ interface ProjectData {
   name: string;
   description: string | null;
   clientName: string;
-  deliveryManagerName: string;
+  reportingManagerName: string;
   role: string;
   allocationPercentage: number;
   status: string;
@@ -267,7 +267,7 @@ export default function EmployeeProjectsClient({
                 <MetaItem
                   icon={UserCircle}
                   label="Reporting Manager"
-                  value={project.deliveryManagerName}
+                  value={project.reportingManagerName}
                 />
                 <MetaItem
                   icon={Calendar}

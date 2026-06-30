@@ -7,6 +7,8 @@ import {
   submitTimesheet,
   getTimesheetForWeek,
   applyLeave,
+  suggestTimesheetEntries,
+  type SuggestedTimesheetEntry,
 } from "@/actions/employee";
 import {
   ChevronLeft,
@@ -25,6 +27,7 @@ import {
   CircleCheck,
   Lock,
   CalendarClock,
+  Sparkles,
   X,
 } from "lucide-react";
 import {
@@ -96,7 +99,6 @@ interface ProjectActivityOption {
   id: string;
   projectId: string;
   name: string;
-  billingType: string;
 }
 
 export interface LeaveTypeOption {
@@ -199,7 +201,6 @@ export default function WeeklyTimesheetClient({
   allocatedProjects,
   projectActivities,
   isBench,
-  weeklyHours,
   workingHoursPerDay,
   weekendDays,
   employeeId,
@@ -219,6 +220,7 @@ export default function WeeklyTimesheetClient({
     text: string;
   } | null>(null);
   const [savingIndicator, setSavingIndicator] = useState(false);
+  const [isSuggesting, setIsSuggesting] = useState(false);
 
   // Leave request dialog states
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
@@ -301,7 +303,8 @@ export default function WeeklyTimesheetClient({
   const isEditable =
     header.status === "DRAFT" ||
     header.status === "RETURNED" ||
-    header.status === "OVERDUE";
+    header.status === "OVERDUE" ||
+    header.status === "REJECTED";
 
   // ─────────────────────────────────────────────────────────────────────────
   // Week Navigation
@@ -349,9 +352,7 @@ export default function WeeklyTimesheetClient({
     const defaultShift = shiftOptions.find((so) => so.code === "DAY") || shiftOptions[0];
     const defaultCategory = categoryOptions.find((co) => co.code === (isBench ? "BENCH" : "PROJECT_DELIVERY")) || categoryOptions[0];
 
-    const defaultBillingType = defaultProjectId && defaultProjectActivityId
-      ? projectActivities.find((pa) => pa.id === defaultProjectActivityId)?.billingType || "BILLABLE"
-      : "BILLABLE";
+    const defaultBillingType = "BILLABLE";
 
     newDays[dayIndex] = {
       ...newDays[dayIndex],
@@ -408,18 +409,11 @@ export default function WeeklyTimesheetClient({
           (pa) => pa.projectId === entry.projectId
         );
         entry.projectActivityId = firstAct ? firstAct.id : "";
-        if (firstAct) {
-          entry.billingType = firstAct.billingType as "BILLABLE" | "NON_BILLABLE";
-        }
       } else {
         entry.projectActivityId = "";
       }
     } else if (field === "projectActivityId") {
       entry.projectActivityId = (value as string) || "";
-      const act = projectActivities.find((pa) => pa.id === value);
-      if (act) {
-        entry.billingType = act.billingType as "BILLABLE" | "NON_BILLABLE";
-      }
     } else if (field === "billingType") {
       entry.billingType = value as "BILLABLE" | "NON_BILLABLE";
     } else if (field === "description") {
@@ -491,16 +485,31 @@ export default function WeeklyTimesheetClient({
     []
   );
 
+  // The week's expected hours are calculated server-side from the country
+  // policy minus holidays and approved leave (see getTimesheetForWeek). Always
+  // gate on this value rather than the flat weekly policy hours, so the UI
+  // agrees with the server's submit validation even on holiday/leave weeks.
+  const expectedHours = header.expectedHours;
   const totalLoggedHours = days.reduce((sum, d) => sum + d.loggedHours, 0);
-  const remainingHours = weeklyHours - totalLoggedHours;
+  const remainingHours = expectedHours - totalLoggedHours;
+  // Holiday and approved-leave days are auto-filled with a full day of hours
+  // that count toward "logged" but contribute 0 to "expected". Split them out
+  // so the summary explains why logged can exceed expected, and never surface a
+  // confusing negative remaining to the employee.
+  const coveredHours = days.reduce(
+    (sum, d) => sum + (d.isHoliday || d.isLeave ? d.loggedHours : 0),
+    0
+  );
+  const workedHours = totalLoggedHours - coveredHours;
+  const displayRemaining = Math.max(0, remainingHours);
   const hasValidationErrors = days.some(
     (d) => getDayValidation(d)?.type === "error"
   );
   const canSubmit =
-    isEditable && totalLoggedHours >= weeklyHours && !hasValidationErrors;
+    isEditable && totalLoggedHours >= expectedHours && !hasValidationErrors;
   const weekPct =
-    weeklyHours > 0
-      ? Math.min(100, Math.round((totalLoggedHours / weeklyHours) * 100))
+    expectedHours > 0
+      ? Math.min(100, Math.round((totalLoggedHours / expectedHours) * 100))
       : 0;
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -547,6 +556,88 @@ export default function WeeklyTimesheetClient({
   };
 
   // ─────────────────────────────────────────────────────────────────────────
+  // AI Suggestions — fills empty working days with a reviewable draft
+  // ─────────────────────────────────────────────────────────────────────────
+
+  const handleSuggest = () => {
+    setMessage(null);
+    setIsSuggesting(true);
+    startTransition(async () => {
+      const result = await suggestTimesheetEntries({
+        timesheetHeaderId: header.id,
+      });
+      setIsSuggesting(false);
+
+      if (!result.success || !result.data) {
+        setMessage({
+          type: "error",
+          text: result.error || "Failed to generate suggestions.",
+        });
+        return;
+      }
+
+      const { suggestions, filledDays, aiEnabled } = result.data;
+      if (filledDays === 0) {
+        setMessage({
+          type: "success",
+          text: "No empty working days to fill — you're all set.",
+        });
+        return;
+      }
+
+      const defaultLocation =
+        locationOptions.find((lo) => lo.code === "OFFSHORE") ||
+        locationOptions[0];
+      const defaultShift =
+        shiftOptions.find((so) => so.code === "DAY") || shiftOptions[0];
+      const defaultCategory =
+        categoryOptions.find(
+          (co) => co.code === (isBench ? "BENCH" : "PROJECT_DELIVERY")
+        ) || categoryOptions[0];
+
+      const byDay = new Map<string, SuggestedTimesheetEntry[]>(
+        suggestions.map((s) => [s.dayId, s.entries])
+      );
+
+      setDays((prev) =>
+        prev.map((day) => {
+          const suggested = byDay.get(day.id);
+          if (!suggested) return day;
+
+          const newEntries: TimesheetEntry[] = suggested.map((s) => ({
+            projectId: s.projectId,
+            projectActivityId: s.projectActivityId,
+            billingType: s.billingType,
+            hours: s.hours,
+            description: s.description,
+            workLocation: defaultLocation?.code || "OFFSHORE",
+            shift: defaultShift?.code || "DAY",
+            category:
+              defaultCategory?.code || (isBench ? "BENCH" : "PROJECT_DELIVERY"),
+            workLocationId: defaultLocation?.id || null,
+            shiftId: defaultShift?.id || null,
+            categoryId: defaultCategory?.id || null,
+            workItemId: null,
+          }));
+
+          return {
+            ...day,
+            entries: newEntries,
+            loggedHours: newEntries.reduce((sum, e) => sum + e.hours, 0),
+          };
+        })
+      );
+
+      setMessage({
+        type: "success",
+        text: `${aiEnabled ? "AI-drafted" : "Drafted"} ${filledDays} day${
+          filledDays !== 1 ? "s" : ""
+        }. Review and edit, then save or submit.`,
+      });
+    });
+  };
+
+  // ─────────────────────────────────────────────────────────────────────────
   // Submit
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -563,9 +654,23 @@ export default function WeeklyTimesheetClient({
             billingType: e.billingType || "BILLABLE",
             hours: e.hours,
             description: e.description || "—",
-            workLocation: e.workLocation || "OFFSHORE",
-            shift: e.shift || "DAY",
-            category: e.category || "PROJECT_DELIVERY",
+            workLocationId:
+              e.workLocationId ||
+              locationOptions.find((lo) => lo.code === "OFFSHORE")?.id ||
+              locationOptions[0]?.id ||
+              "",
+            shiftId:
+              e.shiftId ||
+              shiftOptions.find((so) => so.code === "DAY")?.id ||
+              shiftOptions[0]?.id ||
+              "",
+            categoryId:
+              e.categoryId ||
+              categoryOptions.find(
+                (co) => co.code === (isBench ? "BENCH" : "PROJECT_DELIVERY")
+              )?.id ||
+              categoryOptions[0]?.id ||
+              "",
             workItemId: e.workItemId || null,
           }))
       );
@@ -972,7 +1077,7 @@ export default function WeeklyTimesheetClient({
                 Expected
               </p>
               <p className="font-clock text-lg font-semibold tabular-nums text-foreground">
-                {weeklyHours}h
+                {expectedHours}h
               </p>
             </div>
             <span className="h-8 w-px bg-border" />
@@ -983,7 +1088,7 @@ export default function WeeklyTimesheetClient({
               <p
                 className={cn(
                   "font-clock text-lg font-semibold tabular-nums",
-                  totalLoggedHours >= weeklyHours
+                  totalLoggedHours >= expectedHours
                     ? "text-success"
                     : "text-primary"
                 )}
@@ -999,14 +1104,10 @@ export default function WeeklyTimesheetClient({
               <p
                 className={cn(
                   "font-clock text-lg font-semibold tabular-nums",
-                  remainingHours > 0
-                    ? "text-warning"
-                    : remainingHours === 0
-                      ? "text-success"
-                      : "text-destructive"
+                  displayRemaining > 0 ? "text-warning" : "text-success"
                 )}
               >
-                {remainingHours}h
+                {displayRemaining}h
               </p>
             </div>
           </div>
@@ -1016,7 +1117,7 @@ export default function WeeklyTimesheetClient({
               <div
                 className={cn(
                   "h-full rounded-full bg-gradient-to-r transition-all duration-700",
-                  totalLoggedHours >= weeklyHours
+                  totalLoggedHours >= expectedHours
                     ? "from-success to-chart-5"
                     : "from-primary to-chart-3"
                 )}
@@ -1028,6 +1129,16 @@ export default function WeeklyTimesheetClient({
             </span>
           </div>
         </div>
+        {coveredHours > 0 && (
+          <p className="relative mt-2.5 font-clock text-xs tabular-nums text-muted-foreground">
+            {totalLoggedHours}h ={" "}
+            <span className="text-foreground">{workedHours}h worked</span>
+            {" + "}
+            <span className="text-foreground">
+              {coveredHours}h holiday / leave
+            </span>
+          </p>
+        )}
         {remainingHours > 0 && isEditable && (
           <p className="relative mt-2.5 flex items-center gap-1.5 text-xs text-warning">
             <AlertCircle className="size-3.5" />
@@ -1270,11 +1381,7 @@ export default function WeeklyTimesheetClient({
                                 )
                                 .map((pa) => (
                                   <option key={pa.id} value={pa.id}>
-                                    {pa.name} (
-                                    {pa.billingType === "BILLABLE"
-                                      ? "Billable"
-                                      : "Non-Billable"}
-                                    )
+                                    {pa.name}
                                   </option>
                                 ))}
                             </select>
@@ -1489,8 +1596,27 @@ export default function WeeklyTimesheetClient({
                 <span className="font-semibold text-foreground">
                   {totalLoggedHours}
                 </span>
-                /{weeklyHours}h
+                /{expectedHours}h
+                {coveredHours > 0 && (
+                  <span className="ml-1.5 text-muted-foreground/70">
+                    ({workedHours}h worked + {coveredHours}h holiday / leave)
+                  </span>
+                )}
               </span>
+              <button
+                type="button"
+                onClick={handleSuggest}
+                disabled={isPending}
+                title="Draft entries for empty working days using AI — you can edit before saving"
+                className="inline-flex items-center gap-2 rounded-xl border border-primary/40 bg-primary/5 px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/10 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isSuggesting ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Sparkles className="size-4" />
+                )}
+                {isSuggesting ? "Drafting…" : "Suggest with AI"}
+              </button>
               <button
                 type="button"
                 onClick={handleSaveDraft}

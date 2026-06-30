@@ -731,7 +731,7 @@ export async function getDMReportsData(dmId: string) {
 
     entries.forEach(e => {
       const hours = Number(e.hours);
-      const isBillable = e.projectActivity?.billingType === "BILLABLE";
+      const isBillable = e.billingType === "BILLABLE";
       if (isBillable) {
         billableHours += hours;
       } else {
@@ -744,7 +744,7 @@ export async function getDMReportsData(dmId: string) {
         activity: e.projectActivity?.name || "Bench Activity",
         hours,
         date: e.day.workDate,
-        billingType: e.projectActivity?.billingType || "NON_BILLABLE",
+        billingType: e.billingType,
         status: e.approvalStatus,
       });
     });
@@ -766,7 +766,6 @@ export async function getDMReportsData(dmId: string) {
 export async function createProjectActivity(data: {
   projectId: string;
   name: string;
-  billingType: "BILLABLE" | "NON_BILLABLE";
   description?: string;
 }) {
   try {
@@ -774,7 +773,6 @@ export async function createProjectActivity(data: {
       data: {
         projectId: data.projectId,
         name: data.name,
-        billingType: data.billingType,
         description: data.description || null,
       },
     });

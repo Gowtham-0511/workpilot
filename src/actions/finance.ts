@@ -89,7 +89,7 @@ export async function getFinanceDashboardData() {
     let nonBillableHours = 0;
     approvedEntries.forEach((entry) => {
       const hours = serializeDecimal(entry.hours);
-      const isBillable = entry.projectActivity?.billingType === "BILLABLE";
+      const isBillable = entry.billingType === "BILLABLE";
       if (isBillable) {
         billableHours += hours;
       } else {
@@ -650,7 +650,7 @@ export async function getFinanceReportData() {
         employeeHours[empName] = { employee: empName, billable: 0, nonBillable: 0 };
       }
       const hrs = serializeDecimal(entry.hours);
-      const isBillable = entry.projectActivity?.billingType === "BILLABLE";
+      const isBillable = entry.billingType === "BILLABLE";
       if (isBillable) {
         employeeHours[empName].billable += hrs;
       } else {

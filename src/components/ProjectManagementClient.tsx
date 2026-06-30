@@ -110,7 +110,6 @@ export default function ProjectManagementClient({
         proj.projectActivities?.map((a: any) => ({
           id: a.id,
           name: a.name,
-          billingType: a.billingType,
           description: a.description || "",
           isActive: a.isActive,
         })) || [],
@@ -125,7 +124,7 @@ export default function ProjectManagementClient({
       ...prev,
       activities: [
         ...prev.activities,
-        { name: "", billingType: "BILLABLE", description: "", isActive: true },
+        { name: "", description: "", isActive: true },
       ],
     }));
   };
@@ -541,7 +540,7 @@ export default function ProjectManagementClient({
                         <X className="size-4" />
                       </button>
 
-                      <div className="grid grid-cols-1 gap-3 pr-6 sm:grid-cols-3">
+                      <div className="grid grid-cols-1 gap-3 pr-6 sm:grid-cols-2">
                         <div>
                           <label className={subLabel}>Activity Name</label>
                           <input
@@ -554,23 +553,6 @@ export default function ProjectManagementClient({
                             }
                             className={smInputClass}
                           />
-                        </div>
-                        <div>
-                          <label className={subLabel}>Billing Type</label>
-                          <select
-                            value={act.billingType}
-                            onChange={(e) =>
-                              handleActivityChange(
-                                index,
-                                "billingType",
-                                e.target.value
-                              )
-                            }
-                            className={smInputClass}
-                          >
-                            <option value="BILLABLE">Billable</option>
-                            <option value="NON_BILLABLE">Non-Billable</option>
-                          </select>
                         </div>
                         <div>
                           <label className={subLabel}>Active Status</label>
@@ -590,7 +572,7 @@ export default function ProjectManagementClient({
                             <span>Active</span>
                           </label>
                         </div>
-                        <div className="sm:col-span-3">
+                        <div className="sm:col-span-2">
                           <label className={subLabel}>Description</label>
                           <input
                             type="text"

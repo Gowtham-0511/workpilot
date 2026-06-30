@@ -11,7 +11,6 @@ interface AddProjectActivityButtonProps {
 export default function AddProjectActivityButton({ projectId }: AddProjectActivityButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [name, setName] = useState("");
-  const [billingType, setBillingType] = useState<"BILLABLE" | "NON_BILLABLE">("BILLABLE");
   const [description, setDescription] = useState("");
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -25,14 +24,12 @@ export default function AddProjectActivityButton({ projectId }: AddProjectActivi
       const res = await createProjectActivity({
         projectId,
         name: name.trim(),
-        billingType,
         description: description.trim() || undefined,
       });
 
       if (res.success) {
         setIsOpen(false);
         setName("");
-        setBillingType("BILLABLE");
         setDescription("");
       } else {
         setError(res.error || "Failed to add activity");
@@ -80,18 +77,6 @@ export default function AddProjectActivityButton({ projectId }: AddProjectActivi
                   onChange={(e) => setName(e.target.value)}
                   className="w-full px-3 py-2 text-sm bg-slate-950 border border-slate-800 rounded-lg text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
                 />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs text-slate-400 uppercase tracking-wider block font-semibold">Billing Type</label>
-                <select
-                  value={billingType}
-                  onChange={(e) => setBillingType(e.target.value as any)}
-                  className="w-full px-3 py-2 text-sm bg-slate-950 border border-slate-800 rounded-lg text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                >
-                  <option value="BILLABLE">Billable</option>
-                  <option value="NON_BILLABLE">Non-Billable</option>
-                </select>
               </div>
 
               <div className="space-y-1.5">

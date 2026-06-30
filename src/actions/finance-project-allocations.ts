@@ -1,10 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { Prisma, AllocationStatus } from "../generated/prisma";
+import { AllocationStatus } from "../generated/prisma";
 import { prisma } from "../lib/prisma";
 import { getCurrentUser } from "../lib/auth";
 import { isFinanceRole } from "../lib/finance/financeApprovalHelpers";
+import { resolveReportingManagerId } from "../lib/reportingManager";
 import {
   assignDeliveryManagerSchema,
   addProjectMemberSchema,
@@ -42,24 +43,6 @@ async function requireFinanceUser(): Promise<
   const roleNames = (user.userRoles || []).map((ur) => ur.role.name);
   if (!isFinanceRole(roleNames)) return { ok: false, error: "Forbidden" };
   return { ok: true, userId: user.id };
-}
-
-async function resolveReportingManagerId(
-  tx: Prisma.TransactionClient,
-  employeeId: string
-): Promise<string> {
-  const reporting = await tx.employeeReporting.findFirst({
-    where: { employeeId, isActive: true },
-    orderBy: { effectiveFrom: "desc" },
-  });
-  if (reporting?.managerId) return reporting.managerId;
-  const fallbackMgr = await tx.user.findFirst({
-    where: {
-      isActive: true,
-      userRoles: { some: { role: { name: { in: ["TMG", "Admin"] } } } },
-    },
-  });
-  return fallbackMgr?.id ?? employeeId;
 }
 
 export async function getFinanceProjects(): Promise<

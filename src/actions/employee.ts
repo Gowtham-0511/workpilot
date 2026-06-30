@@ -15,6 +15,7 @@ import {
 } from "../generated/prisma";
 import { z } from "zod";
 import { getCurrentUser } from "../lib/auth";
+import { resolveReportingManagerId } from "../lib/reportingManager";
 import { isAzureOpenAIConfigured } from "../lib/ai/azureOpenAI";
 import {
   generateEntryDescriptions,
@@ -303,6 +304,25 @@ export async function getEmployeeProjects(employeeId: string) {
         .map((a) => [a.projectId!, Number(a.allocationPercentage)])
     );
 
+    // The "Reporting Manager" on a project card is who approves the employee's
+    // timesheet for that project: normally the project's delivery manager, but
+    // for projects the employee delivers themselves it must be their own org
+    // line manager — an employee never reports to themselves.
+    const needsOwnManager =
+      dmProjects.length > 0 ||
+      memberships.some((m) => m.project.deliveryManagerId === employeeId);
+    let ownLineManagerName: string | null = null;
+    if (needsOwnManager) {
+      const resolvedId = await resolveReportingManagerId(prisma, employeeId);
+      if (resolvedId !== employeeId) {
+        const mgr = await prisma.user.findUnique({
+          where: { id: resolvedId },
+          select: { displayName: true },
+        });
+        ownLineManagerName = mgr?.displayName ?? null;
+      }
+    }
+
     const dmProjectsMapped = dmProjects
       .filter((p) => !memberships.some((m) => m.project.id === p.id))
       .map((p) => ({
@@ -311,7 +331,10 @@ export async function getEmployeeProjects(employeeId: string) {
         name: p.name,
         description: p.description,
         clientName: p.client.name,
-        deliveryManagerName: p.deliveryManager?.displayName ?? "Unassigned",
+        reportingManagerName:
+          ownLineManagerName ??
+          p.deliveryManager?.displayName ??
+          "Unassigned",
         role: "Delivery Manager",
         allocationPercentage: allocationMap.get(p.id) || 0,
         status: p.status,
@@ -326,7 +349,10 @@ export async function getEmployeeProjects(employeeId: string) {
         name: m.project.name,
         description: m.project.description,
         clientName: m.project.client.name,
-        deliveryManagerName: m.project.deliveryManager?.displayName ?? "Unassigned",
+        reportingManagerName:
+          m.project.deliveryManagerId === employeeId && ownLineManagerName
+            ? ownLineManagerName
+            : m.project.deliveryManager?.displayName ?? "Unassigned",
         role: m.projectRole.name,
         allocationPercentage: allocationMap.get(m.project.id) || 0,
         status: m.project.status,
@@ -361,12 +387,34 @@ export async function getEmployeeAllocations(employeeId: string) {
       orderBy: { allocationPercentage: "desc" },
     });
 
+    // Legacy/self-managed allocations may store the employee as their own
+    // reporting manager. Fall back to the employee's resolved org line manager
+    // so the card matches the actual timesheet approver instead of showing the
+    // employee reporting to themselves.
+    const hasSelfReferential = allocations.some(
+      (a) => a.reportingManagerId === employeeId
+    );
+    let fallbackManagerName: string | null = null;
+    if (hasSelfReferential) {
+      const resolvedId = await resolveReportingManagerId(prisma, employeeId);
+      if (resolvedId !== employeeId) {
+        const mgr = await prisma.user.findUnique({
+          where: { id: resolvedId },
+          select: { displayName: true },
+        });
+        fallbackManagerName = mgr?.displayName ?? null;
+      }
+    }
+
     const data = allocations.map((a) => ({
       id: a.id,
       projectId: a.projectId,
       projectName: a.project?.name || "Bench",
       projectCode: a.project?.projectCode || "BENCH",
-      reportingManagerName: a.reportingManager.displayName,
+      reportingManagerName:
+        a.reportingManagerId === employeeId && fallbackManagerName
+          ? fallbackManagerName
+          : a.reportingManager.displayName,
       allocationPercentage: Number(a.allocationPercentage),
       allocationStatus: a.allocationStatus,
       startDate: a.startDate.toISOString(),
@@ -967,7 +1015,6 @@ export async function getTimesheetForWeek(
           id: pa.id,
           projectId: pa.projectId,
           name: pa.name,
-          billingType: pa.billingType,
         })),
         shiftOptions: shiftOptions.map((so) => ({
           id: so.id,
@@ -1242,19 +1289,36 @@ export async function getTimesheetHistory(employeeId: string) {
       },
       orderBy: { weekStart: "desc" },
       take: 20,
+      include: {
+        days: {
+          where: { isActive: true },
+          select: { loggedHours: true, isHoliday: true, isLeave: true },
+        },
+      },
     });
 
     return {
       success: true,
-      data: timesheets.map((t) => ({
-        id: t.id,
-        weekStart: t.weekStart.toISOString(),
-        weekEnd: t.weekEnd.toISOString(),
-        expectedHours: Number(t.expectedHours),
-        submittedHours: Number(t.submittedHours),
-        status: t.status,
-        submittedAt: t.submittedAt?.toISOString() || null,
-      })),
+      data: timesheets.map((t) => {
+        // Hours auto-filled for holidays / approved leave count toward logged
+        // but not toward expected; surface them so the logged/expected ratio is
+        // explainable in the history list.
+        const coveredHours = t.days.reduce(
+          (sum, d) =>
+            sum + (d.isHoliday || d.isLeave ? Number(d.loggedHours) : 0),
+          0
+        );
+        return {
+          id: t.id,
+          weekStart: t.weekStart.toISOString(),
+          weekEnd: t.weekEnd.toISOString(),
+          expectedHours: Number(t.expectedHours),
+          submittedHours: Number(t.submittedHours),
+          coveredHours,
+          status: t.status,
+          submittedAt: t.submittedAt?.toISOString() || null,
+        };
+      }),
     };
   } catch (error) {
     console.error("getTimesheetHistory error:", error);
@@ -1266,8 +1330,8 @@ export async function getTimesheetHistory(employeeId: string) {
 // AI Timesheet Suggestions (Phase: assists draft only — never auto-submits)
 //
 // Architecture note: the SERVER owns every business rule. It decides which
-// projects to log against, how hours are split (by allocation %, capped by
-// country policy), and derives billingType from the activity. Azure OpenAI is
+// projects to log against and how hours are split (by allocation %, capped by
+// country policy). Azure OpenAI is
 // used solely to draft human-readable descriptions. No AI tables are created.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -1393,7 +1457,6 @@ export async function suggestTimesheetEntries(formData: unknown) {
       list.push({
         id: a.id,
         name: a.name,
-        billingType: a.billingType as "BILLABLE" | "NON_BILLABLE",
       });
       activitiesByProject.set(a.projectId, list);
     }
@@ -1451,7 +1514,7 @@ export async function suggestTimesheetEntries(formData: unknown) {
         entries.push({
           projectId: project.projectId,
           projectActivityId: activity.id,
-          billingType: activity.billingType,
+          billingType: "BILLABLE",
           hours,
           description: "",
         });
@@ -1463,7 +1526,7 @@ export async function suggestTimesheetEntries(formData: unknown) {
           }),
           projectName: project.projectName,
           activityName: activity.name,
-          billingType: activity.billingType,
+          billingType: "BILLABLE",
         });
       });
 

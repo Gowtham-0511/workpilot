@@ -76,6 +76,7 @@ export async function getPendingApprovals(userId: string) {
       where: {
         status: TimesheetStatus.SUBMITTED,
         isActive: true,
+        employeeId: { notIn: approverIds },
         days: {
           some: {
             entries: {

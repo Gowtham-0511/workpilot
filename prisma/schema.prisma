@@ -938,7 +938,6 @@ model ProjectActivity {
   id          String      @id @default(cuid())
   projectId   String
   name        String
-  billingType BillingType
   description String?
   isActive    Boolean     @default(true)
   createdAt   DateTime    @default(now())

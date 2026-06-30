@@ -1,4 +1,4 @@
-import { PrismaClient, ProjectStatus, BillingModel, BillingType, LeaveStatus, WorkItemType, ExpenseStatus, InvoiceStatus, ApprovalStatus, TimesheetStatus } from '../../src/generated/prisma';
+import { PrismaClient, ProjectStatus, BillingModel, LeaveStatus, WorkItemType, ExpenseStatus, InvoiceStatus, ApprovalStatus, TimesheetStatus } from '../../src/generated/prisma';
 
 export async function seedProjectManagement(prisma: PrismaClient) {
   console.log('Seeding project management, leave, sprint, timesheet, and invoice data...');
@@ -211,15 +211,15 @@ export async function seedProjectManagement(prisma: PrismaClient) {
 
   // 5. Project Activities
   const activities = [
-    { id: 'act-acme-dev', projectId: 'proj-acme-cloud', name: 'Software Development', billingType: BillingType.BILLABLE, description: 'Core coding & development.' },
-    { id: 'act-acme-arch', projectId: 'proj-acme-cloud', name: 'Architecture Design', billingType: BillingType.BILLABLE, description: 'Cloud architecture design.' },
-    { id: 'act-acme-sync', projectId: 'proj-acme-cloud', name: 'Client Alignment Meeting', billingType: BillingType.NON_BILLABLE, description: 'Internal and external sync meetings.' },
-    { id: 'act-reliance-dev', projectId: 'proj-reliance-data', name: 'Data Pipeline Development', billingType: BillingType.BILLABLE, description: 'Developing Spark jobs.' },
-    { id: 'act-reliance-qa', projectId: 'proj-reliance-data', name: 'Testing & QA', billingType: BillingType.BILLABLE, description: 'Testing data validation pipelines.' },
-    { id: 'act-rogers-ba', projectId: 'proj-rogers-billing', name: 'Requirements Gathering', billingType: BillingType.BILLABLE, description: 'Collecting business requirements.' },
-    { id: 'act-systech-bench-engagement', projectId: 'proj-systech-bench', name: 'Bench Engagement', billingType: BillingType.NON_BILLABLE, description: 'General bench activities.' },
-    { id: 'act-systech-bench-poc', projectId: 'proj-systech-bench', name: 'POC', billingType: BillingType.NON_BILLABLE, description: 'Proof of concept work.' },
-    { id: 'act-systech-bench-self-exploration', projectId: 'proj-systech-bench', name: 'Self exploration', billingType: BillingType.NON_BILLABLE, description: 'Self-guided learning and exploration.' },
+    { id: 'act-acme-dev', projectId: 'proj-acme-cloud', name: 'Software Development', description: 'Core coding & development.' },
+    { id: 'act-acme-arch', projectId: 'proj-acme-cloud', name: 'Architecture Design', description: 'Cloud architecture design.' },
+    { id: 'act-acme-sync', projectId: 'proj-acme-cloud', name: 'Client Alignment Meeting', description: 'Internal and external sync meetings.' },
+    { id: 'act-reliance-dev', projectId: 'proj-reliance-data', name: 'Data Pipeline Development', description: 'Developing Spark jobs.' },
+    { id: 'act-reliance-qa', projectId: 'proj-reliance-data', name: 'Testing & QA', description: 'Testing data validation pipelines.' },
+    { id: 'act-rogers-ba', projectId: 'proj-rogers-billing', name: 'Requirements Gathering', description: 'Collecting business requirements.' },
+    { id: 'act-systech-bench-engagement', projectId: 'proj-systech-bench', name: 'Bench Engagement', description: 'General bench activities.' },
+    { id: 'act-systech-bench-poc', projectId: 'proj-systech-bench', name: 'POC', description: 'Proof of concept work.' },
+    { id: 'act-systech-bench-self-exploration', projectId: 'proj-systech-bench', name: 'Self exploration', description: 'Self-guided learning and exploration.' },
   ];
 
   for (const activity of activities) {

@@ -115,12 +115,19 @@ export default async function EmployeeTimesheetsPage() {
                         <div className="flex items-center gap-4">
                           <span
                             className={cn(
-                              "font-clock text-xs tabular-nums",
+                              "flex flex-col items-end font-clock tabular-nums",
                               met ? "text-success" : "text-muted-foreground"
                             )}
                           >
-                            {timesheet.submittedHours}/
-                            {timesheet.expectedHours}h
+                            <span className="text-xs">
+                              {timesheet.submittedHours}/
+                              {timesheet.expectedHours}h
+                            </span>
+                            {timesheet.coveredHours > 0 && (
+                              <span className="text-[0.6rem] font-normal text-muted-foreground/70">
+                                incl. {timesheet.coveredHours}h holiday / leave
+                              </span>
+                            )}
                           </span>
                           <span
                             className={cn(

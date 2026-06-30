@@ -332,7 +332,7 @@ export async function getRevenueBI() {
 
     entries.forEach((entry) => {
       const hrs = serializeDecimal(entry.hours);
-      const isBillable = entry.projectActivity?.billingType === "BILLABLE";
+      const isBillable = entry.billingType === "BILLABLE";
       if (isBillable) {
         billableHours += hrs;
       } else {

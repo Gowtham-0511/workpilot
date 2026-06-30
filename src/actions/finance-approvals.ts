@@ -79,7 +79,7 @@ export async function getFinanceTimesheets(
         where,
         include: {
           employee: true,
-          days: { include: { entries: true } },
+          days: { select: { loggedHours: true } },
         },
         orderBy: { weekStart: "desc" },
         skip: (f.page - 1) * f.pageSize,
@@ -89,8 +89,11 @@ export async function getFinanceTimesheets(
     ]);
 
     const rows: FinanceTimesheetRow[] = headers.map((h) => {
+      // Use the stored loggedHours per day (which includes auto-filled holiday
+      // and approved-leave hours) so the total matches what the employee sees
+      // rather than under-counting weeks with holidays or leave.
       const totalHours = h.days.reduce(
-        (sum, d) => sum + d.entries.reduce((s, e) => s + Number(e.hours), 0),
+        (sum, d) => sum + Number(d.loggedHours),
         0
       );
       return {
@@ -199,7 +202,18 @@ export async function submitFinanceTimesheetDecision(
       const allEntryStatuses = header.days.flatMap((d) =>
         d.entries.map(() => entryStatus)
       );
-      const status = computeTimesheetHeaderStatus(allEntryStatuses);
+      // A timesheet can have zero entries (e.g. submitted with only auto-filled
+      // holiday/leave hours and no project rows). With no entry statuses to
+      // derive from, computeTimesheetHeaderStatus() defaults to
+      // PARTIALLY_APPROVED, which would leave the header stuck regardless of the
+      // decision. Since the finance override applies to the whole header, follow
+      // the decision directly in that case.
+      const status =
+        allEntryStatuses.length === 0
+          ? action === "APPROVE"
+            ? TimesheetStatus.APPROVED
+            : TimesheetStatus.REJECTED
+          : computeTimesheetHeaderStatus(allEntryStatuses);
 
       await tx.timesheetHeader.update({
         where: { id: header.id },

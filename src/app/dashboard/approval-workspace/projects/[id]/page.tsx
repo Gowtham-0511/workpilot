@@ -189,9 +189,6 @@ export default async function DMProjectDetailsPage({ params, searchParams }: Pro
                         className="rounded-lg border border-border bg-muted/20 p-4"
                       >
                         <h4 className="text-sm font-semibold text-foreground">{act.name}</h4>
-                        <span className="mt-1 block font-clock text-[0.56rem] uppercase tracking-[0.12em] text-muted-foreground">
-                          {act.billingType}
-                        </span>
                       </div>
                     ))}
                   </div>

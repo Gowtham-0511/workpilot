@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -31,6 +31,47 @@ function getInitials(name: string): string {
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() ?? "")
     .join("");
+}
+
+function UserAvatar({ displayName }: { displayName: string }) {
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let objectUrl: string | null = null;
+
+    const fetchProfilePhoto = async () => {
+      try {
+        const response = await fetch("/api/user/photo");
+        if (response.ok) {
+          const blob = await response.blob();
+          objectUrl = URL.createObjectURL(blob);
+          setAvatarUrl(objectUrl);
+        }
+      } catch (err) {
+        console.debug("Could not fetch profile photo:", err);
+      }
+    };
+
+    fetchProfilePhoto();
+
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, []);
+
+  if (avatarUrl) {
+    return (
+      <span className="flex size-9 shrink-0 overflow-hidden rounded-full ring-1 ring-primary/25">
+        <img src={avatarUrl} alt={displayName} className="size-full object-cover" />
+      </span>
+    );
+  }
+
+  return (
+    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/12 font-clock text-xs font-semibold text-primary ring-1 ring-primary/25">
+      {getInitials(displayName)}
+    </span>
+  );
 }
 
 function BrandMark({ subtitle }: { subtitle: string }) {
@@ -213,9 +254,7 @@ export default function DashboardShell({
                   : "border-transparent hover:border-border hover:bg-muted/40"
               )}
             >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/12 font-clock text-xs font-semibold text-primary ring-1 ring-primary/25">
-                {getInitials(userDisplayName)}
-              </span>
+              <UserAvatar displayName={userDisplayName} />
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-medium text-foreground">
                   {userDisplayName}
