@@ -405,7 +405,7 @@ model Project {
   name              String
   description       String?
   clientId          String
-  deliveryManagerId String
+  deliveryManagerId String?
   billingModel      BillingModel
   startDate         DateTime
   endDate           DateTime?
@@ -415,7 +415,7 @@ model Project {
   updatedAt         DateTime      @updatedAt
 
   client            Client               @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  deliveryManager   User                 @relation("DeliveryManagerProjects", fields: [deliveryManagerId], references: [id], onDelete: Restrict)
+  deliveryManager   User?                @relation("DeliveryManagerProjects", fields: [deliveryManagerId], references: [id], onDelete: Restrict)
   members           ProjectMember[]
   allocations       EmployeeAllocation[]
   billingRates      BillingRate[]
