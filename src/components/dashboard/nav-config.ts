@@ -191,6 +191,11 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
           },
           { name: "Leave", href: "/dashboard/employee/leave", icon: CalendarDays },
           {
+            name: "Expenses",
+            href: "/dashboard/employee/expenses",
+            icon: Receipt,
+          },
+          {
             name: "Profile",
             href: "/dashboard/employee/profile",
             icon: UserCircle,

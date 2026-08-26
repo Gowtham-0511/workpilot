@@ -1,15 +1,21 @@
 import NextAuth, { type DefaultSession } from "next-auth";
-import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
+import { authConfig } from "./auth.config";
 import { prisma } from "@/lib/prisma";
+import { refreshMicrosoftAccessToken } from "@/lib/auth/refreshMicrosoftAccessToken";
 
 declare module "@auth/core/jwt" {
   interface JWT {
     workpilotUserId?: string;
+    accessToken?: string;
+    refreshToken?: string;
+    accessTokenExpires?: number;
+    error?: "RefreshAccessTokenError";
   }
 }
 
 declare module "next-auth" {
   interface Session {
+    accessToken?: string;
     user: {
       id: string;
     } & DefaultSession["user"];
@@ -17,19 +23,9 @@ declare module "next-auth" {
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  providers: [
-    MicrosoftEntraID({
-      clientId: process.env.AZURE_AD_CLIENT_ID!,
-      clientSecret: process.env.AZURE_AD_CLIENT_SECRET!,
-      issuer: `https://login.microsoftonline.com/${process.env.AZURE_AD_TENANT_ID!}/v2.0/`,
-    }),
-  ],
-  session: { strategy: "jwt" },
-  pages: {
-    signIn: "/login",
-    error: "/login",
-  },
+  ...authConfig,
   callbacks: {
+    ...authConfig.callbacks,
     async signIn({ profile }) {
       const email = (
         (profile?.email as string | undefined) ??
@@ -49,6 +45,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
 
     async jwt({ token, account, profile }) {
+      if (account) {
+        token.accessToken = account.access_token;
+        token.refreshToken = account.refresh_token;
+        token.accessTokenExpires = account.expires_at
+          ? account.expires_at * 1000
+          : undefined;
+      }
       if (account && profile) {
         const email = (
           (profile.email as string | undefined) ??
@@ -76,6 +79,40 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
       }
 
+      // Access token still valid (or its expiry is unknown) — nothing to do.
+      if (!token.accessTokenExpires || Date.now() < token.accessTokenExpires) {
+        return token;
+      }
+
+      // Expired with no refresh token available — surface the error so
+      // callers relying on session.accessToken (e.g. the profile photo
+      // route) can treat it as absent rather than sending a stale token.
+      if (!token.refreshToken) {
+        token.accessToken = undefined;
+        token.error = "RefreshAccessTokenError";
+        return token;
+      }
+
+      try {
+        const refreshed = await refreshMicrosoftAccessToken(
+          token.refreshToken,
+          {
+            tenantId: process.env.AZURE_AD_TENANT_ID!,
+            clientId: process.env.AZURE_AD_CLIENT_ID!,
+            clientSecret: process.env.AZURE_AD_CLIENT_SECRET!,
+          }
+        );
+
+        token.accessToken = refreshed.accessToken;
+        token.refreshToken = refreshed.refreshToken;
+        token.accessTokenExpires = refreshed.accessTokenExpires;
+        delete token.error;
+      } catch (error) {
+        console.error("Failed to refresh Microsoft access token:", error);
+        token.accessToken = undefined;
+        token.error = "RefreshAccessTokenError";
+      }
+
       return token;
     },
 
@@ -84,6 +121,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         throw new Error("workpilotUserId missing from JWT — session is invalid");
       }
       session.user.id = token.workpilotUserId;
+      session.accessToken = token.accessToken;
       return session;
     },
   },

@@ -43,7 +43,7 @@ function UserAvatar({ displayName }: { displayName: string }) {
     const fetchProfilePhoto = async () => {
       try {
         const response = await fetch("/api/user/photo");
-        if (response.ok) {
+        if (response.status === 200) {
           const blob = await response.blob();
           objectUrl = URL.createObjectURL(blob);
           setAvatarUrl(objectUrl);

@@ -743,7 +743,7 @@ export async function getTimesheetForWeek(
               return {
                 workDate: date,
                 expectedHours: isWeekend || isHoliday || isLeave ? 0 : workingHoursPerDay,
-                loggedHours: isHoliday ? workingHoursPerDay : isLeave ? workingHoursPerDay : 0,
+                loggedHours: (isHoliday && !isWeekend) || isLeave ? workingHoursPerDay : 0,
                 isHoliday: isHoliday,
                 isLeave: isLeave,
                 holidayName: holidayMap.get(dateStr) || null,
@@ -802,7 +802,7 @@ export async function getTimesheetForWeek(
           0
         );
         const loggedHours =
-          isHoliday || isLeave ? workingHoursPerDay : actualEntryHours;
+          (isHoliday && !isWeekend) || isLeave ? workingHoursPerDay : actualEntryHours;
 
         const needsUpdate =
           day.isHoliday !== isHoliday ||

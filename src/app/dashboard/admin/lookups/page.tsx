@@ -3,29 +3,45 @@ import { prisma } from "../../../../lib/prisma";
 import LookupsManagementClient from "../../../../components/LookupsManagementClient";
 
 export default async function AdminLookupsPage() {
-  const [leaves, currencies, countries] = await Promise.all([
-    prisma.leaveType.findMany({
-      include: {
-        country: true,
-      },
-      orderBy: {
-        code: "asc",
-      },
-    }),
-    prisma.currency.findMany({
-      orderBy: {
-        code: "asc",
-      },
-    }),
-    prisma.country.findMany({
-      where: {
-        isActive: true,
-      },
-      orderBy: {
-        name: "asc",
-      },
-    }),
-  ]);
+  const [leaves, currencies, countries, shifts, locations, categories] =
+    await Promise.all([
+      prisma.leaveType.findMany({
+        include: {
+          country: true,
+        },
+        orderBy: {
+          code: "asc",
+        },
+      }),
+      prisma.currency.findMany({
+        orderBy: {
+          code: "asc",
+        },
+      }),
+      prisma.country.findMany({
+        where: {
+          isActive: true,
+        },
+        orderBy: {
+          name: "asc",
+        },
+      }),
+      prisma.shiftOption.findMany({
+        orderBy: {
+          code: "asc",
+        },
+      }),
+      prisma.locationOption.findMany({
+        orderBy: {
+          code: "asc",
+        },
+      }),
+      prisma.categoryOption.findMany({
+        orderBy: {
+          code: "asc",
+        },
+      }),
+    ]);
 
   const serializedCurrencies = currencies.map((cur) => ({
     ...cur,
@@ -35,7 +51,10 @@ export default async function AdminLookupsPage() {
   // Lookup readouts — the masthead signature for this page.
   const activeLookups =
     leaves.filter((l) => l.isActive).length +
-    currencies.filter((c) => c.isActive).length;
+    currencies.filter((c) => c.isActive).length +
+    shifts.filter((s) => s.isActive).length +
+    locations.filter((l) => l.isActive).length +
+    categories.filter((c) => c.isActive).length;
 
   const readouts = [
     { label: "Leave Types", value: leaves.length },
@@ -84,6 +103,9 @@ export default async function AdminLookupsPage() {
         initialLeaveTypes={leaves}
         initialCurrencies={serializedCurrencies}
         countries={countries}
+        initialShifts={shifts}
+        initialLocations={locations}
+        initialCategories={categories}
       />
     </div>
   );
