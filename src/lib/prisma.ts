@@ -1,4 +1,4 @@
-import { PrismaClient } from "../generated/prisma";
+import { Prisma, PrismaClient } from "../generated/prisma";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 
@@ -24,11 +24,15 @@ if (typeof process !== "undefined" && typeof process.emitWarning === "function")
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
+  prismaSchemaSignature: string | undefined;
 };
+
+// Hot reload must not reuse a client generated for an older database schema.
+const schemaSignature = JSON.stringify(Prisma.dmmf.datamodel);
 
 let prismaInstance: PrismaClient;
 
-if (globalForPrisma.prisma) {
+if (globalForPrisma.prisma && globalForPrisma.prismaSchemaSignature === schemaSignature) {
   prismaInstance = globalForPrisma.prisma;
 } else {
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -37,6 +41,7 @@ if (globalForPrisma.prisma) {
 
   if (process.env.NODE_ENV !== "production") {
     globalForPrisma.prisma = prismaInstance;
+    globalForPrisma.prismaSchemaSignature = schemaSignature;
   }
 }
 

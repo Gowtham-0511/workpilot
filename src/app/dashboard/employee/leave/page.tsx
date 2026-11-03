@@ -1,3 +1,4 @@
+import { readLeaveCalendar } from "@/lib/leave/repository";
 import React from "react";
 import { getCurrentUser } from "@/lib/auth";
 import { getLeaveTypes, getLeaveHistory } from "@/actions/employee";
@@ -8,9 +9,10 @@ export default async function EmployeeLeavePage() {
   const user = await getCurrentUser();
   if (!user) return null;
 
-  const [typesResult, historyResult] = await Promise.all([
+  const [typesResult, historyResult, calendar] = await Promise.all([
     getLeaveTypes(user.countryId),
     getLeaveHistory(user.id),
+    readLeaveCalendar(user.id),
   ]);
 
   const leaveTypes =
@@ -40,6 +42,7 @@ export default async function EmployeeLeavePage() {
         leaveTypes={leaveTypes}
         leaveHistory={leaveHistory}
         employeeId={user.id}
+        calendar={calendar}
       />
     </div>
   );

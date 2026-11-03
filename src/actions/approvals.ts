@@ -1,5 +1,9 @@
 "use server";
 
+import { leaveDescription } from "../lib/leave/rules";
+
+import { requireActionAccess } from "../lib/auth/actionAuthorization";
+
 import { revalidatePath } from "next/cache";
 import { prisma } from "../lib/prisma";
 import { 
@@ -25,6 +29,9 @@ const DelegationSchema = z.object({
  * Helper to get active delegatees or who delegated to the current user
  */
 export async function getActiveDelegations(userId: string) {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (userId !== authorizedUser.id) throw new Error("Forbidden");
+
   const now = new Date();
   // People who have delegated their approval power to `userId`
   const delegatedToMe = await prisma.approvalDelegation.findMany({
@@ -44,6 +51,9 @@ export async function getActiveDelegations(userId: string) {
  */
 export async function getPendingApprovals(userId: string) {
   try {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (userId !== authorizedUser.id) throw new Error("Forbidden");
+
     const now = new Date();
 
     // 1. Resolve all approvers (the user themselves + any delegators)
@@ -61,8 +71,8 @@ export async function getPendingApprovals(userId: string) {
 
     // 2. Fetch Timesheets Pending Approval
     // A timesheet is pending if:
-    // - Standard submitted timesheet headers
-    // - For DMs: employees allocated to projects managed by the DM (or delegator)
+    // - There is an active TimesheetApproval record assigned to the approver (or delegators) with status PENDING, OR
+    // - The employee logged entries on projects managed by the DM (or delegators)
     const dmProjects = await prisma.project.findMany({
       where: {
         deliveryManagerId: { in: approverIds },
@@ -77,19 +87,39 @@ export async function getPendingApprovals(userId: string) {
         status: TimesheetStatus.SUBMITTED,
         isActive: true,
         employeeId: { notIn: approverIds },
-        days: {
-          some: {
-            entries: {
+        OR: [
+          {
+            approvals: {
               some: {
-                projectId: { in: dmProjectIds },
-                approvalStatus: ApprovalStatus.PENDING
+                approverId: { in: approverIds },
+                status: ApprovalStatus.PENDING,
+                isActive: true,
+              }
+            }
+          },
+          {
+            days: {
+              some: {
+                entries: {
+                  some: {
+                    projectId: { in: dmProjectIds },
+                    approvalStatus: ApprovalStatus.PENDING
+                  }
+                }
               }
             }
           }
-        }
+        ]
       },
       include: {
         employee: { include: { designation: true } },
+        approvals: {
+          where: {
+            approverId: { in: approverIds },
+            status: ApprovalStatus.PENDING,
+            isActive: true,
+          }
+        },
         days: {
           include: {
             entries: {
@@ -101,17 +131,20 @@ export async function getPendingApprovals(userId: string) {
     });
 
     const timesheetApprovals = pendingTimesheets.map(t => {
-      // Find entries that belong to this DM's projects
+      const isDirectApprover = t.approvals && t.approvals.length > 0;
+      // Find entries that belong to this DM's projects or all entries if assigned as header approver
       const filteredEntries: any[] = [];
       t.days.forEach(d => {
         d.entries.forEach(e => {
-          if (e.projectId && dmProjectIds.includes(e.projectId) && e.approvalStatus === ApprovalStatus.PENDING) {
+          const isManagedProject = e.projectId && dmProjectIds.includes(e.projectId);
+          if ((isDirectApprover || isManagedProject) && e.approvalStatus === ApprovalStatus.PENDING) {
             filteredEntries.push({
               id: e.id,
               date: d.workDate,
-              projectName: e.project?.name,
-              projectCode: e.project?.projectCode,
-              activityName: e.projectActivity?.name || "Bench Activity",
+              projectId: e.projectId,
+              projectName: e.project?.name || "Project",
+              projectCode: e.project?.projectCode || "SYS",
+              activityName: e.projectActivity?.name || "Activity",
               hours: Number(e.hours),
               description: e.description
             });
@@ -119,19 +152,19 @@ export async function getPendingApprovals(userId: string) {
         });
       });
 
-      const totalDMHours = filteredEntries.reduce((sum, entry) => sum + entry.hours, 0);
+      const totalHours = filteredEntries.reduce((sum, entry) => sum + entry.hours, 0);
 
       return {
         id: t.id,
         type: "Timesheet",
         employeeName: `${t.employee.firstName} ${t.employee.lastName}`,
         employeeId: t.employeeId,
-        details: `Week: ${new Date(t.weekStart).toLocaleDateString()} - ${totalDMHours} hrs for managed projects`,
+        details: `Week: ${new Date(t.weekStart).toLocaleDateString()} - ${totalHours} hrs for approval`,
         date: t.submittedAt || t.updatedAt,
         priority: "MEDIUM",
         meta: {
           entries: filteredEntries,
-          totalHours: totalDMHours,
+          totalHours: totalHours,
           weekStart: t.weekStart
         }
       };
@@ -165,7 +198,7 @@ export async function getPendingApprovals(userId: string) {
       type: "Leave",
       employeeName: `${l.employee.firstName} ${l.employee.lastName}`,
       employeeId: l.employeeId,
-      details: `${l.leaveType.name}: ${new Date(l.fromDate).toLocaleDateString()} to ${new Date(l.toDate).toLocaleDateString()} (${Number(l.totalDays)} days)`,
+      details: `${leaveDescription(l.leaveType.name, l.leaveType.code, Number(l.totalDays))}: ${new Date(l.fromDate).toLocaleDateString()} to ${new Date(l.toDate).toLocaleDateString()} (${Number(l.totalDays)} days)`,
       date: l.createdAt,
       priority: "HIGH",
       meta: {
@@ -307,7 +340,10 @@ export async function submitApprovalAction(
   approverId?: string
 ) {
   try {
-    const currentApproverId = approverId || "";
+    const authorizedUser = await requireActionAccess("approvals");
+    if (approverId && approverId !== authorizedUser.id) throw new Error("Forbidden");
+
+    const currentApproverId = authorizedUser.id;
 
     await prisma.$transaction(async (tx) => {
       // 1. Process Timesheet
@@ -490,6 +526,9 @@ export async function submitBulkApprovals(
   approverId: string
 ) {
   try {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (approverId && approverId !== authorizedUser.id) throw new Error("Forbidden");
+
     for (const item of items) {
       await submitApprovalAction(item.id, item.type, action, "Bulk approved", approverId);
     }
@@ -509,6 +548,9 @@ export async function delegateApprovals(
   toDate: string
 ) {
   try {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (delegatorId !== authorizedUser.id) throw new Error("Forbidden");
+
     const delegation = await prisma.approvalDelegation.create({
       data: {
         delegatorId,
@@ -529,6 +571,9 @@ export async function delegateApprovals(
  */
 export async function getApprovalHistory(userId: string) {
   try {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (userId !== authorizedUser.id) throw new Error("Forbidden");
+
     const logs = await prisma.auditLog.findMany({
       where: {
         userId: userId,
@@ -542,3 +587,20 @@ export async function getApprovalHistory(userId: string) {
     return { success: false, error: error.message };
   }
 }
+
+/**
+ * Fetch complete weekly timesheet data for manager review & approval
+ */
+export async function getTimesheetReviewData(employeeId: string, weekStart: string) {
+  try {
+    await requireActionAccess("approvals");
+
+    const { getTimesheetForWeek } = await import("./employee");
+    const res = await getTimesheetForWeek(employeeId, weekStart);
+    return res;
+  } catch (error: any) {
+    console.error("getTimesheetReviewData error:", error);
+    return { success: false, error: error.message || "Failed to load timesheet review data" };
+  }
+}
+

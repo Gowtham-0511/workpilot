@@ -298,6 +298,7 @@ model User {
   employmentType EmploymentType
   status         EmployeeStatus @default(ACTIVE)
   joiningDate    DateTime
+  exitDate       DateTime?
   entraObjectId  String?        @unique
   isActive       Boolean        @default(true)
   countryId      String
@@ -327,6 +328,7 @@ model User {
   assignedWorkItems WorkItem[]     @relation("WorkItemAssignee")
   expenses          Expense[]
   invoiceItems      InvoiceItem[]
+  billingRates      BillingRate[]
   notifications     Notification[]
   attachments       Attachment[]   @relation("AttachmentUploader")
 
@@ -489,23 +491,26 @@ model EmployeeAllocation {
 }
 
 model BillingRate {
-  id            String    @id @default(cuid())
+  id            String       @id @default(cuid())
   projectId     String
-  projectRoleId String
+  projectRoleId String?
+  userId        String?
   currencyId    String
-  hourlyRate    Decimal   @db.Decimal(10, 2)
+  hourlyRate    Decimal      @db.Decimal(10, 2)
   effectiveFrom DateTime
   effectiveTo   DateTime?
-  isActive      Boolean   @default(true)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
-  project     Project     @relation(fields: [projectId], references: [id], onDelete: Restrict)
-  projectRole ProjectRole @relation(fields: [projectRoleId], references: [id], onDelete: Restrict)
-  currency    Currency    @relation(fields: [currencyId], references: [id], onDelete: Restrict)
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  projectRole ProjectRole? @relation(fields: [projectRoleId], references: [id], onDelete: Restrict)
+  user        User?        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  currency    Currency     @relation(fields: [currencyId], references: [id], onDelete: Restrict)
 
   @@index([projectId])
   @@index([projectRoleId])
+  @@index([userId])
   @@index([currencyId])
 }
 
@@ -934,9 +939,24 @@ model Announcement {
   updatedAt   DateTime @updatedAt
 }
 
+model Task {
+  id          String   @id @default(cuid())
+  name        String
+  nameKey     String   @unique
+  description String?
+  billingType BillingType @default(BILLABLE)
+  isDefault   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  projectActivities ProjectActivity[]
+}
+
 model ProjectActivity {
   id          String      @id @default(cuid())
   projectId   String
+  taskId      String?
   name        String
   description String?
   isActive    Boolean     @default(true)
@@ -944,9 +964,12 @@ model ProjectActivity {
   updatedAt   DateTime    @updatedAt
 
   project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task    Task?            @relation(fields: [taskId], references: [id], onDelete: Restrict)
   entries TimesheetEntry[]
 
   @@index([projectId])
+  @@index([taskId])
+  @@unique([projectId, taskId])
 }
 
 model ResourceRequest {

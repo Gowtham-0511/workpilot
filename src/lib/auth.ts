@@ -7,11 +7,12 @@ export async function getCurrentUser() {
 
   try {
     return await prisma.user.findUnique({
-      where: { id: session.user.id },
+      where: { id: session.user.id, isActive: true, status: { notIn: ["INACTIVE", "TERMINATED"] } },
       include: {
         department: true,
         designation: true,
         userRoles: {
+          where: { isActive: true, role: { isActive: true } },
           include: {
             role: true,
           },

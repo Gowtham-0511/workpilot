@@ -6,7 +6,6 @@ import {
   Building,
   Activity,
   Briefcase,
-  GitBranch,
   ShieldCheck,
   Database,
   ListChecks,
@@ -21,14 +20,12 @@ export default async function AdminOverviewPage() {
     designationCount,
     countryCount,
     roleCount,
-    workflowCount,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.department.count(),
     prisma.designation.count(),
     prisma.country.count(),
     prisma.role.count(),
-    prisma.approvalWorkflow.count(),
   ]);
 
   const cards = [
@@ -67,13 +64,6 @@ export default async function AdminOverviewPage() {
       icon: ShieldCheck,
       href: "/dashboard/admin/roles",
     },
-    {
-      name: "Workflows",
-      value: workflowCount,
-      description: "Timesheet approval routes",
-      icon: GitBranch,
-      href: "/dashboard/admin/workflows",
-    },
   ];
 
   const checklist = [
@@ -90,13 +80,6 @@ export default async function AdminOverviewPage() {
         countryCount > 0
           ? `Operating countries set (${countryCount})`
           : "Add operating country definitions",
-    },
-    {
-      done: workflowCount > 0,
-      label:
-        workflowCount > 0
-          ? `Approval workflows active (${workflowCount})`
-          : "No approval workflows configured",
     },
   ];
 

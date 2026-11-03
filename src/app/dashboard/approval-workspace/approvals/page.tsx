@@ -1,6 +1,6 @@
 import React from "react";
 import { getCurrentUser } from "@/lib/auth";
-import { getPendingApprovals } from "@/actions/dm";
+import { getPendingApprovals, getDMOverdueTimesheets } from "@/actions/dm";
 import { prisma } from "@/lib/prisma";
 import DMApprovalsClient from "@/components/DMApprovalsClient";
 
@@ -8,9 +8,14 @@ export default async function DMApprovalsPage() {
   const user = await getCurrentUser();
   if (!user) return null;
 
-  // 1. Get initial pending timesheets
-  const pendingRes = await getPendingApprovals(user.id);
+  // 1. Get initial pending timesheets & overdue timesheets in parallel
+  const [pendingRes, overdueRes] = await Promise.all([
+    getPendingApprovals(user.id),
+    getDMOverdueTimesheets(user.id),
+  ]);
+
   const initialTimesheets = pendingRes.success && pendingRes.data ? pendingRes.data : [];
+  const initialOverdue = overdueRes.success && overdueRes.data ? overdueRes.data : [];
 
   // 2. Fetch list of projects managed by this DM for filters
   const projects = await prisma.project.findMany({
@@ -27,12 +32,13 @@ export default async function DMApprovalsPage() {
     },
   });
 
-  const projectIds = projects.map(p => p.id);
+  const projectIds = projects.map((p) => p.id);
 
-  // 3. Fetch unique employees allocated to these projects for filter options
+  // 3. Fetch unique employees allocated to these projects for filter options (excluding the DM themselves)
   const allocations = await prisma.employeeAllocation.findMany({
     where: {
       projectId: { in: projectIds },
+      employeeId: { not: user.id },
       isActive: true,
     },
     include: {
@@ -46,7 +52,7 @@ export default async function DMApprovalsPage() {
   });
 
   const employeeMap = new Map();
-  allocations.forEach(a => {
+  allocations.forEach((a) => {
     employeeMap.set(a.employee.id, {
       id: a.employee.id,
       displayName: `${a.employee.firstName} ${a.employee.lastName}`,
@@ -58,19 +64,19 @@ export default async function DMApprovalsPage() {
     <div className="space-y-6">
       <header className="min-w-0">
         <p className="font-clock text-[0.68rem] uppercase tracking-[0.24em] text-muted-foreground">
-          Delivery Management · Approvals
+          Delivery Management · Timesheets & Compliance
         </p>
         <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-          Pending Approvals
+          Approval & Submission Workspace
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Review and approve submitted timesheet hours. You can approve or reject the entire week,
-          or act on individual entries.
+          Review pending timesheet hour submissions and track overdue or missing timesheets across your project teams.
         </p>
       </header>
 
       <DMApprovalsClient
         initialTimesheets={initialTimesheets}
+        initialOverdueTimesheets={initialOverdue}
         projects={projects}
         employees={employees}
         approverId={user.id}

@@ -1,3 +1,4 @@
+import { taskNameKey } from "../../src/lib/tasks/rules";
 import { PrismaClient, ProjectStatus, BillingModel, LeaveStatus, WorkItemType, ExpenseStatus, InvoiceStatus, ApprovalStatus, TimesheetStatus } from '../../src/generated/prisma';
 
 export async function seedProjectManagement(prisma: PrismaClient) {
@@ -223,10 +224,11 @@ export async function seedProjectManagement(prisma: PrismaClient) {
   ];
 
   for (const activity of activities) {
+    const task = await prisma.task.upsert({ where: { nameKey: taskNameKey(activity.name) }, create: { name: activity.name, nameKey: taskNameKey(activity.name), description: activity.description }, update: {} });
     await prisma.projectActivity.upsert({
       where: { id: activity.id },
-      update: activity,
-      create: activity,
+      update: { ...activity, taskId: task.id },
+      create: { ...activity, taskId: task.id },
     });
   }
   console.log('✓ Project Activities seeded');

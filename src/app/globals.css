@@ -62,80 +62,80 @@
  *   Navy Surface   #0A1019  -> oklch(0.172 0.021 258.3)   (background, dark)
  */
 :root {
-  --background: oklch(0.983 0.004 236.5);
-  --foreground: oklch(0.209 0.019 266.1);
+  --background: oklch(0.985 0.005 240);
+  --foreground: oklch(0.16 0.025 262);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.209 0.019 266.1);
+  --card-foreground: oklch(0.16 0.025 262);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.209 0.019 266.1);
-  --primary: oklch(0.668 0.143 238.7);
+  --popover-foreground: oklch(0.16 0.025 262);
+  --primary: oklch(0.58 0.21 245);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.964 0.009 242.8);
-  --secondary-foreground: oklch(0.279 0.037 260);
-  --muted: oklch(0.964 0.009 242.8);
-  --muted-foreground: oklch(0.515 0.029 252);
-  --accent: oklch(0.943 0.027 236);
-  --accent-foreground: oklch(0.585 0.134 242.4);
-  --destructive: oklch(0.577 0.215 27.3);
-  --success: oklch(0.627 0.17 149.2);
-  --warning: oklch(0.705 0.187 47.6);
-  --border: oklch(0.912 0.012 240);
-  --input: oklch(0.912 0.012 240);
-  --ring: oklch(0.668 0.143 238.7);
-  --brand: oklch(0.668 0.143 238.7);
+  --secondary: oklch(0.955 0.015 242);
+  --secondary-foreground: oklch(0.22 0.04 260);
+  --muted: oklch(0.955 0.015 242);
+  --muted-foreground: oklch(0.46 0.035 252);
+  --accent: oklch(0.935 0.035 238);
+  --accent-foreground: oklch(0.48 0.18 245);
+  --destructive: oklch(0.58 0.22 27);
+  --success: oklch(0.62 0.18 148);
+  --warning: oklch(0.72 0.19 50);
+  --border: oklch(0.89 0.018 240);
+  --input: oklch(0.89 0.018 240);
+  --ring: oklch(0.58 0.21 245);
+  --brand: oklch(0.58 0.21 245);
   --brand-foreground: oklch(0.99 0 0);
-  --chart-1: oklch(0.668 0.143 238.7);
-  --chart-2: oklch(0.585 0.134 242.4);
-  --chart-3: oklch(0.719 0.137 236.3);
-  --chart-4: oklch(0.705 0.187 47.6);
-  --chart-5: oklch(0.627 0.17 149.2);
+  --chart-1: oklch(0.58 0.21 245);
+  --chart-2: oklch(0.52 0.16 242);
+  --chart-3: oklch(0.68 0.16 235);
+  --chart-4: oklch(0.72 0.19 50);
+  --chart-5: oklch(0.62 0.18 148);
   --radius: 0.625rem;
   --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.279 0.037 260);
-  --sidebar-primary: oklch(0.668 0.143 238.7);
+  --sidebar-foreground: oklch(0.22 0.04 260);
+  --sidebar-primary: oklch(0.58 0.21 245);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.943 0.027 236);
-  --sidebar-accent-foreground: oklch(0.585 0.134 242.4);
-  --sidebar-border: oklch(0.912 0.012 240);
-  --sidebar-ring: oklch(0.668 0.143 238.7);
+  --sidebar-accent: oklch(0.935 0.035 238);
+  --sidebar-accent-foreground: oklch(0.48 0.18 245);
+  --sidebar-border: oklch(0.89 0.018 240);
+  --sidebar-ring: oklch(0.58 0.21 245);
 }
 
 .dark {
-  --background: oklch(0.172 0.021 258.3);
-  --foreground: oklch(0.965 0.005 250);
-  --card: oklch(0.216 0.031 259);
-  --card-foreground: oklch(0.965 0.005 250);
-  --popover: oklch(0.216 0.031 259);
-  --popover-foreground: oklch(0.965 0.005 250);
-  --primary: oklch(0.719 0.137 236.3);
-  --primary-foreground: oklch(0.172 0.021 258.3);
-  --secondary: oklch(0.244 0.031 254.8);
-  --secondary-foreground: oklch(0.965 0.005 250);
-  --muted: oklch(0.244 0.031 254.8);
-  --muted-foreground: oklch(0.724 0.042 253.1);
-  --accent: oklch(0.282 0.045 248);
-  --accent-foreground: oklch(0.965 0.005 250);
-  --destructive: oklch(0.704 0.191 22.2);
-  --success: oklch(0.72 0.17 150);
-  --warning: oklch(0.769 0.17 60);
-  --border: oklch(0.313 0.038 255);
-  --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.719 0.137 236.3);
-  --brand: oklch(0.719 0.137 236.3);
-  --brand-foreground: oklch(0.172 0.021 258.3);
-  --chart-1: oklch(0.719 0.137 236.3);
-  --chart-2: oklch(0.668 0.143 238.7);
-  --chart-3: oklch(0.585 0.134 242.4);
-  --chart-4: oklch(0.769 0.17 60);
-  --chart-5: oklch(0.72 0.17 150);
-  --sidebar: oklch(0.216 0.031 259);
-  --sidebar-foreground: oklch(0.965 0.005 250);
-  --sidebar-primary: oklch(0.719 0.137 236.3);
-  --sidebar-primary-foreground: oklch(0.172 0.021 258.3);
-  --sidebar-accent: oklch(0.282 0.045 248);
-  --sidebar-accent-foreground: oklch(0.965 0.005 250);
-  --sidebar-border: oklch(0.313 0.038 255);
-  --sidebar-ring: oklch(0.719 0.137 236.3);
+  --background: oklch(0.12 0.025 260);
+  --foreground: oklch(0.98 0.005 250);
+  --card: oklch(0.165 0.03 258);
+  --card-foreground: oklch(0.98 0.005 250);
+  --popover: oklch(0.165 0.03 258);
+  --popover-foreground: oklch(0.98 0.005 250);
+  --primary: oklch(0.73 0.185 235);
+  --primary-foreground: oklch(0.12 0.025 260);
+  --secondary: oklch(0.21 0.032 255);
+  --secondary-foreground: oklch(0.98 0.005 250);
+  --muted: oklch(0.21 0.032 255);
+  --muted-foreground: oklch(0.68 0.04 252);
+  --accent: oklch(0.26 0.048 248);
+  --accent-foreground: oklch(0.98 0.005 250);
+  --destructive: oklch(0.70 0.19 22);
+  --success: oklch(0.72 0.18 150);
+  --warning: oklch(0.78 0.18 60);
+  --border: oklch(0.26 0.035 255);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.73 0.185 235);
+  --brand: oklch(0.73 0.185 235);
+  --brand-foreground: oklch(0.12 0.025 260);
+  --chart-1: oklch(0.73 0.185 235);
+  --chart-2: oklch(0.64 0.18 240);
+  --chart-3: oklch(0.56 0.16 244);
+  --chart-4: oklch(0.78 0.18 60);
+  --chart-5: oklch(0.72 0.18 150);
+  --sidebar: oklch(0.165 0.03 258);
+  --sidebar-foreground: oklch(0.98 0.005 250);
+  --sidebar-primary: oklch(0.73 0.185 235);
+  --sidebar-primary-foreground: oklch(0.12 0.025 260);
+  --sidebar-accent: oklch(0.26 0.048 248);
+  --sidebar-accent-foreground: oklch(0.98 0.005 250);
+  --sidebar-border: oklch(0.26 0.035 255);
+  --sidebar-ring: oklch(0.73 0.185 235);
 }
 
 @layer base {
@@ -250,26 +250,60 @@
   }
 }
 
-/* ---- Thin, themed scrollbar ---- */
-.wp-scroll {
+/* ---- Sleek, modern, themed scrollbars across entire app ---- */
+* {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklch, var(--muted-foreground), transparent 55%)
-    transparent;
+  scrollbar-color: color-mix(in oklch, var(--primary), transparent 75%) transparent;
 }
-.wp-scroll::-webkit-scrollbar {
+
+::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklch, var(--foreground), transparent 85%);
+  border-radius: 9999px;
+  border: 1.5px solid transparent;
+  background-clip: content-box;
+  transition: background-color 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklch, var(--primary), transparent 30%);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Custom dedicated sleek scrollbar for sidebar and scroll panels */
+.wp-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--primary), transparent 65%) transparent;
+}
+
+.wp-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
 .wp-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
+
 .wp-scroll::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklch, var(--primary), transparent 60%);
   border-radius: 9999px;
-  background-color: color-mix(in oklch, var(--muted-foreground), transparent 60%);
+  transition: background-color 0.2s ease;
 }
+
 .wp-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in oklch, var(--muted-foreground), transparent 35%);
+  background-color: var(--primary);
 }
-.wp-scroll::-webkit-scrollbar-corner {
-  background: transparent;
-}
+
+

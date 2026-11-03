@@ -1,10 +1,13 @@
 import React from "react";
+import { loadTaskCatalog } from "@/lib/tasks/service";
+import { requireActionAccess } from "@/lib/auth/actionAuthorization";
 import { prisma } from "../../../../lib/prisma";
 import ProjectManagementClient from "../../../../components/ProjectManagementClient";
 import { FolderKanban } from "lucide-react";
 
 export default async function FinanceProjectsPage() {
-  const [projects, clients, users, projectRoles] = await Promise.all([
+  await requireActionAccess("finance");
+  const [projects, clients, tasks] = await Promise.all([
     prisma.project.findMany({
       include: {
         client: true,
@@ -27,14 +30,7 @@ export default async function FinanceProjectsPage() {
       where: { isActive: true },
       orderBy: { name: "asc" },
     }),
-    prisma.user.findMany({
-      where: { isActive: true },
-      orderBy: { displayName: "asc" },
-    }),
-    prisma.projectRole.findMany({
-      where: { isActive: true },
-      orderBy: { name: "asc" },
-    }),
+    loadTaskCatalog(),
   ]);
 
   return (
@@ -59,8 +55,7 @@ export default async function FinanceProjectsPage() {
       <ProjectManagementClient
         initialProjects={projects}
         clients={clients}
-        users={users}
-        projectRoles={projectRoles}
+        tasks={tasks}
       />
     </div>
   );

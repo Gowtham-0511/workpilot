@@ -1,5 +1,7 @@
 "use server";
 
+import { requireActionAccess } from "../lib/auth/actionAuthorization";
+
 import { revalidatePath } from "next/cache";
 import { prisma } from "../lib/prisma";
 import {
@@ -13,6 +15,7 @@ import {
 import { Decimal } from "../generated/prisma/runtime/client";
 import { resolveReportingManagerId } from "../lib/reportingManager";
 import { z } from "zod";
+import { syncProjectTasks } from "../lib/tasks/service";
 
 // Zod validation schemas for Country Policy & Holiday
 const CountryPolicyValidation = z.object({
@@ -133,6 +136,7 @@ export async function upsertUser(data: {
   employmentType: EmploymentType;
   status: EmployeeStatus;
   joiningDate: string; // ISO Date String
+  exitDate?: string | null; // Optional ISO Date String
   isActive: boolean;
   countryId: string;
   departmentId: string;
@@ -141,6 +145,8 @@ export async function upsertUser(data: {
   managerId?: string; // reporting manager ID
 }) {
   try {
+    await requireActionAccess("admin");
+
     const userData = {
       employeeCode: data.employeeCode,
       firstName: data.firstName,
@@ -151,6 +157,7 @@ export async function upsertUser(data: {
       employmentType: data.employmentType,
       status: data.status,
       joiningDate: new Date(data.joiningDate),
+      exitDate: data.exitDate ? new Date(data.exitDate) : null,
       isActive: data.isActive,
       countryId: data.countryId,
       departmentId: data.departmentId,
@@ -223,10 +230,52 @@ export async function upsertUser(data: {
     }
 
     revalidatePath("/dashboard/admin/users");
+    revalidatePath("/dashboard/finance/users");
     return { success: true, user };
   } catch (error: any) {
     console.error("upsertUser error:", error);
     return { success: false, error: error.message || "An error occurred" };
+  }
+}
+
+/**
+ * Toggle user active status or deactivate/terminate employee with optional exit date
+ */
+export async function setUserActiveStatus(data: {
+  userId: string;
+  isActive: boolean;
+  status?: EmployeeStatus;
+  exitDate?: string | null;
+}) {
+  try {
+    await requireActionAccess("admin");
+
+    const status = data.status || (data.isActive ? EmployeeStatus.ACTIVE : EmployeeStatus.INACTIVE);
+    const exitDate = data.exitDate ? new Date(data.exitDate) : !data.isActive ? new Date() : null;
+
+    const user = await prisma.user.update({
+      where: { id: data.userId },
+      data: {
+        isActive: data.isActive,
+        status,
+        ...(exitDate !== undefined ? { exitDate } : {}),
+      },
+    });
+
+    // If deactivating, mark their active reporting lines as effectiveTo = now
+    if (!data.isActive) {
+      await prisma.employeeReporting.updateMany({
+        where: { employeeId: data.userId, isActive: true },
+        data: { isActive: false, effectiveTo: new Date() },
+      });
+    }
+
+    revalidatePath("/dashboard/admin/users");
+    revalidatePath("/dashboard/finance/users");
+    return { success: true, user };
+  } catch (error: any) {
+    console.error("setUserActiveStatus error:", error);
+    return { success: false, error: error.message || "Failed to update user status" };
   }
 }
 
@@ -251,6 +300,8 @@ export async function upsertCountry(data: {
   weekendDays: string; // e.g. "SATURDAY,SUNDAY"
 }) {
   try {
+    await requireActionAccess("admin");
+
     const validated = CountryPolicyValidation.parse(data);
 
     // Check code uniqueness
@@ -337,6 +388,8 @@ export async function addHoliday(data: {
   isOptional: boolean;
 }) {
   try {
+    await requireActionAccess("admin");
+
     const validated = HolidayValidation.parse(data);
 
     // Check duplicate date
@@ -372,6 +425,8 @@ export async function addHoliday(data: {
 
 export async function deleteHoliday(id: string) {
   try {
+    await requireActionAccess("admin");
+
     await prisma.holidayCalendar.delete({
       where: { id },
     });
@@ -395,6 +450,8 @@ export async function upsertDepartment(data: {
   isActive: boolean;
 }) {
   try {
+    await requireActionAccess("admin");
+
     const validated = DepartmentValidation.parse(data);
 
     // Check code uniqueness
@@ -445,6 +502,8 @@ export async function upsertDesignation(data: {
   isActive: boolean;
 }) {
   try {
+    await requireActionAccess("admin");
+
     const validated = DesignationValidation.parse(data);
 
     // Check name uniqueness
@@ -494,6 +553,8 @@ export async function upsertProjectRole(data: {
   isActive: boolean;
 }) {
   try {
+    await requireActionAccess("admin");
+
     const validated = ProjectRoleValidation.parse(data);
 
     // Check name uniqueness
@@ -525,12 +586,12 @@ export async function upsertProjectRole(data: {
     }
     revalidatePath("/dashboard/admin/organization");
     return { success: true, projectRole };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("upsertProjectRole error:", error);
     if (error instanceof z.ZodError) {
       return { success: false, error: error.issues[0]?.message || "Validation failed" };
     }
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
@@ -542,6 +603,8 @@ export async function upsertRole(data: {
   permissionIds: string[];
 }) {
   try {
+    await requireActionAccess("admin");
+
     const validated = RoleValidation.parse(data);
 
     // Check name uniqueness
@@ -606,12 +669,12 @@ export async function upsertRole(data: {
 
     revalidatePath("/dashboard/admin/roles");
     return { success: true, role };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("upsertRole error:", error);
     if (error instanceof z.ZodError) {
       return { success: false, error: error.issues[0]?.message || "Validation failed" };
     }
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
@@ -631,6 +694,8 @@ export async function upsertLeaveType(data: {
   isActive: boolean;
 }) {
   try {
+    await requireActionAccess("finance");
+
     let leaveType;
     if (data.id) {
       leaveType = await prisma.leaveType.update({
@@ -658,9 +723,9 @@ export async function upsertLeaveType(data: {
     }
     revalidatePath("/dashboard/admin/lookups");
     return { success: true, leaveType };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("upsertLeaveType error:", error);
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
@@ -673,6 +738,8 @@ export async function upsertCurrency(data: {
   isActive: boolean;
 }) {
   try {
+    await requireActionAccess("finance");
+
     let currency;
     if (data.id) {
       currency = await prisma.currency.update({
@@ -698,9 +765,9 @@ export async function upsertCurrency(data: {
     }
     revalidatePath("/dashboard/admin/lookups");
     return { success: true, currency };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("upsertCurrency error:", error);
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
@@ -708,59 +775,10 @@ export async function upsertCurrency(data: {
 // WORKFLOW ACTIONS
 // ----------------------------------------------------
 
-export async function upsertWorkflowStep(data: {
-  id?: string;
-  countryId?: string; // optional (if global)
-  employeeStatus: AllocationStatus;
-  approvalLevel: ApprovalLevel;
-  approverRoleId: string;
-  sequence: number;
-  isActive: boolean;
-}) {
-  try {
-    let workflowStep;
-    const stepData = {
-      countryId: data.countryId || null,
-      employeeStatus: data.employeeStatus,
-      approvalLevel: data.approvalLevel,
-      approverRoleId: data.approverRoleId,
-      sequence: data.sequence,
-      isActive: data.isActive,
-    };
-
-    if (data.id) {
-      workflowStep = await prisma.approvalWorkflow.update({
-        where: { id: data.id },
-        data: stepData,
-      });
-    } else {
-      workflowStep = await prisma.approvalWorkflow.create({
-        data: stepData,
-      });
-    }
-    revalidatePath("/dashboard/admin/workflows");
-    return { success: true, workflowStep };
-  } catch (error: any) {
-    console.error("upsertWorkflowStep error:", error);
-    return { success: false, error: error.message || "An error occurred" };
-  }
-}
-
-export async function deleteWorkflowStep(id: string) {
-  try {
-    await prisma.approvalWorkflow.delete({
-      where: { id },
-    });
-    revalidatePath("/dashboard/admin/workflows");
-    return { success: true };
-  } catch (error: any) {
-    console.error("deleteWorkflowStep error:", error);
-    return { success: false, error: error.message || "An error occurred" };
-  }
-}
-
 export async function getUserHistory(userId: string) {
   try {
+    await requireActionAccess("admin");
+
     const logs = await prisma.auditLog.findMany({
       where: {
         OR: [
@@ -774,14 +792,16 @@ export async function getUserHistory(userId: string) {
       take: 20,
     });
     return { success: true, logs: JSON.parse(JSON.stringify(logs)) }; // serialize Json fields cleanly
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("getUserHistory error:", error);
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
 export async function resetUserPassword(userId: string) {
   try {
+    await requireActionAccess("admin");
+
     const user = await prisma.user.findUnique({
       where: { id: userId },
     });
@@ -792,9 +812,9 @@ export async function resetUserPassword(userId: string) {
       success: true, 
       message: `Entra ID directory sync triggered. Password reset instruction sent to ${user.email} (Azure AD self-service reset flow).` 
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("resetUserPassword error:", error);
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
@@ -813,6 +833,8 @@ export async function importEmployees(employees: {
   designationName: string;
 }[]) {
   try {
+    await requireActionAccess("admin");
+
     const results = [];
     let importedCount = 0;
     let failedCount = 0;
@@ -861,9 +883,9 @@ export async function importEmployees(employees: {
 
     revalidatePath("/dashboard/admin/users");
     return { success: true, importedCount, failedCount, errors: results };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("importEmployees error:", error);
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
@@ -874,11 +896,13 @@ export async function upsertClient(data: {
   legalName?: string;
   countryId: string;
   currency: string;
-  billingModel: any;
+  billingModel: string;
   isActive: boolean;
   contacts: any[];
 }) {
   try {
+    await requireActionAccess("finance");
+
     const validatedClient = ClientValidation.parse(data);
     const validatedContacts = data.contacts.map((c: any) => ClientContactValidation.parse(c));
 
@@ -993,12 +1017,12 @@ export async function upsertClient(data: {
 
     revalidatePath("/dashboard/admin/clients");
     return { success: true, client };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("upsertClient error:", error);
     if (error instanceof z.ZodError) {
       return { success: false, error: error.issues[0]?.message || "Validation failed" };
     }
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
@@ -1009,17 +1033,21 @@ export async function upsertProject(data: {
   description?: string;
   clientId: string;
   deliveryManagerId?: string | null;
-  billingModel: any;
+  billingModel: string;
   startDate: string;
   endDate?: string;
-  status: any;
+  status: string;
   isActive: boolean;
-  members?: any[];
-  activities?: any[];
+  members?: unknown[];
+  taskIds?: string[];
+  includeDefaultTasks?: boolean;
 }) {
   try {
+    const actor = await requireActionAccess("finance");
+
     const validatedProject = ProjectValidation.parse(data);
-    const dmId = validatedProject.deliveryManagerId || null;
+    const currentProject = data.id ? await prisma.project.findUniqueOrThrow({ where: { id: data.id } }) : null;
+    const dmId = data.deliveryManagerId === undefined ? currentProject?.deliveryManagerId ?? null : validatedProject.deliveryManagerId || null;
     // Members are staffed from the Allocations page and require a DM to act as
     // their reporting manager. Reject members on a project that has no DM.
     const incomingMembers = data.members ?? [];
@@ -1029,7 +1057,7 @@ export async function upsertProject(data: {
         error: "Assign a Delivery Manager before adding team members.",
       };
     }
-    const validatedMembers = incomingMembers.map((m: any) =>
+    const validatedMembers = incomingMembers.map((m) =>
       ProjectMemberValidation.parse(m)
     );
 
@@ -1084,10 +1112,10 @@ export async function upsertProject(data: {
             description: validatedProject.description || null,
             clientId: validatedProject.clientId,
             deliveryManagerId: dmId,
-            billingModel: validatedProject.billingModel as any,
+            billingModel: validatedProject.billingModel,
             startDate: new Date(validatedProject.startDate),
             endDate: validatedProject.endDate ? new Date(validatedProject.endDate) : null,
-            status: validatedProject.status as any,
+            status: validatedProject.status,
             isActive: validatedProject.isActive,
           },
         });
@@ -1119,56 +1147,11 @@ export async function upsertProject(data: {
           }
         }
 
-        // WBS Activities Sync
-        if (data.activities) {
-          const existingActivities = await tx.projectActivity.findMany({
-            where: { projectId: updatedProject.id },
-          });
-
-          const incomingActIds = data.activities.map((a: any) => a.id).filter(Boolean);
-          const activitiesToDelete = existingActivities.filter((a) => !incomingActIds.includes(a.id));
-
-          if (activitiesToDelete.length > 0) {
-            for (const act of activitiesToDelete) {
-              const hasEntries = await tx.timesheetEntry.findFirst({
-                where: { projectActivityId: act.id },
-              });
-              if (hasEntries) {
-                await tx.projectActivity.update({
-                  where: { id: act.id },
-                  data: { isActive: false },
-                });
-              } else {
-                await tx.projectActivity.delete({
-                  where: { id: act.id },
-                });
-              }
-            }
-          }
-
-          for (const a of data.activities) {
-            if (a.id) {
-              await tx.projectActivity.update({
-                where: { id: a.id },
-                data: {
-                  name: a.name,
-                  description: a.description || null,
-                  isActive: a.isActive ?? true,
-                },
-              });
-            } else {
-              await tx.projectActivity.create({
-                data: {
-                  projectId: updatedProject.id,
-                  name: a.name,
-                  description: a.description || null,
-                  isActive: true,
-                },
-              });
-            }
-          }
+        if (data.taskIds !== undefined) {
+          await syncProjectTasks(tx, updatedProject.id, data, false, actor.id);
         }
 
+        if (data.members !== undefined) {
         const existingMembers = await tx.projectMember.findMany({
           where: { projectId: updatedProject.id },
         });
@@ -1267,6 +1250,7 @@ export async function upsertProject(data: {
           }
         }
 
+        }
         return updatedProject;
       });
     } else {
@@ -1278,10 +1262,10 @@ export async function upsertProject(data: {
             description: validatedProject.description || null,
             clientId: validatedProject.clientId,
             deliveryManagerId: dmId,
-            billingModel: validatedProject.billingModel as any,
+            billingModel: validatedProject.billingModel,
             startDate: new Date(validatedProject.startDate),
             endDate: validatedProject.endDate ? new Date(validatedProject.endDate) : null,
-            status: validatedProject.status as any,
+            status: validatedProject.status,
             isActive: validatedProject.isActive,
           },
         });
@@ -1303,17 +1287,7 @@ export async function upsertProject(data: {
           });
         }
 
-        // WBS Activities Creation
-        if (data.activities && data.activities.length > 0) {
-          await tx.projectActivity.createMany({
-            data: data.activities.map((a: any) => ({
-              projectId: createdProject.id,
-              name: a.name,
-              description: a.description || null,
-              isActive: true,
-            })),
-          });
-        }
+        await syncProjectTasks(tx, createdProject.id, data, true, actor.id);
 
         if (validatedMembers.length > 0) {
           await tx.projectMember.createMany({
@@ -1349,19 +1323,21 @@ export async function upsertProject(data: {
       });
     }
 
-    revalidatePath("/dashboard/admin/projects");
+    revalidatePath("/dashboard", "layout");
     return { success: true, project };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("upsertProject error:", error);
     if (error instanceof z.ZodError) {
       return { success: false, error: error.issues[0]?.message || "Validation failed" };
     }
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
 export async function updateSystemSettings(settings: { key: string; value: string }[]) {
   try {
+    await requireActionAccess("admin");
+
     for (const s of settings) {
       await prisma.systemSetting.upsert({
         where: { key: s.key },
@@ -1376,6 +1352,11 @@ export async function updateSystemSettings(settings: { key: string; value: strin
       });
     }
     revalidatePath("/dashboard/admin/configuration");
+    revalidatePath("/dashboard/employee/timesheets");
+    revalidatePath("/dashboard/approval-workspace/approvals");
+    revalidatePath("/dashboard/approval-workspace/projects");
+    revalidatePath("/dashboard/finance/timesheet-approvals");
+    revalidatePath("/dashboard/employee");
     return { success: true };
   } catch (error: any) {
     console.error("updateSystemSettings error:", error);
@@ -1385,6 +1366,8 @@ export async function updateSystemSettings(settings: { key: string; value: strin
 
 export async function bulkUpdateReportingManagers(employeeIds: string[], managerId: string | null) {
   try {
+    await requireActionAccess("admin");
+
     await prisma.$transaction(async (tx) => {
       for (const empId of employeeIds) {
         // 1. Deactivate old active reporting relationships
@@ -1444,6 +1427,8 @@ const CategoryValidation = z.object({
 
 export async function upsertShiftOption(formData: unknown) {
   try {
+    await requireActionAccess("finance");
+
     const parsed = ShiftValidation.safeParse(formData);
     if (!parsed.success) {
       return {
@@ -1476,6 +1461,8 @@ export async function upsertShiftOption(formData: unknown) {
 
 export async function upsertLocationOption(formData: unknown) {
   try {
+    await requireActionAccess("finance");
+
     const parsed = LocationValidation.safeParse(formData);
     if (!parsed.success) {
       return {
@@ -1508,6 +1495,8 @@ export async function upsertLocationOption(formData: unknown) {
 
 export async function upsertCategoryOption(formData: unknown) {
   try {
+    await requireActionAccess("finance");
+
     const parsed = CategoryValidation.safeParse(formData);
     if (!parsed.success) {
       return {

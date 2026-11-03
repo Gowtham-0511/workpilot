@@ -1,10 +1,10 @@
 "use server";
 
+import { requireActionAccess } from "../lib/auth/actionAuthorization";
+
 import { revalidatePath } from "next/cache";
 import { AllocationStatus } from "../generated/prisma";
 import { prisma } from "../lib/prisma";
-import { getCurrentUser } from "../lib/auth";
-import { isFinanceRole } from "../lib/finance/financeApprovalHelpers";
 import { resolveReportingManagerId } from "../lib/reportingManager";
 import {
   assignDeliveryManagerSchema,
@@ -12,6 +12,7 @@ import {
   setMemberAllocationSchema,
   removeProjectMemberSchema,
 } from "../lib/finance/projectResourcing";
+import { scaleAllocationsTo100 } from "../lib/finance/allocationScaling";
 
 export interface FinanceProjectMember {
   allocationId: string | null;
@@ -35,42 +36,51 @@ export interface FinanceProjectRow {
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
-async function requireFinanceUser(): Promise<
-  { ok: true; userId: string } | { ok: false; error: string }
-> {
-  const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "Unauthorized" };
-  const roleNames = (user.userRoles || []).map((ur) => ur.role.name);
-  if (!isFinanceRole(roleNames)) return { ok: false, error: "Forbidden" };
-  return { ok: true, userId: user.id };
-}
-
 export async function getFinanceProjects(): Promise<
   Result<{ projects: FinanceProjectRow[] }>
 > {
   try {
-    const auth = await requireFinanceUser();
-    if (!auth.ok) return { success: false, error: auth.error };
+    await requireActionAccess("finance");
 
-    const projects = await prisma.project.findMany({
-      where: { isActive: true },
-      include: {
-        client: { select: { name: true } },
-        deliveryManager: { select: { id: true, displayName: true } },
-        members: {
-          where: { isActive: true },
-          include: {
-            user: { select: { displayName: true } },
-            projectRole: { select: { name: true } },
+    const [projects, allUsers, allProjectAllocations] = await Promise.all([
+      prisma.project.findMany({
+        where: { isActive: true },
+        include: {
+          client: { select: { name: true } },
+          deliveryManager: { select: { id: true, displayName: true } },
+          members: {
+            where: { isActive: true },
+            include: {
+              user: { select: { displayName: true } },
+              projectRole: { select: { name: true } },
+            },
+          },
+          allocations: {
+            where: { isActive: true, allocationStatus: AllocationStatus.PROJECT },
+            select: { id: true, employeeId: true, allocationPercentage: true },
           },
         },
-        allocations: {
-          where: { isActive: true, allocationStatus: AllocationStatus.PROJECT },
-          select: { id: true, employeeId: true, allocationPercentage: true },
-        },
-      },
-      orderBy: { projectCode: "asc" },
-    });
+        orderBy: { projectCode: "asc" },
+      }),
+      prisma.user.findMany({
+        where: { isActive: true },
+        select: { id: true, displayName: true, firstName: true, lastName: true },
+      }),
+      prisma.employeeAllocation.findMany({
+        where: { isActive: true, allocationStatus: AllocationStatus.PROJECT },
+        select: { employeeId: true, allocationPercentage: true },
+      }),
+    ]);
+
+    // Calculate total project allocations per employee
+    const employeeProjectTotals = new Map<string, number>();
+    for (const alloc of allProjectAllocations) {
+      const current = employeeProjectTotals.get(alloc.employeeId) ?? 0;
+      employeeProjectTotals.set(
+        alloc.employeeId,
+        current + Number(alloc.allocationPercentage)
+      );
+    }
 
     const rows: FinanceProjectRow[] = projects.map((p) => {
       const allocByUser = new Map(
@@ -79,17 +89,42 @@ export async function getFinanceProjects(): Promise<
           { id: a.id, pct: Number(a.allocationPercentage) },
         ])
       );
-      const members: FinanceProjectMember[] = p.members.map((m) => {
-        const alloc = allocByUser.get(m.userId);
-        return {
-          allocationId: alloc?.id ?? null,
-          memberId: m.id,
-          userId: m.userId,
-          name: m.user.displayName,
-          roleName: m.projectRole.name,
-          allocationPercentage: alloc?.pct ?? 0,
-        };
-      });
+      const members: FinanceProjectMember[] = p.members
+        .filter((m) => m.userId !== p.deliveryManagerId)
+        .map((m) => {
+          const alloc = allocByUser.get(m.userId);
+          return {
+            allocationId: alloc?.id ?? null,
+            memberId: m.id,
+            userId: m.userId,
+            name: m.user.displayName,
+            roleName: m.projectRole.name,
+            allocationPercentage: alloc?.pct ?? 0,
+          };
+        });
+
+      // Also include any active employee allocations for this project (excluding the DM) not explicitly listed in ProjectMember
+      const memberUserIds = new Set(members.map((m) => m.userId));
+      if (p.deliveryManagerId) {
+        memberUserIds.add(p.deliveryManagerId);
+      }
+      for (const a of p.allocations) {
+        if (!memberUserIds.has(a.employeeId) && a.employeeId !== p.deliveryManagerId) {
+          const user = allUsers.find((u) => u.id === a.employeeId);
+          if (user) {
+            members.push({
+              allocationId: a.id,
+              memberId: `alloc-${a.id}`,
+              userId: a.employeeId,
+              name: user.displayName || `${user.firstName} ${user.lastName}`,
+              roleName: "Team Member",
+              allocationPercentage: Number(a.allocationPercentage),
+            });
+            memberUserIds.add(a.employeeId);
+          }
+        }
+      }
+
       return {
         id: p.id,
         projectCode: p.projectCode,
@@ -115,8 +150,7 @@ export async function assignProjectDeliveryManager(
   input: unknown
 ): Promise<Result<{ projectId: string }>> {
   try {
-    const auth = await requireFinanceUser();
-    if (!auth.ok) return { success: false, error: auth.error };
+    const auth = { userId: (await requireActionAccess("finance")).id };
     const { projectId, deliveryManagerId } =
       assignDeliveryManagerSchema.parse(input);
 
@@ -205,8 +239,7 @@ export async function addProjectMember(
   input: unknown
 ): Promise<Result<{ projectId: string }>> {
   try {
-    const auth = await requireFinanceUser();
-    if (!auth.ok) return { success: false, error: auth.error };
+    const auth = { userId: (await requireActionAccess("finance")).id };
     const data = addProjectMemberSchema.parse(input);
 
     await prisma.$transaction(async (tx) => {
@@ -294,7 +327,7 @@ export async function addProjectMember(
     });
 
     revalidatePath("/dashboard/finance/allocations");
-    revalidatePath("/dashboard/employee/allocations");
+    revalidatePath("/dashboard/employee/projects");
     return { success: true, data: { projectId: data.projectId } };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -305,8 +338,7 @@ export async function setMemberAllocation(
   input: unknown
 ): Promise<Result<{ allocationId: string }>> {
   try {
-    const auth = await requireFinanceUser();
-    if (!auth.ok) return { success: false, error: auth.error };
+    const auth = { userId: (await requireActionAccess("finance")).id };
     const { allocationId, allocationPercentage } =
       setMemberAllocationSchema.parse(input);
 
@@ -338,7 +370,7 @@ export async function setMemberAllocation(
     if (notFound) return { success: false, error: "Allocation not found" };
 
     revalidatePath("/dashboard/finance/allocations");
-    revalidatePath("/dashboard/employee/allocations");
+    revalidatePath("/dashboard/employee/projects");
     return { success: true, data: { allocationId } };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -349,8 +381,7 @@ export async function removeProjectMember(
   input: unknown
 ): Promise<Result<{ allocationId: string }>> {
   try {
-    const auth = await requireFinanceUser();
-    if (!auth.ok) return { success: false, error: auth.error };
+    const auth = { userId: (await requireActionAccess("finance")).id };
     const { allocationId } = removeProjectMemberSchema.parse(input);
 
     await prisma.$transaction(async (tx) => {
@@ -373,6 +404,35 @@ export async function removeProjectMember(
         },
         data: { isActive: false },
       });
+      // Automatically rebalance remaining active project allocations for this employee to 100%
+      const remainingAllocations = await tx.employeeAllocation.findMany({
+        where: {
+          employeeId: alloc.employeeId,
+          isActive: true,
+          allocationStatus: AllocationStatus.PROJECT,
+        },
+        select: { id: true, allocationPercentage: true },
+      });
+
+      if (remainingAllocations.length === 1) {
+        await tx.employeeAllocation.update({
+          where: { id: remainingAllocations[0].id },
+          data: { allocationPercentage: 100 },
+        });
+      } else if (remainingAllocations.length > 1) {
+        const scalable = remainingAllocations.map((a) => ({
+          id: a.id,
+          allocationPercentage: Number(a.allocationPercentage),
+        }));
+        const scaled = scaleAllocationsTo100(scalable);
+        for (const [id, pct] of scaled.entries()) {
+          await tx.employeeAllocation.update({
+            where: { id },
+            data: { allocationPercentage: pct },
+          });
+        }
+      }
+
       await tx.auditLog.create({
         data: {
           userId: auth.userId,
@@ -385,7 +445,7 @@ export async function removeProjectMember(
     });
 
     revalidatePath("/dashboard/finance/allocations");
-    revalidatePath("/dashboard/employee/allocations");
+    revalidatePath("/dashboard/employee/projects");
     return { success: true, data: { allocationId } };
   } catch (error) {
     return { success: false, error: (error as Error).message };

@@ -60,91 +60,31 @@ export default async function EmployeeTimesheetsPage() {
           {result.error || "We couldn't load your timesheet. Please try again."}
         </div>
       ) : (
-        <>
-          <WeeklyTimesheetClient
-            initialHeader={result.data.header}
-            initialDays={result.data.days}
-            allocatedProjects={result.data.allocatedProjects}
-            projectActivities={result.data.projectActivities}
-            isBench={result.data.isBench}
-            weeklyHours={result.data.weeklyHours}
-            workingHoursPerDay={result.data.workingHoursPerDay}
-            weekendDays={result.data.weekendDays}
-            employeeId={user.id}
-            leaveTypes={leaveTypes}
-            shiftOptions={result.data.shiftOptions || []}
-            locationOptions={result.data.locationOptions || []}
-            categoryOptions={result.data.categoryOptions || []}
-          />
-
-          {/* Previous timesheets */}
-          {history.length > 1 && (
-            <section
-              className="wp-rise rounded-3xl border border-border bg-card p-6"
-              style={{ animationDelay: "200ms" }}
-            >
-              <h2 className="mb-4 flex items-center gap-2 font-clock text-[0.62rem] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                <History className="size-4 text-primary" />
-                Previous Weeks
-              </h2>
-              <ul className="divide-y divide-border">
-                {history
-                  .filter((t) => t.id !== result.data!.header.id)
-                  .slice(0, 10)
-                  .map((timesheet) => {
-                    const met =
-                      timesheet.submittedHours >= timesheet.expectedHours;
-                    return (
-                      <li
-                        key={timesheet.id}
-                        className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
-                      >
-                        <span className="text-sm font-medium text-foreground">
-                          {new Date(timesheet.weekStart).toLocaleDateString(
-                            "en-US",
-                            { month: "short", day: "numeric" }
-                          )}
-                          <span className="px-1.5 text-muted-foreground/50">
-                            —
-                          </span>
-                          {new Date(timesheet.weekEnd).toLocaleDateString(
-                            "en-US",
-                            { month: "short", day: "numeric" }
-                          )}
-                        </span>
-                        <div className="flex items-center gap-4">
-                          <span
-                            className={cn(
-                              "flex flex-col items-end font-clock tabular-nums",
-                              met ? "text-success" : "text-muted-foreground"
-                            )}
-                          >
-                            <span className="text-xs">
-                              {timesheet.submittedHours}/
-                              {timesheet.expectedHours}h
-                            </span>
-                            {timesheet.coveredHours > 0 && (
-                              <span className="text-[0.6rem] font-normal text-muted-foreground/70">
-                                incl. {timesheet.coveredHours}h holiday / leave
-                              </span>
-                            )}
-                          </span>
-                          <span
-                            className={cn(
-                              "rounded-full px-2 py-0.5 font-clock text-[0.56rem] font-bold uppercase tracking-[0.12em]",
-                              historyStatusStyle(timesheet.status)
-                            )}
-                          >
-                            {timesheet.status.replace("_", " ")}
-                          </span>
-                        </div>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </section>
-          )}
-        </>
+        <WeeklyTimesheetClient
+          initialHeader={result.data.header}
+          initialDays={result.data.days}
+          initialApprovers={result.data.designatedApprovers || []}
+          initialTimeline={result.data.timeline || []}
+          history={history}
+          allocatedProjects={result.data.allocatedProjects}
+          projectActivities={result.data.projectActivities}
+          isBench={result.data.isBench}
+          weeklyHours={result.data.weeklyHours}
+          workingHoursPerDay={result.data.workingHoursPerDay}
+          weekendDays={result.data.weekendDays}
+          employeeId={user.id}
+          leaveTypes={leaveTypes}
+          shiftOptions={result.data.shiftOptions || []}
+          locationOptions={result.data.locationOptions || []}
+          categoryOptions={result.data.categoryOptions || []}
+          joiningDate={result.data.joiningDate || user.joiningDate?.toISOString() || null}
+          exitDate={result.data.exitDate || user.exitDate?.toISOString() || null}
+          timesheetStartDate={result.data.timesheetStartDate || null}
+          aiSuggestionsEnabled={result.data.aiSuggestionsEnabled ?? true}
+          copyPreviousWeekEnabled={result.data.copyPreviousWeekEnabled ?? true}
+          autoSaveEnabled={result.data.autoSaveEnabled ?? true}
+          autoSaveIntervalSeconds={result.data.autoSaveIntervalSeconds ?? 15}
+        />
       )}
     </div>
   );

@@ -204,8 +204,43 @@ export default function CountriesManagementClient({
     });
   };
 
+  const [holidayYearFilter, setHolidayYearFilter] = useState<string>(
+    String(new Date().getFullYear())
+  );
+
   const activePolicy = selectedCountry?.policies[0] || {};
   const holidaysList = selectedCountry?.holidays || [];
+
+  const currentYear = new Date().getFullYear();
+  const nextYear = currentYear + 1;
+
+  // Extract all unique years from holidays, plus ensure current and next year are included
+  const availableYears = React.useMemo(() => {
+    const yearsSet = new Set<number>([currentYear, nextYear]);
+    holidaysList.forEach((h: any) => {
+      const y = new Date(h.holidayDate).getFullYear();
+      if (!isNaN(y)) {
+        yearsSet.add(y);
+      }
+    });
+    return Array.from(yearsSet).sort((a, b) => a - b);
+  }, [holidaysList, currentYear, nextYear]);
+
+  // Filter and sort holidays chronologically
+  const filteredHolidays = React.useMemo(() => {
+    let list = [...holidaysList];
+    if (holidayYearFilter !== "ALL") {
+      const targetYear = parseInt(holidayYearFilter, 10);
+      list = list.filter((h: any) => {
+        const y = new Date(h.holidayDate).getFullYear();
+        return y === targetYear;
+      });
+    }
+    return list.sort(
+      (a: any, b: any) =>
+        new Date(a.holidayDate).getTime() - new Date(b.holidayDate).getTime()
+    );
+  }, [holidaysList, holidayYearFilter]);
 
   const policyTiles = [
     { label: "Working Days", value: `${activePolicy.workingDays ?? 0}` },
@@ -365,7 +400,7 @@ export default function CountriesManagementClient({
 
             {/* Holiday Calendar Segment */}
             <div className="rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6">
-              <div className="mb-4 flex items-start justify-between gap-3 border-b border-border pb-4">
+              <div className="mb-4 flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h3 className="flex items-center gap-2 font-display text-lg font-semibold text-foreground">
                     <Calendar className="size-5 text-primary" />
@@ -375,14 +410,98 @@ export default function CountriesManagementClient({
                     Holidays subtract from a user&apos;s expected weekly hours.
                   </p>
                 </div>
-                <Button size="sm" onClick={() => setIsHolidayModalOpen(true)}>
-                  <Plus /> Add Holiday
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" onClick={() => setIsHolidayModalOpen(true)}>
+                    <Plus /> Add Holiday
+                  </Button>
+                </div>
+              </div>
+
+              {/* Year Filters */}
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/80 bg-muted/30 p-1">
+                  {availableYears.map((year) => {
+                    const isSelected = holidayYearFilter === String(year);
+                    const yearCount = holidaysList.filter(
+                      (h: any) =>
+                        new Date(h.holidayDate).getFullYear() === year
+                    ).length;
+                    const isCurrent = year === currentYear;
+                    const isNext = year === nextYear;
+
+                    return (
+                      <button
+                        key={year}
+                        type="button"
+                        onClick={() => setHolidayYearFilter(String(year))}
+                        className={cn(
+                          "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all",
+                          isSelected
+                            ? "bg-background text-foreground shadow-sm font-semibold"
+                            : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+                        )}
+                      >
+                        <span>{year}</span>
+                        {isCurrent && (
+                          <span className="text-[0.65rem] opacity-75 font-normal">
+                            (Current)
+                          </span>
+                        )}
+                        {isNext && (
+                          <span className="text-[0.65rem] opacity-75 font-normal">
+                            (Next)
+                          </span>
+                        )}
+                        <span
+                          className={cn(
+                            "ml-0.5 rounded-full px-1.5 py-0.2 text-[0.65rem] font-clock",
+                            isSelected
+                              ? "bg-primary/10 text-primary font-semibold"
+                              : "bg-muted text-muted-foreground"
+                          )}
+                        >
+                          {yearCount}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => setHolidayYearFilter("ALL")}
+                    className={cn(
+                      "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-all",
+                      holidayYearFilter === "ALL"
+                        ? "bg-background text-foreground shadow-sm font-semibold"
+                        : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+                    )}
+                  >
+                    <span>All Years</span>
+                    <span
+                      className={cn(
+                        "ml-0.5 rounded-full px-1.5 py-0.2 text-[0.65rem] font-clock",
+                        holidayYearFilter === "ALL"
+                          ? "bg-primary/10 text-primary font-semibold"
+                          : "bg-muted text-muted-foreground"
+                      )}
+                    >
+                      {holidaysList.length}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="text-xs text-muted-foreground font-clock">
+                  Showing {filteredHolidays.length} of {holidaysList.length}{" "}
+                  {filteredHolidays.length === 1 ? "holiday" : "holidays"}
+                </div>
               </div>
 
               {holidaysList.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border py-10 text-center text-xs text-muted-foreground">
                   No holidays configured for this region yet.
+                </div>
+              ) : filteredHolidays.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border py-10 text-center text-xs text-muted-foreground">
+                  No holidays configured for {holidayYearFilter} in this region.
                 </div>
               ) : (
                 <div className="overflow-hidden rounded-xl border border-border">
@@ -404,13 +523,18 @@ export default function CountriesManagementClient({
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {holidaysList.map((h: any) => (
+                      {filteredHolidays.map((h: any) => (
                         <TableRow key={h.id} className="border-border">
                           <TableCell className="font-medium text-foreground">
                             {h.holidayName}
                           </TableCell>
                           <TableCell className="font-clock text-xs text-muted-foreground">
-                            {new Date(h.holidayDate).toLocaleDateString()}
+                            {new Date(h.holidayDate).toLocaleDateString(undefined, {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                              weekday: "short",
+                            })}
                           </TableCell>
                           <TableCell>
                             {h.isOptional ? (

@@ -1,5 +1,7 @@
 "use server";
 
+import { requireActionAccess } from "../lib/auth/actionAuthorization";
+
 import { prisma } from "../lib/prisma";
 import {
   ApprovalStatus,
@@ -19,6 +21,8 @@ function serializeDecimal(val: any): number {
 
 export async function getExecutiveDashboardData() {
   try {
+    await requireActionAccess("executive");
+
     const [
       employeeCount,
       projectCount,
@@ -92,6 +96,8 @@ export async function getExecutiveDashboardData() {
 
 export async function getOrganizationAnalytics() {
   try {
+    await requireActionAccess("executive");
+
     const users = await prisma.user.findMany({
       where: { status: EmployeeStatus.ACTIVE, isActive: true },
       include: {
@@ -133,6 +139,8 @@ export async function getOrganizationAnalytics() {
 
 export async function getDeliveryHealth() {
   try {
+    await requireActionAccess("executive");
+
     const projects = await prisma.project.findMany({
       where: { isActive: true },
       select: { status: true, startDate: true, endDate: true },
@@ -175,6 +183,8 @@ export async function getDeliveryHealth() {
 
 export async function getResourceAnalytics() {
   try {
+    await requireActionAccess("executive");
+
     const allocations = await prisma.employeeAllocation.findMany({
       where: { isActive: true },
       select: { allocationPercentage: true },
@@ -208,6 +218,8 @@ export async function getResourceAnalytics() {
 
 export async function getBenchAnalytics() {
   try {
+    await requireActionAccess("executive");
+
     const benchAllocations = await prisma.employeeAllocation.findMany({
       where: {
         allocationStatus: AllocationStatus.BENCH,
@@ -260,6 +272,8 @@ export async function getBenchAnalytics() {
 
 export async function getTimesheetCompliance() {
   try {
+    await requireActionAccess("executive");
+
     const headers = await prisma.timesheetHeader.findMany({
       where: { isActive: true },
       include: {
@@ -309,6 +323,8 @@ export async function getTimesheetCompliance() {
 
 export async function getRevenueBI() {
   try {
+    await requireActionAccess("executive");
+
     const [invoices, entries, expenses] = await Promise.all([
       prisma.invoice.findMany({
         where: { status: InvoiceStatus.PAID, isActive: true },
@@ -361,6 +377,8 @@ export async function getRevenueBI() {
 
 export async function getUtilizationBI() {
   try {
+    await requireActionAccess("executive");
+
     const allocations = await prisma.employeeAllocation.findMany({
       where: { isActive: true },
       select: { allocationStatus: true },
@@ -387,6 +405,8 @@ export async function getUtilizationBI() {
 
 export async function getPracticeHeadDashboard(practiceId: string) {
   try {
+    await requireActionAccess("executive");
+
     return {
       success: true,
       data: {
@@ -406,6 +426,8 @@ export async function getPracticeHeadDashboard(practiceId: string) {
 
 export async function getVPScorecardData() {
   try {
+    await requireActionAccess("executive");
+
     const dashboardRes = await getExecutiveDashboardData();
     const revenueRes = await getRevenueBI();
 
@@ -429,6 +451,8 @@ export async function getVPScorecardData() {
 
 export async function getReportsBIList(type: string) {
   try {
+    await requireActionAccess("executive");
+
     const [users, projects, invoices, compliance] = await Promise.all([
       prisma.user.findMany({
         where: { isActive: true },

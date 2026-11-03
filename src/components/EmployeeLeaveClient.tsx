@@ -1,20 +1,19 @@
 "use client";
 
+import BookTimeOffForm from "./BookTimeOffForm";
+import type { LeaveCalendar } from "@/lib/leave/rules";
 import React, { useState, useTransition } from "react";
 import { cn } from "@/lib/utils";
-import { applyLeave, cancelLeave } from "@/actions/employee";
+import { cancelLeave } from "@/actions/employee";
 import {
   CalendarDays,
   Plus,
-  X,
-  Send,
   Clock,
   CheckCircle2,
   XCircle,
   AlertCircle,
   CircleCheck,
   Ban,
-  CalendarClock,
 } from "lucide-react";
 
 interface LeaveTypeOption {
@@ -30,6 +29,8 @@ interface LeaveHistoryItem {
   fromDate: string;
   toDate: string;
   totalDays: number;
+  requestType: string;
+  duration: string;
   reason: string | null;
   status: string;
   approvedBy: string | null;
@@ -40,12 +41,8 @@ interface EmployeeLeaveClientProps {
   leaveTypes: LeaveTypeOption[];
   leaveHistory: LeaveHistoryItem[];
   employeeId: string;
+  calendar: LeaveCalendar;
 }
-
-const fieldCls =
-  "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground transition focus:outline-none focus:ring-2 focus:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
-const labelCls =
-  "mb-1 block font-clock text-[0.56rem] font-medium uppercase tracking-[0.14em] text-muted-foreground";
 
 function statusMeta(status: string) {
   switch (status) {
@@ -115,81 +112,20 @@ export default function EmployeeLeaveClient({
   leaveTypes,
   leaveHistory,
   employeeId,
+  calendar,
 }: EmployeeLeaveClientProps) {
   const [showForm, setShowForm] = useState(false);
-  const [leaveTypeId, setLeaveTypeId] = useState(leaveTypes[0]?.id || "");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
-  const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-
-  const calculateDays = (from: string, to: string): number => {
-    if (!from || !to) return 0;
-    const start = new Date(from);
-    const end = new Date(to);
-    if (end < start) return 0;
-    let count = 0;
-    const cursor = new Date(start);
-    while (cursor <= end) {
-      const day = cursor.getDay();
-      if (day !== 0 && day !== 6) count++;
-      cursor.setDate(cursor.getDate() + 1);
-    }
-    return count;
-  };
-
-  const totalDays = calculateDays(fromDate, toDate);
 
   const pendingCount = leaveHistory.filter((l) => l.status === "PENDING").length;
   const approvedCount = leaveHistory.filter(
     (l) => l.status === "APPROVED"
   ).length;
   const daysTaken = leaveHistory
-    .filter((l) => l.status === "APPROVED")
+    .filter((l) => l.status === "APPROVED" && l.requestType !== "WEEK_OFF")
     .reduce((sum, l) => sum + l.totalDays, 0);
-
-  const resetForm = () => {
-    setShowForm(false);
-    setError(null);
-    setFromDate("");
-    setToDate("");
-    setReason("");
-  };
-
-  const handleSubmit = () => {
-    setError(null);
-    setSuccess(null);
-
-    if (!leaveTypeId || !fromDate || !toDate) {
-      setError("Please fill all required fields.");
-      return;
-    }
-    if (totalDays <= 0) {
-      setError("The end date must be on or after the start date.");
-      return;
-    }
-
-    startTransition(async () => {
-      const result = await applyLeave({
-        employeeId,
-        leaveTypeId,
-        fromDate,
-        toDate,
-        totalDays,
-        reason: reason || undefined,
-      });
-
-      if (result.success) {
-        setSuccess("Leave request submitted.");
-        resetForm();
-        setTimeout(() => setSuccess(null), 3000);
-      } else {
-        setError(result.error || "Failed to apply for leave.");
-      }
-    });
-  };
 
   const handleCancel = (leaveId: string) => {
     if (!window.confirm("Cancel this leave request? This can't be undone."))
@@ -268,119 +204,13 @@ export default function EmployeeLeaveClient({
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:shadow-md hover:shadow-primary/30"
             >
               <Plus className="size-4" />
-              Request leave
+              Book Time Off
             </button>
           )}
         </div>
       </section>
 
-      {/* Request form */}
-      {showForm && (
-        <section className="rounded-3xl border border-border bg-card p-6 animate-in fade-in slide-in-from-top-1 duration-200">
-          <div className="mb-5 flex items-center justify-between">
-            <h3 className="flex items-center gap-2 font-clock text-[0.62rem] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-              <CalendarClock className="size-4 text-primary" />
-              New Request
-            </h3>
-            <button
-              type="button"
-              onClick={resetForm}
-              aria-label="Close form"
-              className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <label className="sm:col-span-2">
-              <span className={labelCls}>
-                Leave type <span className="text-destructive">*</span>
-              </span>
-              <select
-                value={leaveTypeId}
-                onChange={(e) => setLeaveTypeId(e.target.value)}
-                className={fieldCls}
-              >
-                {leaveTypes.map((lt) => (
-                  <option key={lt.id} value={lt.id}>
-                    {lt.name} {lt.isPaid ? "(Paid)" : "(Unpaid)"}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              <span className={labelCls}>
-                From <span className="text-destructive">*</span>
-              </span>
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                className={cn(fieldCls, "dark:[color-scheme:dark]")}
-              />
-            </label>
-            <label>
-              <span className={labelCls}>
-                To <span className="text-destructive">*</span>
-              </span>
-              <input
-                type="date"
-                value={toDate}
-                min={fromDate}
-                onChange={(e) => setToDate(e.target.value)}
-                className={cn(fieldCls, "dark:[color-scheme:dark]")}
-              />
-            </label>
-
-            {totalDays > 0 && (
-              <div className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5 text-sm text-primary sm:col-span-2">
-                <CalendarDays className="size-4 shrink-0" />
-                <span className="font-clock tabular-nums">
-                  {totalDays} working day{totalDays > 1 ? "s" : ""}
-                </span>
-                <span className="text-primary/70">
-                  · {fmt(fromDate)} – {fmt(toDate, true)}
-                </span>
-              </div>
-            )}
-
-            <label className="sm:col-span-2">
-              <span className={labelCls}>Reason</span>
-              <textarea
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                rows={2}
-                placeholder="Optional — a short note for your approver."
-                className={cn(
-                  fieldCls,
-                  "resize-none placeholder:text-muted-foreground/50"
-                )}
-              />
-            </label>
-          </div>
-
-          <div className="mt-5 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={resetForm}
-              className="rounded-xl border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={isPending || totalDays <= 0}
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:shadow-md hover:shadow-primary/30 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
-            >
-              <Send className="size-3.5" />
-              {isPending ? "Submitting…" : "Submit request"}
-            </button>
-          </div>
-        </section>
-      )}
+      {showForm && <BookTimeOffForm employeeId={employeeId} leaveTypes={leaveTypes} calendar={calendar} onClose={() => setShowForm(false)} onSuccess={() => { setShowForm(false); setSuccess("Time off submitted for approval."); }} />}
 
       {/* History */}
       <section
@@ -435,7 +265,7 @@ export default function EmployeeLeaveClient({
                     <p className="mt-1 font-clock text-xs tabular-nums text-muted-foreground">
                       {fmt(leave.fromDate)} – {fmt(leave.toDate, true)}
                       <span className="px-1.5 text-muted-foreground/40">·</span>
-                      {leave.totalDays} day{leave.totalDays > 1 ? "s" : ""}
+                      {leave.totalDays} day{leave.totalDays === 1 ? "" : "s"} · {leave.requestType === "WEEK_OFF" ? "Scheduled rest day" : leave.duration === "HALF_DAY" ? "Half Day" : "Full Day"}
                     </p>
                     {leave.reason && (
                       <p className="mt-1 text-xs text-muted-foreground/80">

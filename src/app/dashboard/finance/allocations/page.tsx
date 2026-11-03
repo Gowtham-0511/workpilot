@@ -12,7 +12,13 @@ export default async function FinanceAllocationsPage() {
     prisma.user.findMany({
       where: { isActive: true },
       orderBy: { displayName: "asc" },
-      select: { id: true, displayName: true },
+      select: {
+        id: true,
+        displayName: true,
+        firstName: true,
+        lastName: true,
+        employeeCode: true,
+      },
     }),
     prisma.projectRole.findMany({
       where: { isActive: true },

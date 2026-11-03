@@ -1,9 +1,22 @@
 "use server";
 
+import { requireActionAccess } from "../lib/auth/actionAuthorization";
+
 import { revalidatePath } from "next/cache";
 import { prisma } from "../lib/prisma";
-import { AllocationStatus, ApprovalStatus, TimesheetStatus, ProjectStatus, BillingModel } from "../generated/prisma";
+import {
+  AllocationStatus,
+  ApprovalStatus,
+  TimesheetStatus,
+  ProjectStatus,
+  BillingModel,
+  NotificationType,
+  NotificationStatus,
+} from "../generated/prisma";
 import { z } from "zod";
+import { getTimesheetStartDate } from "@/lib/settings";
+import { assignDeliveryProjectTask } from "../lib/tasks/service";
+import { loadDeliveryReport } from "../lib/reports/service";
 
 // Validations
 const ResourceRequestSchema = z.object({
@@ -27,6 +40,9 @@ const ReleaseResourceSchema = z.object({
  */
 export async function getDMDashboardData(dmId: string) {
   try {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (dmId !== authorizedUser.id) throw new Error("Forbidden");
+
     // 1. Get assigned projects
     const projects = await prisma.project.findMany({
       where: {
@@ -40,7 +56,7 @@ export async function getDMDashboardData(dmId: string) {
 
     const projectIds = projects.map(p => p.id);
 
-    // 2. Team Size (Unique active employees allocated to these projects)
+    // 2. Team Size (Unique active team members allocated to these projects excluding the DM themselves)
     const activeAllocations = await prisma.employeeAllocation.findMany({
       where: {
         projectId: { in: projectIds },
@@ -51,18 +67,37 @@ export async function getDMDashboardData(dmId: string) {
         employeeId: true,
       },
     });
-    const uniqueEmployeeIds = Array.from(new Set(activeAllocations.map(a => a.employeeId)));
+    // Exclude the DM themselves from their own approval/reminder queue to avoid self-approval
+    const uniqueEmployeeIds = Array.from(
+      new Set(activeAllocations.map((a) => a.employeeId).filter((id) => id !== dmId))
+    );
     const teamSize = uniqueEmployeeIds.length;
 
     // 3. Pending Timesheets count
-    // Find timesheet headers in SUBMITTED state for employees who are currently allocated to these projects
+    // Count distinct submitted timesheet headers from allocated team members (excluding DM themselves)
     const pendingTimesheetsCount = await prisma.timesheetHeader.count({
       where: {
         status: TimesheetStatus.SUBMITTED,
         isActive: true,
         employeeId: { in: uniqueEmployeeIds },
+        days: {
+          some: {
+            isActive: true,
+            entries: {
+              some: {
+                projectId: { in: projectIds },
+                approvalStatus: ApprovalStatus.PENDING,
+                isActive: true,
+              },
+            },
+          },
+        },
       },
     });
+
+    // Overdue Timesheets count from common resolution logic:
+    const overdueRes = await getDMOverdueTimesheets(dmId);
+    const overdueTimesheetsCount = overdueRes.success && overdueRes.data ? overdueRes.data.length : 0;
 
     // 4. Pending Resource Requests count
     const pendingRequestsCount = await prisma.resourceRequest.count({
@@ -116,6 +151,7 @@ export async function getDMDashboardData(dmId: string) {
         activeProjects,
         teamSize,
         pendingTimesheets: pendingTimesheetsCount,
+        overdueTimesheets: overdueTimesheetsCount,
         pendingResourceRequests: pendingRequestsCount,
         employeesReleasing: employeesReleasingCount,
         utilizationPercentage: avgUtilization,
@@ -132,6 +168,9 @@ export async function getDMDashboardData(dmId: string) {
  */
 export async function getDMProjects(dmId: string) {
   try {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (dmId !== authorizedUser.id) throw new Error("Forbidden");
+
     const projects = await prisma.project.findMany({
       where: {
         deliveryManagerId: dmId,
@@ -157,21 +196,39 @@ export async function getDMProjects(dmId: string) {
     // For each project, compute summary stats
     const serialized = await Promise.all(
       projects.map(async (project) => {
-        // Unique employee list size
-        const uniqueEmps = Array.from(new Set(project.allocations.map(a => a.employeeId)));
+        // Unique employee list size (excluding the DM themselves for approval queues)
+        const uniqueEmps = Array.from(
+          new Set(project.allocations.map((a) => a.employeeId).filter((id) => id !== dmId))
+        );
         
         // Sum of allocations
         const totalAlloc = project.allocations.reduce((sum, a) => sum + Number(a.allocationPercentage || 0), 0);
         const avgAllocation = project.allocations.length > 0 ? Math.round(totalAlloc / project.allocations.length) : 0;
 
-        // Pending timesheets for employees of this project
+        // Pending timesheets that actually have entries for THIS specific project (excluding DM themselves)
         const pendingTimesheets = await prisma.timesheetHeader.count({
           where: {
             status: TimesheetStatus.SUBMITTED,
             isActive: true,
             employeeId: { in: uniqueEmps },
+            days: {
+              some: {
+                isActive: true,
+                entries: {
+                  some: {
+                    projectId: project.id,
+                    approvalStatus: ApprovalStatus.PENDING,
+                    isActive: true,
+                  },
+                },
+              },
+            },
           },
         });
+
+        // Overdue timesheets (unsubmitted or missing past weekEnd) for allocated members of this project (excluding DM)
+        const projOverdueRes = await getDMOverdueTimesheets(dmId, project.id);
+        const overdueTimesheets = projOverdueRes.success && projOverdueRes.data ? projOverdueRes.data.length : 0;
 
         return {
           id: project.id,
@@ -183,6 +240,7 @@ export async function getDMProjects(dmId: string) {
           teamSize: uniqueEmps.length,
           avgAllocation,
           pendingTimesheets,
+          overdueTimesheets,
         };
       })
     );
@@ -198,6 +256,9 @@ export async function getDMProjects(dmId: string) {
  */
 export async function getDMProjectDetails(projectId: string, dmId: string) {
   try {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (dmId !== authorizedUser.id) throw new Error("Forbidden");
+
     const project = await prisma.project.findFirst({
       where: {
         id: projectId,
@@ -228,6 +289,8 @@ export async function getDMProjectDetails(projectId: string, dmId: string) {
  */
 export async function getDMProjectTeam(projectId: string) {
   try {
+    await requireActionAccess("approvals");
+
     const allocations = await prisma.employeeAllocation.findMany({
       where: {
         projectId,
@@ -271,6 +334,9 @@ export async function getDMProjectTeam(projectId: string) {
  */
 export async function getPendingApprovals(dmId: string, projectIdFilter?: string, employeeIdFilter?: string) {
   try {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (dmId !== authorizedUser.id) throw new Error("Forbidden");
+
     // 1. Get all projects managed by this DM
     const projects = await prisma.project.findMany({
       where: {
@@ -281,25 +347,31 @@ export async function getPendingApprovals(dmId: string, projectIdFilter?: string
     });
     const dmProjectIds = projects.map(p => p.id);
 
-    // 2. Fetch employees who have active allocations on these projects
-    const teamAllocations = await prisma.employeeAllocation.findMany({
-      where: {
-        projectId: { in: dmProjectIds },
-        isActive: true,
-      },
-      select: { employeeId: true },
-    });
-    const dmEmployeeIds = Array.from(new Set(teamAllocations.map(a => a.employeeId)));
+    // Apply project filter if requested
+    const targetProjectIds = projectIdFilter ? [projectIdFilter] : dmProjectIds;
 
-    // Apply optional employee filter
-    const employeeIdsQuery = employeeIdFilter ? [employeeIdFilter] : dmEmployeeIds;
-
-    // 3. Fetch SUBMITTED timesheet headers
+    // 2. Fetch SUBMITTED timesheet headers containing entries for target project(s)
+    // Exclude the DM's own timesheet (self-approval prohibited; routed to DM's reporting manager)
     const timesheets = await prisma.timesheetHeader.findMany({
       where: {
         status: TimesheetStatus.SUBMITTED,
         isActive: true,
-        employeeId: { in: employeeIdsQuery },
+        employeeId: {
+          not: dmId,
+          ...(employeeIdFilter ? { equals: employeeIdFilter } : {}),
+        },
+        days: {
+          some: {
+            isActive: true,
+            entries: {
+              some: {
+                projectId: { in: targetProjectIds },
+                approvalStatus: ApprovalStatus.PENDING,
+                isActive: true,
+              },
+            },
+          },
+        },
       },
       include: {
         employee: {
@@ -325,31 +397,23 @@ export async function getPendingApprovals(dmId: string, projectIdFilter?: string
       },
     });
 
-    // Filter by project inside the timesheet entries if projectIdFilter is provided
-    let results = timesheets.map(t => {
+    // Format rows and aggregate hours for the matched project(s)
+    const results = timesheets.map(t => {
       let totalHours = 0;
-      let matchesProject = false;
       const projectsList: string[] = [];
 
       t.days.forEach(d => {
         d.entries.forEach(e => {
-          if (e.projectId) {
+          if (e.projectId && targetProjectIds.includes(e.projectId)) {
             if (!projectsList.includes(e.project?.name || "")) {
               projectsList.push(e.project?.name || "");
             }
-            if (!projectIdFilter || e.projectId === projectIdFilter) {
-              matchesProject = true;
+            if (e.approvalStatus === ApprovalStatus.PENDING) {
               totalHours += Number(e.hours);
             }
           }
         });
       });
-
-      // If no filter is applied, totalHours is simply submittedHours
-      if (!projectIdFilter) {
-        totalHours = Number(t.submittedHours);
-        matchesProject = true; // matches everything
-      }
 
       return {
         id: t.id,
@@ -360,13 +424,10 @@ export async function getPendingApprovals(dmId: string, projectIdFilter?: string
         weekEnd: t.weekEnd,
         totalHours,
         projects: projectsList.join(", "),
-        matchesProject,
+        matchesProject: true,
         tHeader: t,
       };
     });
-
-    // Keep only rows that matched the project filter
-    results = results.filter(r => r.matchesProject);
 
     // Deeply serialize Decimals to raw Javascript numbers
     const serializedData = results.map(r => ({
@@ -406,6 +467,265 @@ export async function getPendingApprovals(dmId: string, projectIdFilter?: string
 }
 
 /**
+ * Get overdue (unsubmitted / missing) timesheets for employees on DM's projects
+ */
+export async function getDMOverdueTimesheets(dmId: string, projectIdFilter?: string, employeeIdFilter?: string) {
+  try {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (dmId !== authorizedUser.id) throw new Error("Forbidden");
+
+    // 1. Get projects managed by DM
+    const projects = await prisma.project.findMany({
+      where: {
+        deliveryManagerId: dmId,
+        isActive: true,
+        ...(projectIdFilter ? { id: projectIdFilter } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        projectCode: true,
+      },
+    });
+    const dmProjectIds = projects.map(p => p.id);
+    const projectMap = new Map(projects.map(p => [p.id, p]));
+
+    // 2. Fetch active allocations for these projects
+    const allocations = await prisma.employeeAllocation.findMany({
+      where: {
+        projectId: { in: dmProjectIds },
+        isActive: true,
+        allocationStatus: AllocationStatus.PROJECT,
+        ...(employeeIdFilter ? { employeeId: employeeIdFilter } : {}),
+      },
+      include: {
+        employee: {
+          include: {
+            designation: true,
+            department: true,
+          },
+        },
+      },
+    });
+
+    // Exclude the DM from their own overdue queue (self-reminders and self-tracking not applicable)
+    const uniqueEmployeeIds = Array.from(
+      new Set(allocations.map((a) => a.employeeId).filter((id) => id !== dmId))
+    );
+    const employeeAllocationsMap = new Map<
+      string,
+      { projects: string[]; allocationPercentage: number; employee: any }
+    >();
+
+    allocations.forEach((a) => {
+      const existing = employeeAllocationsMap.get(a.employeeId);
+      const projName = projectMap.get(a.projectId || "")?.name || "Project";
+      if (!existing) {
+        employeeAllocationsMap.set(a.employeeId, {
+          projects: [projName],
+          allocationPercentage: Number(a.allocationPercentage),
+          employee: a.employee,
+        });
+      } else {
+        if (!existing.projects.includes(projName)) {
+          existing.projects.push(projName);
+        }
+        existing.allocationPercentage += Number(a.allocationPercentage);
+      }
+    });
+
+    const now = new Date();
+    const timesheetStartDate = await getTimesheetStartDate();
+
+    // 3. Compute past 4 completed weekly period boundaries (Monday..Sunday)
+    const pastCompletedWeeks: { weekStart: Date; weekEnd: Date }[] = [];
+    const currentDay = now.getDay();
+    const diffToCurrentMonday = currentDay === 0 ? -6 : 1 - currentDay;
+    const currentWeekMonday = new Date(now);
+    currentWeekMonday.setDate(now.getDate() + diffToCurrentMonday);
+    currentWeekMonday.setHours(0, 0, 0, 0);
+
+    for (let i = 1; i <= 4; i++) {
+      const wStart = new Date(currentWeekMonday);
+      wStart.setDate(currentWeekMonday.getDate() - i * 7);
+      wStart.setHours(0, 0, 0, 0);
+
+      const wEnd = new Date(wStart);
+      wEnd.setDate(wStart.getDate() + 6);
+      wEnd.setHours(23, 59, 59, 999);
+
+      // Exclude completed weeks that ended before the application's go-live start date
+      if (timesheetStartDate && wEnd < timesheetStartDate) {
+        continue;
+      }
+
+      pastCompletedWeeks.push({ weekStart: wStart, weekEnd: wEnd });
+    }
+
+    if (pastCompletedWeeks.length === 0) {
+      return { success: true, data: [] };
+    }
+
+    // 4. Fetch all existing timesheet headers for these team members across the target weeks
+    const earliestWeekStart = pastCompletedWeeks[pastCompletedWeeks.length - 1]?.weekStart || new Date();
+    const existingHeaders = await prisma.timesheetHeader.findMany({
+      where: {
+        employeeId: { in: uniqueEmployeeIds },
+        weekStart: { gte: earliestWeekStart },
+        isActive: true,
+      },
+      include: {
+        employee: {
+          include: {
+            designation: true,
+            department: true,
+          },
+        },
+        days: {
+          where: { isActive: true },
+          include: {
+            entries: {
+              where: { isActive: true },
+              include: {
+                project: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        weekEnd: "desc",
+      },
+    });
+
+    // Map existing headers by `employeeId_weekStartTimestamp`
+    const headerMap = new Map<string, (typeof existingHeaders)[0]>();
+    existingHeaders.forEach((h) => {
+      const key = `${h.employeeId}_${h.weekStart.getTime()}`;
+      headerMap.set(key, h);
+    });
+
+    const overdueList: any[] = [];
+
+    // 5. Build overdue items for both:
+    // a) Existing headers in DRAFT or OVERDUE
+    // b) Missing headers (uninitiated timesheets with 0 hrs)
+    for (const empId of uniqueEmployeeIds) {
+      const empData = employeeAllocationsMap.get(empId);
+      if (!empData) continue;
+
+      const employee = empData.employee;
+      const employeeName = `${employee.firstName} ${employee.lastName}`;
+      const joiningDate = new Date(employee.joiningDate || "2000-01-01");
+
+      for (const week of pastCompletedWeeks) {
+        // Skip weeks before employee joined or before timesheet start date
+        if (week.weekEnd < joiningDate) continue;
+        if (timesheetStartDate && week.weekEnd < timesheetStartDate) continue;
+
+        const key = `${empId}_${week.weekStart.getTime()}`;
+        const header = headerMap.get(key);
+
+        if (header) {
+          // If header exists, check if it is unsubmitted / overdue
+          if (
+            header.status === TimesheetStatus.DRAFT ||
+            header.status === TimesheetStatus.OVERDUE
+          ) {
+            const totalLoggedHours = header.days.reduce(
+              (sum, d) => sum + Number(d.loggedHours || 0),
+              0
+            );
+            const msDiff = now.getTime() - new Date(header.weekEnd).getTime();
+            const daysOverdue = Math.max(1, Math.floor(msDiff / (1000 * 60 * 60 * 24)));
+
+            overdueList.push({
+              id: header.id,
+              employeeId: header.employeeId,
+              employeeName,
+              email: employee.email,
+              designation: employee.designation?.name || "Employee",
+              department: employee.department?.name || "Delivery",
+              projects: empData.projects.join(", "),
+              weekStart: header.weekStart.toISOString(),
+              weekEnd: header.weekEnd.toISOString(),
+              expectedHours: Number(header.expectedHours || 40),
+              loggedHours: totalLoggedHours,
+              daysOverdue,
+              status: "OVERDUE",
+            });
+          }
+        } else {
+          // No header exists at all -> Missing timesheet submission
+          const msDiff = now.getTime() - week.weekEnd.getTime();
+          const daysOverdue = Math.max(1, Math.floor(msDiff / (1000 * 60 * 60 * 24)));
+
+          overdueList.push({
+            id: `missing_${empId}_${week.weekStart.getTime()}`,
+            employeeId: empId,
+            employeeName,
+            email: employee.email,
+            designation: employee.designation?.name || "Employee",
+            department: employee.department?.name || "Delivery",
+            projects: empData.projects.join(", "),
+            weekStart: week.weekStart.toISOString(),
+            weekEnd: week.weekEnd.toISOString(),
+            expectedHours: 40,
+            loggedHours: 0,
+            daysOverdue,
+            status: "MISSING",
+          });
+        }
+      }
+    }
+
+    // Sort by most days overdue descending
+    overdueList.sort((a, b) => new Date(b.weekEnd).getTime() - new Date(a.weekEnd).getTime());
+
+    return { success: true, data: overdueList };
+  } catch (error: any) {
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * Send an overdue timesheet reminder notification to an employee
+ */
+export async function sendDMOverdueReminder(data: {
+  employeeId: string;
+  timesheetId: string;
+  weekEndingDate: string;
+  dmId: string;
+}) {
+  try {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (data.dmId !== authorizedUser.id) throw new Error("Forbidden");
+
+    const dm = await prisma.user.findUnique({
+      where: { id: data.dmId },
+      select: { firstName: true, lastName: true },
+    });
+    const dmName = dm ? `${dm.firstName} ${dm.lastName}` : "Your Delivery Manager";
+
+    await prisma.notification.create({
+      data: {
+        userId: data.employeeId,
+        type: NotificationType.IN_APP,
+        title: "Overdue Timesheet Reminder",
+        message: `${dmName} has requested you submit your overdue timesheet for the week ending ${new Date(data.weekEndingDate).toLocaleDateString()}. Please complete and submit your logged hours.`,
+        status: NotificationStatus.SENT,
+      },
+    });
+
+    revalidatePath("/dashboard/approval-workspace/approvals");
+    revalidatePath("/dashboard/approval-workspace/projects");
+    return { success: true };
+  } catch (error: any) {
+    return { success: false, error: error.message };
+  }
+}
+
+/**
  * Approve or Reject a Timesheet Header or Specific Entry
  */
 export async function submitTimesheetApproval(
@@ -416,6 +736,9 @@ export async function submitTimesheetApproval(
   entryId?: string // Optional specific entry ID
 ) {
   try {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (approverId !== authorizedUser.id) throw new Error("Forbidden");
+
     const statusVal = action === "APPROVE" ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED;
     const headerStatusVal =
       action === "APPROVE"
@@ -536,6 +859,9 @@ export async function createDMResourceRequest(data: {
   priority: "HIGH" | "MEDIUM" | "LOW";
 }) {
   try {
+    const authorizedUser = await requireActionAccess("approvals");
+    if (data.requestedById !== authorizedUser.id) throw new Error("Forbidden");
+
     const validated = ResourceRequestSchema.parse(data);
 
     const request = await prisma.resourceRequest.create({
@@ -567,6 +893,8 @@ export async function releaseEmployeeFromDM(data: {
   reason: string;
 }) {
   try {
+    await requireActionAccess("approvals");
+
     const validated = ReleaseResourceSchema.parse(data);
 
     // Find active allocation
@@ -673,113 +1001,23 @@ export async function releaseEmployeeFromDM(data: {
  */
 export async function getDMReportsData(dmId: string) {
   try {
-    const projects = await prisma.project.findMany({
-      where: { deliveryManagerId: dmId, isActive: true },
-      select: { id: true, name: true },
-    });
-    const projectIds = projects.map(p => p.id);
+    const authorizedUser = await requireActionAccess("approvals");
+    if (dmId !== authorizedUser.id) throw new Error("Forbidden");
 
-    // 1. Fetch team allocations
-    const teamAllocations = await prisma.employeeAllocation.findMany({
-      where: {
-        projectId: { in: projectIds },
-        isActive: true,
-      },
-      include: {
-        employee: {
-          include: {
-            designation: true,
-          },
-        },
-        project: true,
-      },
-    });
-
-    const allocationsReport = teamAllocations.map(a => ({
-      employeeName: `${a.employee.firstName} ${a.employee.lastName}`,
-      project: a.project?.name || "Bench",
-      role: a.employee.designation?.name || "Employee",
-      allocationPercentage: Number(a.allocationPercentage),
-      startDate: a.startDate,
-      endDate: a.endDate,
-    }));
-
-    // 2. Fetch logged hours split (Billable vs Non-Billable)
-    const entries = await prisma.timesheetEntry.findMany({
-      where: {
-        projectId: { in: projectIds },
-        isActive: true,
-      },
-      include: {
-        projectActivity: true,
-        day: {
-          include: {
-            timesheet: {
-              include: {
-                employee: true,
-              },
-            },
-          },
-        },
-        project: true,
-      },
-    });
-
-    let billableHours = 0;
-    let nonBillableHours = 0;
-    const weeklyTimesheetSummary: any[] = [];
-
-    entries.forEach(e => {
-      const hours = Number(e.hours);
-      const isBillable = e.billingType === "BILLABLE";
-      if (isBillable) {
-        billableHours += hours;
-      } else {
-        nonBillableHours += hours;
-      }
-
-      weeklyTimesheetSummary.push({
-        employeeName: `${e.day.timesheet.employee.firstName} ${e.day.timesheet.employee.lastName}`,
-        project: e.project?.name || "Unknown",
-        activity: e.projectActivity?.name || "Bench Activity",
-        hours,
-        date: e.day.workDate,
-        billingType: e.billingType,
-        status: e.approvalStatus,
-      });
-    });
-
-    return {
-      success: true,
-      data: {
-        allocationsReport,
-        weeklyTimesheetSummary,
-        billableHours,
-        nonBillableHours,
-      },
-    };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+    return { success: true, data: await loadDeliveryReport(dmId) };
+  } catch (error: unknown) {
+    console.error("getDMReportsData error:", error);
+    return { success: false, error: "Unable to load delivery reports. Please try again." };
   }
 }
 
-export async function createProjectActivity(data: {
-  projectId: string;
-  name: string;
-  description?: string;
-}) {
+export async function createProjectActivity(data: { projectId: string; taskId: string }) {
   try {
-    const activity = await prisma.projectActivity.create({
-      data: {
-        projectId: data.projectId,
-        name: data.name,
-        description: data.description || null,
-      },
-    });
-
-    revalidatePath(`/dashboard/approval-workspace/projects/${data.projectId}`);
+    const user = await requireActionAccess("approvals");
+    const activity = await assignDeliveryProjectTask(data, user.id);
+    revalidatePath("/dashboard", "layout");
     return { success: true, data: activity };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error: unknown) {
+    return { success: false, error: error instanceof Error ? error.message : "Unable to assign task." };
   }
 }

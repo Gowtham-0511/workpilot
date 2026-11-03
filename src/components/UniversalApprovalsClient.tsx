@@ -15,8 +15,12 @@ import {
   MousePointerClick,
   FileText,
   X,
+  ExternalLink,
+  CalendarDays,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import TimesheetReviewModal from "@/components/TimesheetReviewModal";
 
 interface UniversalApprovalsClientProps {
   initialApprovals: any[];
@@ -102,6 +106,7 @@ export default function UniversalApprovalsClient({
   const [loading, setLoading] = useState(false);
   const [comment, setComment] = useState("");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [timesheetModalOpen, setTimesheetModalOpen] = useState(false);
 
   const filteredApprovals = approvals.filter((item) => {
     const matchesType = !typeFilter || item.type === typeFilter;
@@ -126,14 +131,15 @@ export default function UniversalApprovalsClient({
     }
   };
 
-  const handleAction = async (id: string, type: string, action: "APPROVE" | "REJECT") => {
+  const handleAction = async (id: string, type: string, action: "APPROVE" | "REJECT", customComment?: string) => {
     setLoading(true);
     setMessage(null);
     try {
+      const commentToSend = customComment !== undefined ? customComment : comment;
       const res = await fetch(`/api/approvals/${id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, type, comments: comment }),
+        body: JSON.stringify({ action, type, comments: commentToSend }),
       });
 
       const data = await res.json();
@@ -144,6 +150,7 @@ export default function UniversalApprovalsClient({
       setMessage({ type: "success", text: `Successfully ${action.toLowerCase()}d ${type.toLowerCase()}.` });
       setApprovals((prev) => prev.filter((item) => item.id !== id));
       setDetailItem(null);
+      setTimesheetModalOpen(false);
       setComment("");
     } catch (err: any) {
       setMessage({ type: "error", text: err.message });
@@ -192,6 +199,33 @@ export default function UniversalApprovalsClient({
 
   return (
     <div className="space-y-5">
+      {/* Timesheet Full Weekly Grid Review Modal */}
+      {detailItem && detailItem.type === "Timesheet" && (
+        <TimesheetReviewModal
+          isOpen={timesheetModalOpen}
+          onClose={() => setTimesheetModalOpen(false)}
+          timesheetHeaderId={detailItem.id}
+          employeeName={detailItem.employeeName}
+          employeeId={detailItem.employeeId}
+          weekStart={detailItem.meta.weekStart}
+          managedProjectIds={
+            detailItem.meta.entries?.map((e: any) => e.projectId).filter(Boolean)
+          }
+          managedProjectNames={
+            Array.from(
+              new Set(
+                detailItem.meta.entries
+                  ?.map((e: any) => e.projectName)
+                  .filter(Boolean)
+              )
+            ) as string[]
+          }
+          onApprove={(cmt) => handleAction(detailItem.id, "Timesheet", "APPROVE", cmt)}
+          onReject={(cmt) => handleAction(detailItem.id, "Timesheet", "REJECT", cmt)}
+          actionLoading={loading}
+        />
+      )}
+
       {/* Triage segments — type-coded filter + live counts */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {TYPE_ORDER.map((type) => {
@@ -408,9 +442,24 @@ export default function UniversalApprovalsClient({
                     <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                       {item.details}
                     </p>
-                    <span className="mt-2 block font-clock text-[0.58rem] uppercase tracking-[0.1em] text-muted-foreground">
-                      {new Date(item.date).toLocaleDateString()}
-                    </span>
+                    <div className="mt-2 flex items-center justify-between">
+                      <span className="block font-clock text-[0.58rem] uppercase tracking-[0.1em] text-muted-foreground">
+                        {new Date(item.date).toLocaleDateString()}
+                      </span>
+                      {item.type === "Timesheet" && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDetailItem(item);
+                            setTimesheetModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 font-clock text-[0.6rem] font-bold uppercase tracking-wider text-primary hover:underline"
+                        >
+                          View Full Timesheet <ExternalLink className="size-3" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <ChevronRight className="size-5 shrink-0 self-center text-muted-foreground/50" />
@@ -433,7 +482,7 @@ export default function UniversalApprovalsClient({
                       <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", meta.bg)}>
                         <Icon className={cn("size-5", meta.fg)} />
                       </span>
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <span className={cn("font-clock text-[0.58rem] font-semibold uppercase tracking-[0.12em]", meta.fg)}>
                           {detailItem.type}
                         </span>
@@ -445,32 +494,51 @@ export default function UniversalApprovalsClient({
 
                     <div className="mt-5 flex-1 space-y-4">
                       {detailItem.type === "Timesheet" && (
-                        <div className="rounded-lg border border-border bg-muted/30 p-4">
-                          <span className="mb-2 block font-clock text-[0.56rem] uppercase tracking-[0.12em] text-muted-foreground">
-                            Logged Hours Summary
-                          </span>
-                          <div className="space-y-2">
-                            {detailItem.meta.entries.map((entry: any) => (
-                              <div
-                                key={entry.id}
-                                className="flex items-start justify-between gap-3 border-b border-border pb-2 text-xs last:border-0 last:pb-0"
-                              >
-                                <div className="min-w-0">
-                                  <span className="block font-semibold text-foreground">
-                                    {entry.projectName} ({entry.projectCode})
-                                  </span>
-                                  <span className="text-[0.7rem] text-muted-foreground">
-                                    {entry.activityName} — {entry.description}
+                        <div className="space-y-3">
+                          {/* Full Timesheet CTA button */}
+                          <button
+                            type="button"
+                            onClick={() => setTimesheetModalOpen(true)}
+                            className="w-full flex items-center justify-center gap-2 rounded-xl border-2 border-primary/40 bg-primary/10 p-3 text-xs font-bold text-primary transition-all hover:bg-primary hover:text-primary-foreground shadow-xs group"
+                          >
+                            <CalendarDays className="size-4" />
+                            <span>Open Full Weekly Timesheet Grid</span>
+                            <ExternalLink className="size-3.5 opacity-70 group-hover:opacity-100 transition" />
+                          </button>
+
+                          <div className="rounded-lg border border-border bg-muted/30 p-4">
+                            <div className="flex items-center justify-between mb-2">
+                              <span className="block font-clock text-[0.56rem] uppercase tracking-[0.12em] text-muted-foreground">
+                                Logged Hours Summary
+                              </span>
+                              <span className="font-clock text-xs font-bold text-foreground tabular-nums">
+                                {detailItem.meta.totalHours} hrs
+                              </span>
+                            </div>
+                            <div className="space-y-2">
+                              {detailItem.meta.entries.map((entry: any) => (
+                                <div
+                                  key={entry.id}
+                                  className="flex items-start justify-between gap-3 border-b border-border pb-2 text-xs last:border-0 last:pb-0"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="block font-semibold text-foreground">
+                                      {entry.projectName} ({entry.projectCode})
+                                    </span>
+                                    <span className="text-[0.7rem] text-muted-foreground">
+                                      {entry.activityName} — {entry.description}
+                                    </span>
+                                  </div>
+                                  <span className={cn("shrink-0 font-semibold tabular-nums", meta.fg)}>
+                                    {entry.hours} hrs
                                   </span>
                                 </div>
-                                <span className={cn("shrink-0 font-semibold tabular-nums", meta.fg)}>
-                                  {entry.hours} hrs
-                                </span>
-                              </div>
-                            ))}
+                              ))}
+                            </div>
                           </div>
                         </div>
                       )}
+
 
                       {detailItem.type === "Leave" && (
                         <div className="space-y-3 text-xs">

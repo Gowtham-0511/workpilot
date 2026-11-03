@@ -1,6 +1,11 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import Link from "next/link";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import type { TaskOption } from "../lib/tasks/rules";
 import { upsertProject } from "../actions/admin";
 import {
   Plus,
@@ -13,29 +18,39 @@ import {
   FolderKanban,
 } from "lucide-react";
 
+const projectFormSchema = z.object({
+  projectCode: z.string().trim().min(2), name: z.string().trim().min(2),
+  description: z.string(), clientId: z.string().min(1), billingModel: z.string(),
+  startDate: z.string().min(1), endDate: z.string(), status: z.string(),
+  isActive: z.boolean(), taskIds: z.array(z.string()), includeDefaultTasks: z.boolean(),
+});
+type ProjectFormValues = z.infer<typeof projectFormSchema>;
+
+interface ProjectView {
+  id: string; projectCode: string; name: string; description: string | null;
+  clientId: string; billingModel: string; startDate: Date | string; endDate: Date | string | null;
+  status: string; isActive: boolean; client: { name: string };
+  members: { isActive: boolean }[];
+  deliveryManager: { displayName: string; email: string } | null;
+  projectActivities: { taskId: string | null; isActive: boolean }[];
+}
 interface ProjectManagementClientProps {
-  initialProjects: any[];
-  clients: any[];
-  users: any[];
-  projectRoles: any[];
+  initialProjects: ProjectView[];
+  clients: { id: string; name: string }[];
+  tasks: TaskOption[];
 }
 
 const inputClass =
   "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 transition";
 
-const smInputClass =
-  "w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 transition";
-
 const fieldLabel =
   "mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground";
 
-const subLabel = "mb-1 block text-[9px] font-bold uppercase text-muted-foreground";
 
 export default function ProjectManagementClient({
   initialProjects,
   clients,
-  users: _users,
-  projectRoles: _projectRoles,
+  tasks,
 }: ProjectManagementClientProps) {
   const [projects] = useState(initialProjects);
   const [searchTerm, setSearchTerm] = useState("");
@@ -49,7 +64,7 @@ export default function ProjectManagementClient({
   const [successMsg, setSuccessMsg] = useState("");
 
   const [editProjectId, setEditProjectId] = useState<string | null>(null);
-  const [formData, setFormData] = useState({
+  const { control, getValues, reset, handleSubmit: submitForm } = useForm<ProjectFormValues>({ resolver: zodResolver(projectFormSchema), defaultValues: {
     projectCode: "",
     name: "",
     description: "",
@@ -59,8 +74,13 @@ export default function ProjectManagementClient({
     endDate: "",
     status: "ACTIVE",
     isActive: true,
-    activities: [] as any[],
-  });
+    taskIds: [] as string[],
+    includeDefaultTasks: true,
+  } });
+  const formData = useWatch({ control }) as ProjectFormValues;
+  const setFormData = (value: ProjectFormValues | ((previous: ProjectFormValues) => ProjectFormValues)) => {
+    reset(typeof value === "function" ? value(getValues()) : value);
+  };
 
   const filteredProjects = projects.filter((p) => {
     const matchesSearch =
@@ -85,14 +105,15 @@ export default function ProjectManagementClient({
       endDate: "",
       status: "ACTIVE",
       isActive: true,
-      activities: [],
+      taskIds: [],
+      includeDefaultTasks: true,
     });
     setErrorMsg("");
     setSuccessMsg("");
     setIsModalOpen(true);
   };
 
-  const openEditModal = (proj: any) => {
+  const openEditModal = (proj: ProjectView) => {
     setEditProjectId(proj.id);
     setFormData({
       projectCode: proj.projectCode,
@@ -106,47 +127,15 @@ export default function ProjectManagementClient({
         : "",
       status: proj.status,
       isActive: proj.isActive,
-      activities:
-        proj.projectActivities?.map((a: any) => ({
-          id: a.id,
-          name: a.name,
-          description: a.description || "",
-          isActive: a.isActive,
-        })) || [],
+      taskIds: proj.projectActivities.flatMap((activity) => activity.taskId ? [activity.taskId] : []),
+      includeDefaultTasks: false,
     });
     setErrorMsg("");
     setSuccessMsg("");
     setIsModalOpen(true);
   };
 
-  const handleAddActivity = () => {
-    setFormData((prev) => ({
-      ...prev,
-      activities: [
-        ...prev.activities,
-        { name: "", description: "", isActive: true },
-      ],
-    }));
-  };
-
-  const handleRemoveActivity = (index: number) => {
-    setFormData((prev) => ({
-      ...prev,
-      activities: prev.activities.filter((_, idx) => idx !== index),
-    }));
-  };
-
-  const handleActivityChange = (index: number, field: string, value: any) => {
-    setFormData((prev) => ({
-      ...prev,
-      activities: prev.activities.map((a, idx) =>
-        idx === index ? { ...a, [field]: value } : a
-      ),
-    }));
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = submitForm(() => {
     setErrorMsg("");
     setSuccessMsg("");
 
@@ -167,7 +156,8 @@ export default function ProjectManagementClient({
         endDate: formData.endDate || undefined,
         status: formData.status,
         isActive: formData.isActive,
-        activities: formData.activities,
+        taskIds: formData.taskIds,
+        includeDefaultTasks: formData.includeDefaultTasks,
       });
 
       if (res.success) {
@@ -182,7 +172,7 @@ export default function ProjectManagementClient({
         setErrorMsg(res.error || "Failed to save project.");
       }
     });
-  };
+  }, () => setErrorMsg("Enter a project code, name, client and start date."));
 
   return (
     <div className="space-y-6">
@@ -251,7 +241,7 @@ export default function ProjectManagementClient({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {filteredProjects.map((proj) => {
             const activeMembers =
-              proj.members?.filter((m: any) => m.isActive) || [];
+              proj.members?.filter((m) => m.isActive) || [];
             return (
               <div
                 key={proj.id}
@@ -510,94 +500,27 @@ export default function ProjectManagementClient({
                 after the project is created.
               </p>
 
-              {/* WBS Activities subform */}
-              <div className="mt-4 border-t border-border pt-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                    WBS Activities / Scope Tasks
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleAddActivity}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[10px] font-bold text-foreground transition hover:bg-muted"
-                  >
-                    <Plus className="size-3" /> Add Task/Activity
-                  </button>
+              <fieldset className="mt-4 space-y-3 border-t border-border pt-4" disabled={isPending}>
+                <legend className="text-sm font-semibold">Project tasks</legend>
+                <p className="text-sm text-muted-foreground">Select reusable tasks available for this project&apos;s timesheets. <Link href="/dashboard/finance/tasks" target="_blank" className="text-primary underline underline-offset-4">Manage task catalog (new tab)</Link></p>
+                {!editProjectId && (
+                  <label className="flex items-start gap-3 rounded-lg border border-border p-3 text-sm">
+                    <input type="checkbox" checked={formData.includeDefaultTasks} onChange={(event) => setFormData((value) => ({ ...value, includeDefaultTasks: event.target.checked }))} className="mt-1 size-4 accent-primary" />
+                    <span><span className="font-medium">Include default tasks</span><span className="mt-1 block text-muted-foreground">{tasks.filter((task) => task.isDefault && task.isActive).map((task) => task.name).join(", ") || "No defaults configured. Mark tasks as default in the catalog."}</span></span>
+                  </label>
+                )}
+                <div className="max-h-56 divide-y divide-border overflow-y-auto">
+                  {tasks.filter((task) => task.isActive || formData.taskIds.includes(task.id)).map((task) => {
+                    const includedByDefault = !editProjectId && formData.includeDefaultTasks && task.isDefault && task.isActive;
+                    return <label key={task.id} className="flex items-start gap-3 py-3 text-sm">
+                      <input type="checkbox" checked={includedByDefault || formData.taskIds.includes(task.id)} disabled={includedByDefault} onChange={(event) => setFormData((value) => ({ ...value, taskIds: event.target.checked ? [...value.taskIds, task.id] : value.taskIds.filter((id) => id !== task.id) }))} className="mt-1 size-4 accent-primary" />
+                      <span><span className="font-medium">{task.name}</span>{task.isDefault && <span className="ml-2 text-xs text-muted-foreground">Default</span>}{!task.isActive && <span className="ml-2 text-xs text-muted-foreground">Inactive — unavailable for time entry</span>}{task.description && <span className="mt-1 block text-muted-foreground">{task.description}</span>}</span>
+                    </label>;
+                  })}
+                  {tasks.length === 0 && <p className="py-4 text-sm text-muted-foreground">No reusable tasks yet. Add tasks to the catalog, then refresh this page.</p>}
                 </div>
-
-                <div className="wp-scroll max-h-52 space-y-3 overflow-y-auto pr-1">
-                  {formData.activities.map((act, index) => (
-                    <div
-                      key={index}
-                      className="relative space-y-3 rounded-xl border border-border bg-muted/30 p-3"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveActivity(index)}
-                        aria-label="Remove activity"
-                        className="absolute right-3 top-3 text-muted-foreground transition hover:text-destructive"
-                      >
-                        <X className="size-4" />
-                      </button>
-
-                      <div className="grid grid-cols-1 gap-3 pr-6 sm:grid-cols-2">
-                        <div>
-                          <label className={subLabel}>Activity Name</label>
-                          <input
-                            type="text"
-                            required
-                            placeholder="e.g. Code Review"
-                            value={act.name}
-                            onChange={(e) =>
-                              handleActivityChange(index, "name", e.target.value)
-                            }
-                            className={smInputClass}
-                          />
-                        </div>
-                        <div>
-                          <label className={subLabel}>Active Status</label>
-                          <label className="flex cursor-pointer items-center gap-1.5 pt-2 text-xs text-foreground">
-                            <input
-                              type="checkbox"
-                              checked={act.isActive}
-                              onChange={(e) =>
-                                handleActivityChange(
-                                  index,
-                                  "isActive",
-                                  e.target.checked
-                                )
-                              }
-                              className="size-3.5 rounded border-input accent-primary"
-                            />
-                            <span>Active</span>
-                          </label>
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className={subLabel}>Description</label>
-                          <input
-                            type="text"
-                            placeholder="Task description..."
-                            value={act.description || ""}
-                            onChange={(e) =>
-                              handleActivityChange(
-                                index,
-                                "description",
-                                e.target.value
-                              )
-                            }
-                            className={smInputClass}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {formData.activities.length === 0 && (
-                    <div className="rounded-xl border border-dashed border-border py-4 text-center text-xs italic text-muted-foreground">
-                      No WBS scope tasks defined.
-                    </div>
-                  )}
-                </div>
-              </div>
+                <p className="text-xs text-muted-foreground">Removing a task stops new time entries; existing timesheet records are retained.</p>
+              </fieldset>
 
               {errorMsg && (
                 <div

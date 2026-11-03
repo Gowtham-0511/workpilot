@@ -1,87 +1,185 @@
 "use server";
 
+import { leaveDescription } from "../lib/leave/rules";
+
+import { requireActionAccess } from "../lib/auth/actionAuthorization";
+
 import { revalidatePath } from "next/cache";
 import { prisma } from "../lib/prisma";
-import { getCurrentUser } from "../lib/auth";
 import {
   ApprovalStatus,
   TimesheetStatus,
   LeaveStatus,
+  NotificationType,
+  NotificationStatus,
 } from "../generated/prisma";
 import {
   computeTimesheetHeaderStatus,
-  isFinanceRole,
   financeDecisionSchema,
   financeTimesheetFilterSchema,
   financeLeaveFilterSchema,
 } from "../lib/finance/financeApprovalHelpers";
+import { getTimesheetStartDate } from "@/lib/settings";
+
+export interface FinanceTimesheetEntryDetail {
+  id: string;
+  projectId: string;
+  projectName: string;
+  projectCode: string;
+  activityName: string;
+  hours: number;
+  billingType: string;
+  description: string;
+  approvalStatus: ApprovalStatus;
+}
+
+export interface FinanceTimesheetDayDetail {
+  id: string;
+  workDate: Date;
+  loggedHours: number;
+  expectedHours: number;
+  isHoliday: boolean;
+  isLeave: boolean;
+  holidayName: string | null;
+  entries: FinanceTimesheetEntryDetail[];
+}
 
 export interface FinanceTimesheetRow {
   id: string;
   employeeName: string;
   employeeId: string;
+  employeeCode: string;
+  employeeEmail: string;
+  departmentName?: string;
+  designationName?: string;
   weekStart: Date;
   weekEnd: Date;
   totalHours: number;
+  expectedHours: number;
   status: TimesheetStatus;
   submittedAt: Date | null;
+  createdAt: Date;
+  days: FinanceTimesheetDayDetail[];
+}
+
+export interface FinanceTimesheetStats {
+  totalCount: number;
+  pendingCount: number;
+  approvedCount: number;
+  rejectedCount: number;
+  overdueCount: number;
+  totalHours: number;
 }
 
 export interface FinanceLeaveRow {
   id: string;
   employeeName: string;
   employeeId: string;
+  employeeCode: string;
+  employeeEmail: string;
+  departmentName?: string;
+  designationName?: string;
   leaveType: string;
+  leaveTypeCode: string;
+  isPaid: boolean;
   fromDate: Date;
   toDate: Date;
   totalDays: number;
   reason: string;
   status: LeaveStatus;
+  approvedByName?: string;
+  createdAt: Date;
+}
+
+export interface FinanceLeaveStats {
+  totalCount: number;
+  pendingCount: number;
+  approvedCount: number;
+  rejectedCount: number;
+  totalDays: number;
 }
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
-async function requireFinanceUser(): Promise<
-  { ok: true; userId: string } | { ok: false; error: string }
-> {
-  const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "Unauthorized" };
-  const roleNames = (user.userRoles || []).map((ur) => ur.role.name);
-  if (!isFinanceRole(roleNames)) return { ok: false, error: "Forbidden" };
-  return { ok: true, userId: user.id };
-}
-
 function dateRangeWhere(fromDate?: string, toDate?: string) {
   const range: { gte?: Date; lte?: Date } = {};
-  if (fromDate) range.gte = new Date(fromDate);
-  if (toDate) range.lte = new Date(toDate);
+  if (fromDate) {
+    const d = new Date(fromDate);
+    d.setHours(0, 0, 0, 0);
+    range.gte = d;
+  }
+  if (toDate) {
+    const d = new Date(toDate);
+    d.setHours(23, 59, 59, 999);
+    range.lte = d;
+  }
   return Object.keys(range).length ? range : undefined;
 }
 
 export async function getFinanceTimesheets(
   filter: unknown
-): Promise<Result<{ rows: FinanceTimesheetRow[]; total: number }>> {
+): Promise<Result<{ rows: FinanceTimesheetRow[]; total: number; stats: FinanceTimesheetStats }>> {
   try {
-    const auth = await requireFinanceUser();
-    if (!auth.ok) return { success: false, error: auth.error };
+    await requireActionAccess("finance");
 
     const f = financeTimesheetFilterSchema.parse(filter ?? {});
     const weekRange = dateRangeWhere(f.fromDate, f.toDate);
+
+    const searchFilter =
+      f.search && f.search.trim().length > 0
+        ? {
+            employee: {
+              OR: [
+                { firstName: { contains: f.search.trim(), mode: "insensitive" as const } },
+                { lastName: { contains: f.search.trim(), mode: "insensitive" as const } },
+                { email: { contains: f.search.trim(), mode: "insensitive" as const } },
+                { employeeCode: { contains: f.search.trim(), mode: "insensitive" as const } },
+              ],
+            },
+          }
+        : {};
+
+    const isOverdueFilter = f.status === "OVERDUE";
+    const statusFilter =
+      f.status && f.status !== "ALL" && f.status !== "OVERDUE"
+        ? { status: f.status as TimesheetStatus }
+        : isOverdueFilter
+        ? { status: { in: [TimesheetStatus.DRAFT, TimesheetStatus.OVERDUE] } }
+        : {};
+
     const where = {
       isActive: true,
-      ...(f.status ? { status: f.status as TimesheetStatus } : {}),
+      ...statusFilter,
       ...(f.employeeId ? { employeeId: f.employeeId } : {}),
       ...(weekRange ? { weekStart: weekRange } : {}),
+      ...searchFilter,
     };
 
     const [headers, total] = await Promise.all([
       prisma.timesheetHeader.findMany({
         where,
         include: {
-          employee: true,
-          days: { select: { loggedHours: true } },
+          employee: {
+            include: {
+              department: { select: { name: true } },
+              designation: { select: { name: true } },
+            },
+          },
+          days: {
+            where: { isActive: true },
+            include: {
+              entries: {
+                where: { isActive: true },
+                include: {
+                  project: { select: { id: true, name: true, projectCode: true } },
+                  projectActivity: { select: { id: true, name: true } },
+                },
+              },
+            },
+            orderBy: { workDate: "asc" },
+          },
         },
-        orderBy: { weekStart: "desc" },
+        orderBy: [{ weekStart: "desc" }, { createdAt: "desc" }],
         skip: (f.page - 1) * f.pageSize,
         take: f.pageSize,
       }),
@@ -89,26 +187,164 @@ export async function getFinanceTimesheets(
     ]);
 
     const rows: FinanceTimesheetRow[] = headers.map((h) => {
-      // Use the stored loggedHours per day (which includes auto-filled holiday
-      // and approved-leave hours) so the total matches what the employee sees
-      // rather than under-counting weeks with holidays or leave.
       const totalHours = h.days.reduce(
         (sum, d) => sum + Number(d.loggedHours),
         0
       );
+      const days: FinanceTimesheetDayDetail[] = h.days.map((d) => ({
+        id: d.id,
+        workDate: d.workDate,
+        loggedHours: Number(d.loggedHours),
+        expectedHours: Number(d.expectedHours),
+        isHoliday: d.isHoliday,
+        isLeave: d.isLeave,
+        holidayName: d.holidayName,
+        entries: d.entries.map((e) => ({
+          id: e.id,
+          projectId: e.projectId,
+          projectName: e.project?.name || "General Work",
+          projectCode: e.project?.projectCode || "",
+          activityName: e.projectActivity?.name || "",
+          hours: Number(e.hours),
+          billingType: e.billingType,
+          description: e.description || "",
+          approvalStatus: e.approvalStatus,
+        })),
+      }));
+
       return {
         id: h.id,
         employeeName: `${h.employee.firstName} ${h.employee.lastName}`,
         employeeId: h.employeeId,
+        employeeCode: h.employee.employeeCode,
+        employeeEmail: h.employee.email,
+        departmentName: h.employee.department?.name,
+        designationName: h.employee.designation?.name,
         weekStart: h.weekStart,
         weekEnd: h.weekEnd,
         totalHours,
+        expectedHours: Number(h.expectedHours),
         status: h.status,
         submittedAt: h.submittedAt,
+        createdAt: h.createdAt,
+        days,
       };
     });
 
-    return { success: true, data: { rows, total } };
+    // Check for missing / uninitiated timesheets for all active workforce members
+    const now = new Date();
+    const timesheetStartDate = await getTimesheetStartDate();
+
+    if (f.fromDate && f.toDate && f.fromDate !== "ALL_TIME") {
+      const startW = new Date(f.fromDate);
+      const endW = new Date(f.toDate);
+
+      const isPastPeriod = endW < now;
+      const isBeforeStart = timesheetStartDate && endW < timesheetStartDate;
+      const statusValue = f.status || "ALL";
+      const shouldIncludeUninitiated =
+        !isBeforeStart &&
+        (statusValue === "ALL" ||
+          (isPastPeriod && statusValue === "OVERDUE") ||
+          (!isPastPeriod && statusValue === "DRAFT"));
+
+      if (shouldIncludeUninitiated) {
+        const activeEmployees = await prisma.user.findMany({
+          where: {
+            isActive: true,
+            status: "ACTIVE",
+            ...(searchFilter.employee ? searchFilter.employee : {}),
+            ...(f.employeeId ? { id: f.employeeId } : {}),
+          },
+          include: {
+            department: { select: { name: true } },
+            designation: { select: { name: true } },
+          },
+          orderBy: {
+            firstName: "asc",
+          },
+        });
+
+        const existingEmpIds = new Set(rows.map((r) => r.employeeId));
+
+        for (const emp of activeEmployees) {
+          if (!existingEmpIds.has(emp.id) && (!emp.joiningDate || new Date(emp.joiningDate) <= endW)) {
+            rows.push({
+              id: `missing_${emp.id}_${startW.getTime()}`,
+              employeeName: `${emp.firstName} ${emp.lastName}`,
+              employeeId: emp.id,
+              employeeCode: emp.employeeCode,
+              employeeEmail: emp.email,
+              departmentName: emp.department?.name,
+              designationName: emp.designation?.name,
+              weekStart: startW,
+              weekEnd: endW,
+              totalHours: 0,
+              expectedHours: 40,
+              status: isPastPeriod ? TimesheetStatus.OVERDUE : TimesheetStatus.DRAFT,
+              submittedAt: null,
+              createdAt: startW,
+              days: [],
+            });
+          }
+        }
+      }
+    }
+
+    const stats: FinanceTimesheetStats = {
+      totalCount: rows.length,
+      pendingCount: rows.filter(
+        (r) => r.status === "SUBMITTED" || r.status === "PARTIALLY_APPROVED"
+      ).length,
+      approvedCount: rows.filter((r) => r.status === "APPROVED").length,
+      rejectedCount: rows.filter((r) => r.status === "REJECTED").length,
+      overdueCount: rows.filter(
+        (r) =>
+          (r.status === "DRAFT" || r.status === "OVERDUE") &&
+          new Date(r.weekEnd) < now &&
+          (!timesheetStartDate || new Date(r.weekEnd) >= timesheetStartDate)
+      ).length,
+      totalHours: rows.reduce((sum, r) => sum + r.totalHours, 0),
+    };
+
+    return { success: true, data: { rows, total: rows.length, stats } };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+/**
+ * Send an in-app reminder notification from Finance Operations
+ */
+export async function sendFinanceTimesheetReminder(data: {
+  employeeId: string;
+  weekEndingDate: string;
+}) {
+  try {
+    const auth = { userId: (await requireActionAccess("finance")).id };
+
+    const financeUser = await prisma.user.findUnique({
+      where: { id: auth.userId },
+      select: { firstName: true, lastName: true },
+    });
+    const senderName = financeUser
+      ? `${financeUser.firstName} ${financeUser.lastName} (Finance Team)`
+      : "Finance Operations";
+
+    await prisma.notification.create({
+      data: {
+        userId: data.employeeId,
+        type: NotificationType.IN_APP,
+        title: "Finance Timesheet Submission Reminder",
+        message: `${senderName} has requested you submit your timesheet for the period ending ${new Date(
+          data.weekEndingDate
+        ).toLocaleDateString()}. Please log your hours to avoid payroll and billing delays.`,
+        status: NotificationStatus.SENT,
+      },
+    });
+
+    revalidatePath("/dashboard/finance/timesheet-approvals");
+    return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
   }
@@ -116,25 +352,54 @@ export async function getFinanceTimesheets(
 
 export async function getFinanceLeaves(
   filter: unknown
-): Promise<Result<{ rows: FinanceLeaveRow[]; total: number }>> {
+): Promise<Result<{ rows: FinanceLeaveRow[]; total: number; stats: FinanceLeaveStats }>> {
   try {
-    const auth = await requireFinanceUser();
-    if (!auth.ok) return { success: false, error: auth.error };
+    await requireActionAccess("finance");
 
     const f = financeLeaveFilterSchema.parse(filter ?? {});
     const dateRange = dateRangeWhere(f.fromDate, f.toDate);
+
+    const searchFilter =
+      f.search && f.search.trim().length > 0
+        ? {
+            employee: {
+              OR: [
+                { firstName: { contains: f.search.trim(), mode: "insensitive" as const } },
+                { lastName: { contains: f.search.trim(), mode: "insensitive" as const } },
+                { email: { contains: f.search.trim(), mode: "insensitive" as const } },
+                { employeeCode: { contains: f.search.trim(), mode: "insensitive" as const } },
+              ],
+            },
+          }
+        : {};
+
+    const statusFilter =
+      f.status && f.status !== "ALL"
+        ? { status: f.status as LeaveStatus }
+        : {};
+
     const where = {
       isActive: true,
-      ...(f.status ? { status: f.status as LeaveStatus } : {}),
+      ...statusFilter,
       ...(f.employeeId ? { employeeId: f.employeeId } : {}),
       ...(dateRange ? { fromDate: dateRange } : {}),
+      ...searchFilter,
     };
 
     const [leaves, total] = await Promise.all([
       prisma.leaveRequest.findMany({
         where,
-        include: { employee: true, leaveType: true },
-        orderBy: { createdAt: "desc" },
+        include: {
+          employee: {
+            include: {
+              department: { select: { name: true } },
+              designation: { select: { name: true } },
+            },
+          },
+          leaveType: true,
+          approvedBy: { select: { firstName: true, lastName: true } },
+        },
+        orderBy: [{ fromDate: "desc" }, { createdAt: "desc" }],
         skip: (f.page - 1) * f.pageSize,
         take: f.pageSize,
       }),
@@ -145,15 +410,33 @@ export async function getFinanceLeaves(
       id: l.id,
       employeeName: `${l.employee.firstName} ${l.employee.lastName}`,
       employeeId: l.employeeId,
-      leaveType: l.leaveType.name,
+      employeeCode: l.employee.employeeCode,
+      employeeEmail: l.employee.email,
+      departmentName: l.employee.department?.name,
+      designationName: l.employee.designation?.name,
+      leaveType: leaveDescription(l.leaveType.name, l.leaveType.code, Number(l.totalDays)),
+      leaveTypeCode: l.leaveType.code,
+      isPaid: l.leaveType.isPaid,
       fromDate: l.fromDate,
       toDate: l.toDate,
       totalDays: Number(l.totalDays),
       reason: l.reason || "No reason specified",
       status: l.status,
+      approvedByName: l.approvedBy
+        ? `${l.approvedBy.firstName} ${l.approvedBy.lastName}`
+        : undefined,
+      createdAt: l.createdAt,
     }));
 
-    return { success: true, data: { rows, total } };
+    const stats: FinanceLeaveStats = {
+      totalCount: rows.length,
+      pendingCount: rows.filter((r) => r.status === "PENDING").length,
+      approvedCount: rows.filter((r) => r.status === "APPROVED").length,
+      rejectedCount: rows.filter((r) => r.status === "REJECTED").length,
+      totalDays: rows.reduce((sum, r) => sum + r.totalDays, 0),
+    };
+
+    return { success: true, data: { rows, total, stats } };
   } catch (error) {
     return { success: false, error: (error as Error).message };
   }
@@ -164,8 +447,7 @@ export async function submitFinanceTimesheetDecision(
   input: unknown
 ): Promise<Result<{ status: TimesheetStatus }>> {
   try {
-    const auth = await requireFinanceUser();
-    if (!auth.ok) return { success: false, error: auth.error };
+    const auth = { userId: (await requireActionAccess("finance")).id };
     const { action, comments } = financeDecisionSchema.parse(input);
 
     const entryStatus =
@@ -245,8 +527,7 @@ export async function submitFinanceLeaveDecision(
   input: unknown
 ): Promise<Result<{ status: LeaveStatus }>> {
   try {
-    const auth = await requireFinanceUser();
-    if (!auth.ok) return { success: false, error: auth.error };
+    const auth = { userId: (await requireActionAccess("finance")).id };
     const { action, comments } = financeDecisionSchema.parse(input);
 
     const status =
@@ -283,6 +564,8 @@ export async function submitFinanceBulkTimesheetDecision(
   headerIds: string[],
   input: unknown
 ): Promise<Result<{ processed: number }>> {
+    await requireActionAccess("finance");
+
   let processed = 0;
   for (const id of headerIds) {
     const res = await submitFinanceTimesheetDecision(id, input);
@@ -296,6 +579,8 @@ export async function submitFinanceBulkLeaveDecision(
   leaveIds: string[],
   input: unknown
 ): Promise<Result<{ processed: number }>> {
+    await requireActionAccess("finance");
+
   let processed = 0;
   for (const id of leaveIds) {
     const res = await submitFinanceLeaveDecision(id, input);

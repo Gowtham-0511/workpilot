@@ -1,9 +1,10 @@
 "use server";
 
+import { requireActionAccess } from "../lib/auth/actionAuthorization";
+
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { getCurrentUser } from "../lib/auth";
-import { isFinanceRole } from "../lib/finance/financeApprovalHelpers";
 import {
   scaleAllocationsTo100,
   totalAllocation,
@@ -29,16 +30,6 @@ export interface FinanceEmployeeAllocations {
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
-async function requireFinanceUser(): Promise<
-  { ok: true; userId: string } | { ok: false; error: string }
-> {
-  const user = await getCurrentUser();
-  if (!user) return { ok: false, error: "Unauthorized" };
-  const roleNames = (user.userRoles || []).map((ur) => ur.role.name);
-  if (!isFinanceRole(roleNames)) return { ok: false, error: "Forbidden" };
-  return { ok: true, userId: user.id };
-}
-
 function toLine(a: {
   id: string;
   projectId: string | null;
@@ -56,30 +47,62 @@ function toLine(a: {
   };
 }
 
+const updateEmployeeAllocationsSchema = z.object({
+  employeeId: z.string().min(1, "employeeId is required"),
+  allocations: z.array(
+    z.object({
+      id: z.string().min(1, "allocation ID is required"),
+      allocationPercentage: z
+        .number()
+        .gt(0, "Percentage must be greater than 0")
+        .max(100, "Percentage cannot exceed 100"),
+    })
+  ),
+});
+
 /**
  * Every active allocation grouped by employee, with each employee's total.
- * Over-allocated employees (total > 100%) are surfaced first so finance can
+ * Includes all active employees in the organization so bench capacity is transparent.
+ * Over-allocated employees (total > 100%) are surfaced first so finance / DMs can
  * rebalance them.
  */
 export async function getFinanceAllocations(): Promise<
   Result<{ employees: FinanceEmployeeAllocations[] }>
 > {
   try {
-    const auth = await requireFinanceUser();
-    if (!auth.ok) return { success: false, error: auth.error };
+    await requireActionAccess("finance");
 
-    const allocations = await prisma.employeeAllocation.findMany({
-      where: { isActive: true },
-      include: {
-        project: { select: { name: true, projectCode: true } },
-        employee: {
-          select: { firstName: true, lastName: true, employeeCode: true },
+    const [allocations, allUsers] = await Promise.all([
+      prisma.employeeAllocation.findMany({
+        where: { isActive: true },
+        include: {
+          project: { select: { name: true, projectCode: true } },
+          employee: {
+            select: { firstName: true, lastName: true, employeeCode: true },
+          },
         },
-      },
-      orderBy: { allocationPercentage: "desc" },
-    });
+        orderBy: { allocationPercentage: "desc" },
+      }),
+      prisma.user.findMany({
+        where: { isActive: true },
+        select: { id: true, firstName: true, lastName: true, employeeCode: true, displayName: true },
+        orderBy: { displayName: "asc" },
+      }),
+    ]);
 
     const grouped = new Map<string, FinanceEmployeeAllocations>();
+
+    // Initialize all users with 0% project allocation (100% Bench by default)
+    for (const u of allUsers) {
+      grouped.set(u.id, {
+        employeeId: u.id,
+        employeeName: u.displayName || `${u.firstName} ${u.lastName}`,
+        employeeCode: u.employeeCode,
+        total: 0,
+        lines: [],
+      });
+    }
+
     for (const a of allocations) {
       let group = grouped.get(a.employeeId);
       if (!group) {
@@ -100,13 +123,16 @@ export async function getFinanceAllocations(): Promise<
       total: totalAllocation(g.lines),
     }));
 
-    // Over-allocated first, then by name.
-    employees.sort(
-      (a, b) =>
-        Number(b.total > 100) - Number(a.total > 100) ||
-        b.total - a.total ||
-        a.employeeName.localeCompare(b.employeeName)
-    );
+    // Sort: Over-allocated (>100%) first, then partially/fully allocated, then bench, alphabetical
+    employees.sort((a, b) => {
+      const aOver = a.total > 100;
+      const bOver = b.total > 100;
+      if (aOver !== bOver) return aOver ? -1 : 1;
+      if (a.lines.length > 0 && b.lines.length === 0) return -1;
+      if (a.lines.length === 0 && b.lines.length > 0) return 1;
+      if (b.total !== a.total) return b.total - a.total;
+      return a.employeeName.localeCompare(b.employeeName);
+    });
 
     return { success: true, data: { employees } };
   } catch (error) {
@@ -123,8 +149,7 @@ export async function scaleEmployeeAllocations(
   input: unknown
 ): Promise<Result<{ employee: FinanceEmployeeAllocations }>> {
   try {
-    const auth = await requireFinanceUser();
-    if (!auth.ok) return { success: false, error: auth.error };
+    const auth = { userId: (await requireActionAccess("finance")).id };
 
     const { employeeId } = scaleEmployeeAllocationsSchema.parse(input);
 
@@ -193,7 +218,68 @@ export async function scaleEmployeeAllocations(
     });
 
     revalidatePath("/dashboard/finance/allocations");
-    revalidatePath("/dashboard/employee/allocations");
+    revalidatePath("/dashboard/employee/projects");
+
+    return { success: true, data: { employee: updated } };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+/**
+ * Custom multi-allocation update for an employee across their project lines.
+ */
+export async function updateEmployeeAllocations(
+  input: unknown
+): Promise<Result<{ employee: FinanceEmployeeAllocations }>> {
+  try {
+    const auth = { userId: (await requireActionAccess("finance")).id };
+
+    const { employeeId, allocations } = updateEmployeeAllocationsSchema.parse(input);
+
+    const updated = await prisma.$transaction(async (tx) => {
+      for (const item of allocations) {
+        await tx.employeeAllocation.update({
+          where: { id: item.id },
+          data: { allocationPercentage: item.allocationPercentage },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId: auth.userId,
+          entity: "EmployeeAllocation",
+          entityId: employeeId,
+          action: "UPDATE_MULTI_ALLOCATIONS",
+          newValue: { allocations },
+        },
+      });
+
+      const all = await tx.employeeAllocation.findMany({
+        where: { employeeId, isActive: true },
+        include: {
+          project: { select: { name: true, projectCode: true } },
+          employee: {
+            select: { firstName: true, lastName: true, employeeCode: true },
+          },
+        },
+        orderBy: { allocationPercentage: "desc" },
+      });
+
+      const employee = all[0]?.employee;
+      const lines = all.map((a) => toLine(a));
+
+      return {
+        employeeId,
+        employeeName: employee ? `${employee.firstName} ${employee.lastName}` : "Employee",
+        employeeCode: employee?.employeeCode ?? "",
+        total: totalAllocation(lines),
+        lines,
+      } satisfies FinanceEmployeeAllocations;
+    });
+
+    revalidatePath("/dashboard/finance/allocations");
+    revalidatePath("/dashboard/employee/projects");
 
     return { success: true, data: { employee: updated } };
   } catch (error) {

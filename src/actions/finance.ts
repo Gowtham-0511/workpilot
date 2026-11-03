@@ -1,5 +1,7 @@
 "use server";
 
+import { requireActionAccess } from "../lib/auth/actionAuthorization";
+
 import { revalidatePath } from "next/cache";
 import { prisma } from "../lib/prisma";
 import {
@@ -7,6 +9,8 @@ import {
   ExpenseStatus,
   InvoiceStatus,
   TimesheetStatus,
+  BillingModel,
+  BillingType,
 } from "../generated/prisma";
 import { z } from "zod";
 
@@ -16,8 +20,21 @@ function serializeDecimal(val: any): number {
   return Number(val);
 }
 
+// Timezone-safe local date formatter (YYYY-MM-DD)
+function formatLocalDate(date: Date | string | null | undefined): string {
+  if (!date) return "";
+  const d = typeof date === "string" ? new Date(date) : date;
+  if (isNaN(d.getTime())) return "";
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export async function getFinanceDashboardData() {
   try {
+    await requireActionAccess("finance");
+
     // 1. Pending Invoices (DRAFT or GENERATED status)
     const pendingInvoicesCount = await prisma.invoice.count({
       where: {
@@ -138,15 +155,48 @@ export async function getFinanceDashboardData() {
   }
 }
 
-export async function getUninvoicedBilling() {
+export type BillingCadence = "DAILY" | "WEEKLY" | "MONTHLY" | "CUSTOM";
+
+export async function getUninvoicedBilling(
+  cadence: BillingCadence = "WEEKLY",
+  customStartDate?: string,
+  customEndDate?: string
+) {
   try {
-    // We want approved TimesheetEntries with a project, which do NOT have any InvoiceItem.
+    await requireActionAccess("finance");
+
+    // We want submitted or approved TimesheetEntries with a billable project, which do NOT have any InvoiceItem.
     const uninvoicedEntries = await prisma.timesheetEntry.findMany({
       where: {
-        approvalStatus: ApprovalStatus.APPROVED,
+        approvalStatus: {
+          in: [ApprovalStatus.PENDING, ApprovalStatus.APPROVED],
+        },
+        billingType: BillingType.BILLABLE,
         isActive: true,
         invoiceItems: {
           none: {},
+        },
+        day: {
+          timesheet: {
+            status: {
+              in: [
+                TimesheetStatus.SUBMITTED,
+                TimesheetStatus.PARTIALLY_APPROVED,
+                TimesheetStatus.APPROVED,
+              ],
+            },
+          },
+        },
+        project: {
+          isActive: true,
+          billingModel: {
+            not: BillingModel.INTERNAL,
+          },
+          client: {
+            billingModel: {
+              not: BillingModel.INTERNAL,
+            },
+          },
         },
       },
       include: {
@@ -175,13 +225,14 @@ export async function getUninvoicedBilling() {
       },
     });
 
-    // Let's group entries by Client, Project, and Week (starting Monday / Sunday)
-    // To make it robust, we group by clientId, projectId, and weekStart date string.
+    // Let's group entries by Client, Project, and Cadence Period (Day, Week, Month, or Custom Date Range)
     const groupedBillingMap: Record<string, {
       clientId: string;
       clientName: string;
       projectId: string;
       projectName: string;
+      periodKey: string;
+      periodLabel: string;
       weekStart: string;
       billableHours: number;
       hourlyRate: number;
@@ -201,26 +252,89 @@ export async function getUninvoicedBilling() {
       if (!entry.project) continue;
       const client = entry.project.client;
       const weekStart = entry.day.timesheet.weekStart;
-      const weekStartStr = weekStart.toISOString().split("T")[0];
+      const weekStartStr = formatLocalDate(weekStart);
+      const entryDate = entry.day.workDate;
+      const entryDateObj = new Date(entryDate);
+      const entryDateStr = formatLocalDate(entryDate);
       const employee = entry.day.timesheet.employee;
 
-      const key = `${client.id}_${entry.project.id}_${weekStartStr}`;
+      // If custom date range is provided, filter entries strictly within [customStartDate, customEndDate]
+      if (cadence === "CUSTOM") {
+        if (customStartDate && entryDateStr < customStartDate) continue;
+        if (customEndDate && entryDateStr > customEndDate) continue;
+      }
+
+      // Period determination
+      let periodKey = weekStartStr;
+      let periodLabel = weekStartStr;
+
+      if (cadence === "DAILY") {
+        periodKey = entryDateStr;
+        periodLabel = entryDateObj.toLocaleDateString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        });
+      } else if (cadence === "MONTHLY") {
+        // e.g. 2026-09
+        const year = entryDateObj.getFullYear();
+        const month = String(entryDateObj.getMonth() + 1).padStart(2, "0");
+        periodKey = `${year}-${month}`;
+        periodLabel = entryDateObj.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+      } else if (cadence === "CUSTOM") {
+        const fromLabel = customStartDate || "Earliest";
+        const toLabel = customEndDate || "Latest";
+        periodKey = `${fromLabel}_to_${toLabel}`;
+        periodLabel = `${fromLabel} – ${toLabel}`;
+      } else {
+        periodLabel = new Date(weekStart).toLocaleDateString("en-US", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        });
+      }
+
+      const key = `${client.id}_${entry.project.id}_${periodKey}`;
 
       // Get project role for the user
       const memberRecord = employee.projectMembers.find(
         (m) => m.projectId === entry.projectId
       );
-      const roleId = memberRecord?.projectRoleId || "";
+      const roleId = memberRecord?.projectRoleId;
 
-      // Find rate
-      const rateRecord = billingRates.find(
-        (r) => r.projectId === entry.projectId && r.projectRoleId === roleId
-      );
-      const hourlyRate = rateRecord ? serializeDecimal(rateRecord.hourlyRate) : 120; // fallback to $120
-      const currencyId = rateRecord?.currencyId || client.countryId; // fallback currency
+      // Find date-effective rate:
+      // Priority 1: Employee specific rate matching projectId, userId, and entry date within [effectiveFrom, effectiveTo]
+      // Priority 2: Project role specific rate matching projectId, roleId, and entry date within [effectiveFrom, effectiveTo]
+      const rateRecord =
+        billingRates.find((r) => {
+          if (r.projectId !== entry.projectId) return false;
+          if (r.userId !== employee.id) return false;
+          const fromStr = formatLocalDate(r.effectiveFrom);
+          const toStr = r.effectiveTo ? formatLocalDate(r.effectiveTo) : null;
+          return fromStr <= entryDateStr && (!toStr || toStr >= entryDateStr);
+        }) ||
+        (roleId
+          ? billingRates.find((r) => {
+              if (r.projectId !== entry.projectId) return false;
+              if (r.projectRoleId !== roleId) return false;
+              const fromStr = formatLocalDate(r.effectiveFrom);
+              const toStr = r.effectiveTo ? formatLocalDate(r.effectiveTo) : null;
+              return fromStr <= entryDateStr && (!toStr || toStr >= entryDateStr);
+            })
+          : null);
+
+      // If no valid date-effective rate card covers this entry date, skip calculating this entry
+      if (!rateRecord) {
+        continue;
+      }
+
+      const hourlyRate = serializeDecimal(rateRecord.hourlyRate);
+      const currencyId = rateRecord?.currencyId || client.countryId;
       const currency = rateRecord?.currency?.code || client.currency || "USD";
 
       const hours = serializeDecimal(entry.hours);
+      if (hours <= 0) continue;
       const amount = hours * hourlyRate;
 
       if (!groupedBillingMap[key]) {
@@ -229,6 +343,8 @@ export async function getUninvoicedBilling() {
           clientName: client.name,
           projectId: entry.project.id,
           projectName: entry.project.name,
+          periodKey,
+          periodLabel,
           weekStart: weekStartStr,
           billableHours: 0,
           hourlyRate,
@@ -261,6 +377,10 @@ export async function getUninvoicedBilling() {
       if (!item.currencyId) {
         item.currencyId = defaultCurrency?.id || "";
       }
+      // Calculate true weighted average rate across all member roles worked that week
+      if (item.billableHours > 0) {
+        item.hourlyRate = Math.round((item.totalAmount / item.billableHours) * 100) / 100;
+      }
       return item;
     });
 
@@ -288,6 +408,8 @@ export async function generateInvoice(
   }[]
 ) {
   try {
+    await requireActionAccess("finance");
+
     if (!currencyId) {
       const defaultCurr = await prisma.currency.findFirst({ where: { isActive: true } });
       currencyId = defaultCurr?.id || "";
@@ -349,6 +471,8 @@ export async function generateInvoice(
 
 export async function getInvoices() {
   try {
+    await requireActionAccess("finance");
+
     const invoices = await prisma.invoice.findMany({
       where: { isActive: true },
       include: {
@@ -393,6 +517,8 @@ export async function getInvoices() {
 
 export async function updateInvoiceStatus(id: string, status: InvoiceStatus) {
   try {
+    await requireActionAccess("finance");
+
     const invoice = await prisma.invoice.update({
       where: { id },
       data: { status },
@@ -416,6 +542,8 @@ export async function updateInvoiceStatus(id: string, status: InvoiceStatus) {
 
 export async function getExpenses() {
   try {
+    await requireActionAccess("finance");
+
     const expenses = await prisma.expense.findMany({
       where: { isActive: true },
       include: {
@@ -449,6 +577,8 @@ export async function getExpenses() {
 
 export async function approveRejectExpense(id: string, status: ExpenseStatus) {
   try {
+    await requireActionAccess("finance");
+
     const expense = await prisma.expense.update({
       where: { id },
       data: { status },
@@ -472,6 +602,8 @@ export async function approveRejectExpense(id: string, status: ExpenseStatus) {
 
 export async function getExchangeRates() {
   try {
+    await requireActionAccess("finance");
+
     const currencies = await prisma.currency.findMany({
       where: { isActive: true },
       orderBy: { code: "asc" },
@@ -494,6 +626,8 @@ export async function getExchangeRates() {
 
 export async function updateExchangeRate(id: string, rate: number) {
   try {
+    await requireActionAccess("finance");
+
     const currency = await prisma.currency.update({
       where: { id },
       data: { exchangeRate: rate },
@@ -515,8 +649,169 @@ export async function updateExchangeRate(id: string, rate: number) {
   }
 }
 
+export async function getBillingRates() {
+  try {
+    await requireActionAccess("finance");
+
+    const rates = await prisma.billingRate.findMany({
+      include: {
+        project: {
+          include: {
+            client: true,
+          },
+        },
+        projectRole: true,
+        user: true,
+        currency: true,
+      },
+      orderBy: [
+        { project: { name: "asc" } },
+        { effectiveFrom: "desc" },
+      ],
+    });
+
+    const serialized = rates.map((r) => ({
+      id: r.id,
+      projectId: r.projectId,
+      projectName: r.project.name,
+      projectCode: r.project.projectCode,
+      clientName: r.project.client.name,
+      userId: r.userId || null,
+      userName: r.user ? r.user.displayName : null,
+      userEmail: r.user ? r.user.email : null,
+      projectRoleId: r.projectRoleId || null,
+      projectRoleName: r.projectRole ? r.projectRole.name : null,
+      currencyId: r.currencyId,
+      currencyCode: r.currency.code,
+      currencySymbol: r.currency.symbol,
+      hourlyRate: serializeDecimal(r.hourlyRate),
+      effectiveFrom: formatLocalDate(r.effectiveFrom),
+      effectiveTo: r.effectiveTo ? formatLocalDate(r.effectiveTo) : null,
+      isActive: r.isActive,
+    }));
+
+    return {
+      success: true,
+      data: serialized,
+    };
+  } catch (error: any) {
+    console.error("Error fetching billing rates:", error);
+    return { success: false, error: error.message || "Failed to load billing rates" };
+  }
+}
+
+export async function upsertBillingRate(data: {
+  id?: string;
+  projectId: string;
+  userId?: string | null;
+  projectRoleId?: string | null;
+  currencyId: string;
+  hourlyRate: number;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+  isActive?: boolean;
+}) {
+  try {
+    await requireActionAccess("finance");
+
+    if (!data.projectId || !data.currencyId) {
+      return { success: false, error: "Project and Currency are required." };
+    }
+    if (!data.userId && !data.projectRoleId) {
+      return { success: false, error: "Please select an employee or a project role." };
+    }
+    if (isNaN(data.hourlyRate) || data.hourlyRate <= 0) {
+      return { success: false, error: "Hourly rate must be a positive number." };
+    }
+    if (!data.effectiveFrom) {
+      return { success: false, error: "Effective start date is required." };
+    }
+
+    const effectiveFrom = new Date(data.effectiveFrom);
+    const effectiveTo = data.effectiveTo ? new Date(data.effectiveTo) : null;
+
+    if (effectiveTo && effectiveTo < effectiveFrom) {
+      return { success: false, error: "Effective end date cannot be earlier than start date." };
+    }
+
+    let rate;
+    if (data.id) {
+      rate = await prisma.billingRate.update({
+        where: { id: data.id },
+        data: {
+          projectId: data.projectId,
+          userId: data.userId || null,
+          projectRoleId: data.projectRoleId || null,
+          currencyId: data.currencyId,
+          hourlyRate: data.hourlyRate,
+          effectiveFrom,
+          effectiveTo,
+          isActive: data.isActive ?? true,
+        },
+      });
+    } else {
+      rate = await prisma.billingRate.create({
+        data: {
+          projectId: data.projectId,
+          userId: data.userId || null,
+          projectRoleId: data.projectRoleId || null,
+          currencyId: data.currencyId,
+          hourlyRate: data.hourlyRate,
+          effectiveFrom,
+          effectiveTo,
+          isActive: data.isActive ?? true,
+        },
+      });
+    }
+
+    revalidatePath("/dashboard/finance/billing-rates");
+    revalidatePath("/dashboard/finance/billing");
+    revalidatePath("/dashboard/finance/projects");
+    revalidatePath("/dashboard/finance");
+
+    return {
+      success: true,
+      data: {
+        ...rate,
+        hourlyRate: serializeDecimal(rate.hourlyRate),
+      },
+    };
+  } catch (error: any) {
+    console.error("Error saving billing rate:", error);
+    return { success: false, error: error.message || "Failed to save billing rate" };
+  }
+}
+
+export async function toggleBillingRateStatus(id: string, isActive: boolean) {
+  try {
+    await requireActionAccess("finance");
+
+    const rate = await prisma.billingRate.update({
+      where: { id },
+      data: { isActive },
+    });
+
+    revalidatePath("/dashboard/finance/billing-rates");
+    revalidatePath("/dashboard/finance/billing");
+    revalidatePath("/dashboard/finance/projects");
+
+    return {
+      success: true,
+      data: {
+        ...rate,
+        hourlyRate: serializeDecimal(rate.hourlyRate),
+      },
+    };
+  } catch (error: any) {
+    console.error("Error toggling billing rate status:", error);
+    return { success: false, error: error.message || "Failed to update status" };
+  }
+}
+
 export async function getRevenueData() {
   try {
+    await requireActionAccess("finance");
+
     // Revenue totals by Client, Project, Country, Month
     const paidInvoices = await prisma.invoice.findMany({
       where: {
@@ -590,6 +885,8 @@ export async function getRevenueData() {
 
 export async function getFinanceReportData() {
   try {
+    await requireActionAccess("finance");
+
     const [invoices, expenses, timesheetEntries] = await Promise.all([
       prisma.invoice.findMany({
         where: { isActive: true },
@@ -681,5 +978,398 @@ export async function getFinanceReportData() {
   } catch (error: any) {
     console.error("Error fetching report data:", error);
     return { success: false, error: error.message || "Failed to load report data" };
+  }
+}
+
+export interface DayWiseTimesheetReportItem {
+  id: string;
+  workDate: string;
+  dayName: string;
+  employeeCode: string;
+  employeeName: string;
+  employeeEmail: string;
+  department: string;
+  designation: string;
+  clientName: string;
+  projectName: string;
+  projectCode: string;
+  activityName: string;
+  categoryName: string;
+  workLocation: string;
+  shift: string;
+  billingType: string;
+  hours: number;
+  description: string;
+  approvalStatus: string;
+  timesheetStatus: string;
+  hourlyRate?: number;
+  billableAmount?: number;
+  currencyCode?: string;
+}
+
+export interface WeekWiseTimesheetReportItem {
+  id: string;
+  weekStart: string;
+  weekEnd: string;
+  periodLabel: string;
+  employeeCode: string;
+  employeeName: string;
+  employeeEmail: string;
+  department: string;
+  designation: string;
+  expectedHours: number;
+  submittedHours: number;
+  billableHours: number;
+  nonBillableHours: number;
+  status: string;
+  submittedAt: string | null;
+  projects: string[];
+  totalBillableAmount: number;
+  currencyCode: string;
+}
+
+export interface TimesheetReportsFilter {
+  startDate?: string;
+  endDate?: string;
+  employeeId?: string;
+  projectId?: string;
+  clientId?: string;
+  departmentId?: string;
+  status?: string;
+  billingType?: string;
+}
+
+export async function getTimesheetReportsData(filters?: TimesheetReportsFilter) {
+  try {
+    await requireActionAccess("finance");
+
+    const whereEntry: any = {
+      isActive: true,
+    };
+
+    if (filters?.billingType && filters.billingType !== "ALL") {
+      whereEntry.billingType = filters.billingType;
+    }
+
+    if (filters?.status && filters.status !== "ALL") {
+      whereEntry.approvalStatus = filters.status;
+    }
+
+    if (filters?.projectId && filters.projectId !== "ALL") {
+      whereEntry.projectId = filters.projectId;
+    }
+
+    if (filters?.clientId && filters.clientId !== "ALL") {
+      whereEntry.project = {
+        clientId: filters.clientId,
+      };
+    }
+
+    const whereDay: any = {
+      isActive: true,
+    };
+
+    if (filters?.startDate || filters?.endDate) {
+      whereDay.workDate = {};
+      if (filters?.startDate) {
+        whereDay.workDate.gte = new Date(filters.startDate);
+      }
+      if (filters?.endDate) {
+        const to = new Date(filters.endDate);
+        to.setHours(23, 59, 59, 999);
+        whereDay.workDate.lte = to;
+      }
+    }
+
+    whereEntry.day = whereDay;
+
+    if (filters?.employeeId && filters.employeeId !== "ALL") {
+      whereEntry.day.timesheet = {
+        employeeId: filters.employeeId,
+      };
+    }
+
+    if (filters?.departmentId && filters.departmentId !== "ALL") {
+      whereEntry.day.timesheet = {
+        ...(whereEntry.day.timesheet || {}),
+        employee: {
+          departmentId: filters.departmentId,
+        },
+      };
+    }
+
+    // Fetch entries with all rich relations
+    const [entries, billingRates, filterOptions] = await Promise.all([
+      prisma.timesheetEntry.findMany({
+        where: whereEntry,
+        include: {
+          project: {
+            include: {
+              client: true,
+            },
+          },
+          projectActivity: true,
+          category: true,
+          workLocation: true,
+          shift: true,
+          day: {
+            include: {
+              timesheet: {
+                include: {
+                  employee: {
+                    include: {
+                      department: true,
+                      designation: true,
+                      projectMembers: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: {
+          day: {
+            workDate: "desc",
+          },
+        },
+      }),
+      prisma.billingRate.findMany({
+        where: { isActive: true },
+        include: { currency: true },
+      }),
+      Promise.all([
+        prisma.user.findMany({
+          where: { isActive: true },
+          select: { id: true, displayName: true, employeeCode: true },
+          orderBy: { displayName: "asc" },
+        }),
+        prisma.project.findMany({
+          where: { isActive: true },
+          select: { id: true, name: true, projectCode: true, clientId: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.client.findMany({
+          where: { isActive: true },
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.department.findMany({
+          where: { isActive: true },
+          select: { id: true, name: true, code: true },
+          orderBy: { name: "asc" },
+        }),
+      ]),
+    ]);
+
+    const [employeesList, projectsList, clientsList, departmentsList] = filterOptions;
+
+    // Build Day-wise report items
+    const dayWiseRows: DayWiseTimesheetReportItem[] = [];
+
+    entries.forEach((e) => {
+      const day = e.day;
+      const ts = day.timesheet;
+      const emp = ts.employee;
+      const proj = e.project;
+      const client = proj.client;
+      const workDateStr = formatLocalDate(day.workDate);
+      const hoursNum = serializeDecimal(e.hours);
+
+      // Calculate date-effective rate
+      const memberRecord = emp.projectMembers.find((m) => m.projectId === proj.id);
+      const roleId = memberRecord?.projectRoleId;
+
+      const rateRecord =
+        billingRates.find((r) => {
+          if (r.projectId !== proj.id || r.userId !== emp.id) return false;
+          const fromStr = formatLocalDate(r.effectiveFrom);
+          const toStr = r.effectiveTo ? formatLocalDate(r.effectiveTo) : null;
+          return fromStr <= workDateStr && (!toStr || toStr >= workDateStr);
+        }) ||
+        (roleId
+          ? billingRates.find((r) => {
+              if (r.projectId !== proj.id || r.projectRoleId !== roleId) return false;
+              const fromStr = formatLocalDate(r.effectiveFrom);
+              const toStr = r.effectiveTo ? formatLocalDate(r.effectiveTo) : null;
+              return fromStr <= workDateStr && (!toStr || toStr >= workDateStr);
+            })
+          : null);
+
+      const rateNum = rateRecord ? serializeDecimal(rateRecord.hourlyRate) : 0;
+      const currency = rateRecord?.currency?.code || client.currency || "USD";
+      const billableAmount = e.billingType === "BILLABLE" ? hoursNum * rateNum : 0;
+
+      const dateObj = new Date(day.workDate);
+      const dayName = dateObj.toLocaleDateString("en-US", { weekday: "short" });
+
+      dayWiseRows.push({
+        id: e.id,
+        workDate: workDateStr,
+        dayName,
+        employeeCode: emp.employeeCode,
+        employeeName: emp.displayName,
+        employeeEmail: emp.email,
+        department: emp.department?.name || "—",
+        designation: emp.designation?.name || "—",
+        clientName: client.name,
+        projectName: proj.name,
+        projectCode: proj.projectCode,
+        activityName: e.projectActivity?.name || "General",
+        categoryName: e.category?.name || "Project Delivery",
+        workLocation: e.workLocation?.name || "Offshore",
+        shift: e.shift?.name || "Day",
+        billingType: e.billingType,
+        hours: hoursNum,
+        description: e.description || "",
+        approvalStatus: e.approvalStatus,
+        timesheetStatus: ts.status,
+        hourlyRate: rateNum,
+        billableAmount,
+        currencyCode: currency,
+      });
+    });
+
+    // Build Week-wise aggregation from TimesheetHeader
+    const whereHeader: any = {
+      isActive: true,
+    };
+
+    if (filters?.employeeId && filters.employeeId !== "ALL") {
+      whereHeader.employeeId = filters.employeeId;
+    }
+
+    if (filters?.departmentId && filters.departmentId !== "ALL") {
+      whereHeader.employee = {
+        departmentId: filters.departmentId,
+      };
+    }
+
+    if (filters?.status && filters.status !== "ALL") {
+      whereHeader.status = filters.status;
+    }
+
+    if (filters?.startDate || filters?.endDate) {
+      whereHeader.weekStart = {};
+      if (filters?.startDate) {
+        whereHeader.weekStart.gte = new Date(filters.startDate);
+      }
+      if (filters?.endDate) {
+        const to = new Date(filters.endDate);
+        to.setHours(23, 59, 59, 999);
+        whereHeader.weekStart.lte = to;
+      }
+    }
+
+    const timesheetHeaders = await prisma.timesheetHeader.findMany({
+      where: whereHeader,
+      include: {
+        employee: {
+          include: {
+            department: true,
+            designation: true,
+          },
+        },
+        days: {
+          include: {
+            entries: {
+              where: { isActive: true },
+              include: {
+                project: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        weekStart: "desc",
+      },
+    });
+
+    const weekWiseRows: WeekWiseTimesheetReportItem[] = timesheetHeaders.map((h) => {
+      const emp = h.employee;
+      const weekStartStr = formatLocalDate(h.weekStart);
+      const weekEndStr = formatLocalDate(h.weekEnd);
+      const expectedHours = serializeDecimal(h.expectedHours);
+      const submittedHours = serializeDecimal(h.submittedHours);
+
+      let billableHours = 0;
+      let nonBillableHours = 0;
+      const projectsSet = new Set<string>();
+
+      h.days.forEach((d) => {
+        d.entries.forEach((ent) => {
+          const hrs = serializeDecimal(ent.hours);
+          if (ent.billingType === "BILLABLE") {
+            billableHours += hrs;
+          } else {
+            nonBillableHours += hrs;
+          }
+          if (ent.project?.name) {
+            projectsSet.add(ent.project.name);
+          }
+        });
+      });
+
+      // Filter by project or client if requested
+      if (filters?.projectId && filters.projectId !== "ALL") {
+        const hasProj = h.days.some((d) =>
+          d.entries.some((e) => e.projectId === filters.projectId)
+        );
+        if (!hasProj) return null as any;
+      }
+
+      const startObj = new Date(h.weekStart);
+      const endObj = new Date(h.weekEnd);
+      const periodLabel = `${startObj.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+      })} – ${endObj.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })}`;
+
+      return {
+        id: h.id,
+        weekStart: weekStartStr,
+        weekEnd: weekEndStr,
+        periodLabel,
+        employeeCode: emp.employeeCode,
+        employeeName: emp.displayName,
+        employeeEmail: emp.email,
+        department: emp.department?.name || "—",
+        designation: emp.designation?.name || "—",
+        expectedHours,
+        submittedHours: submittedHours || billableHours + nonBillableHours,
+        billableHours,
+        nonBillableHours,
+        status: h.status,
+        submittedAt: h.submittedAt ? formatLocalDate(h.submittedAt) : null,
+        projects: Array.from(projectsSet),
+        totalBillableAmount: 0,
+        currencyCode: "USD",
+      };
+    }).filter(Boolean);
+
+    return {
+      success: true,
+      data: {
+        dayWise: dayWiseRows,
+        weekWise: weekWiseRows,
+        filters: {
+          employees: employeesList,
+          projects: projectsList,
+          clients: clientsList,
+          departments: departmentsList,
+        },
+      },
+    };
+  } catch (error: any) {
+    console.error("Error fetching timesheet reports:", error);
+    return {
+      success: false,
+      error: error.message || "Failed to load timesheet report data",
+    };
   }
 }

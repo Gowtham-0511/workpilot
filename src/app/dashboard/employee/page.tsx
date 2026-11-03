@@ -7,7 +7,7 @@ import {
   Clock,
   FolderKanban,
   CalendarDays,
-  PieChart,
+  Receipt,
   Bell,
   ArrowRight,
   ArrowUpRight,
@@ -703,7 +703,7 @@ export default async function EmployeeDashboardPage() {
               <PendingRow
                 href="/dashboard/employee/timesheets"
                 icon={Clock}
-                label="Timesheets to submit"
+                label="Overdue timesheets"
                 count={data.pendingTimesheets}
               />
               <PendingRow
@@ -750,14 +750,14 @@ export default async function EmployeeDashboardPage() {
           <QuickAction
             href="/dashboard/employee/projects"
             icon={FolderKanban}
-            label="View projects"
-            hint="Browse your work"
+            label="Projects & Allocations"
+            hint="Roles & capacity split"
           />
           <QuickAction
-            href="/dashboard/employee/allocations"
-            icon={PieChart}
-            label="Allocations"
-            hint="See your split"
+            href="/dashboard/employee/expenses"
+            icon={Receipt}
+            label="Expenses"
+            hint="Manage claims"
           />
         </div>
       </section>

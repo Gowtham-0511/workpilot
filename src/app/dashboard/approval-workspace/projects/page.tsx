@@ -13,20 +13,55 @@ import {
   FolderKanban,
   UserPlus,
   BarChart3,
+  TrendingUp,
+  Clock,
+  CheckCircle2,
+  Search,
+  Sparkles,
+  Layers,
+  ArrowUpRight,
+  Briefcase,
+  AlertTriangle,
 } from "lucide-react";
 
 function statusStyles(status: string) {
   switch (status) {
     case "ACTIVE":
-      return { badge: "border-success/30 bg-success/10 text-success", dot: "bg-success" };
+      return {
+        badge: "border-success/30 bg-success/10 text-success",
+        dot: "bg-success",
+        label: "Active Delivery",
+      };
     case "PLANNING":
-      return { badge: "border-primary/30 bg-primary/10 text-primary", dot: "bg-primary" };
+      return {
+        badge: "border-primary/30 bg-primary/10 text-primary",
+        dot: "bg-primary",
+        label: "In Planning",
+      };
+    case "ON_HOLD":
+      return {
+        badge: "border-warning/30 bg-warning/10 text-warning",
+        dot: "bg-warning",
+        label: "On Hold",
+      };
     default:
-      return { badge: "border-border bg-muted text-muted-foreground", dot: "bg-muted-foreground/50" };
+      return {
+        badge: "border-border bg-muted text-muted-foreground",
+        dot: "bg-muted-foreground/50",
+        label: status,
+      };
   }
 }
 
 const dateFmt: Intl.DateTimeFormatOptions = { month: "short", year: "numeric" };
+
+function isoWeek(d: Date): number {
+  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dayNum = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+  return Math.ceil(((date.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+}
 
 export default async function DMProjectsPage() {
   const user = await getCurrentUser();
@@ -38,61 +73,136 @@ export default async function DMProjectsPage() {
   const activeCount = projects.filter((p) => p.status === "ACTIVE").length;
   const totalTeam = projects.reduce((sum, p) => sum + p.teamSize, 0);
   const totalPending = projects.reduce((sum, p) => sum + p.pendingTimesheets, 0);
+  const avgOverallAllocation =
+    projects.length > 0
+      ? Math.round(projects.reduce((sum, p) => sum + p.avgAllocation, 0) / projects.length)
+      : 0;
+
+  const now = new Date();
+  const dateLine = now
+    .toLocaleDateString("en-US", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    })
+    .toUpperCase();
 
   const summary = [
-    { label: "Total Projects", value: projects.length, hint: `${activeCount} active`, icon: FolderKanban },
-    { label: "Team Members", value: totalTeam, hint: "Across all projects", icon: Users },
     {
-      label: "Pending Timesheets",
+      label: "Total Projects",
+      value: projects.length,
+      hint: `${activeCount} active delivery`,
+      icon: FolderKanban,
+      variant: "default",
+    },
+    {
+      label: "Allocated Staff",
+      value: totalTeam,
+      hint: "Across all accounts",
+      icon: Users,
+      variant: "default",
+    },
+    {
+      label: "Avg Staffing Depth",
+      value: `${avgOverallAllocation}%`,
+      hint: "Target capacity 80%+",
+      icon: TrendingUp,
+      variant: avgOverallAllocation >= 80 ? "success" : "default",
+    },
+    {
+      label: "Pending Approvals",
       value: totalPending,
-      hint: totalPending > 0 ? "Action required" : "All clear",
+      hint: totalPending > 0 ? "Review required" : "All clear",
       icon: FileClock,
-      warn: totalPending > 0,
+      variant: totalPending > 0 ? "warning" : "success",
     },
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       {/* Header */}
-      <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div className="min-w-0">
-          <p className="font-clock text-[0.68rem] uppercase tracking-[0.24em] text-muted-foreground">
-            Delivery Management · Portfolio
+      <header
+        className="wp-rise flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+        style={{ animationDelay: "40ms" }}
+      >
+        <div>
+          <p className="flex items-center gap-2 font-clock text-[0.62rem] font-medium uppercase tracking-[0.2em] text-muted-foreground">
+            <span className="wp-live-dot size-1.5 rounded-full bg-primary shadow-[0_0_8px_1px] shadow-primary/60" />
+            {dateLine}
+            <span className="opacity-40">·</span>
+            <span className="text-primary font-semibold">Week {isoWeek(now)}</span>
+            <span className="opacity-40">·</span>
+            <span>Portfolio</span>
           </p>
-          <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
             My Projects
           </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            Manage assigned delivery projects, request staffing resources, and monitor team
-            performance metrics.
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Manage assigned delivery engagements, track staffing depth, and oversee project timesheet queues.
           </p>
         </div>
+
+        {totalPending > 0 && (
+          <Link
+            href="/dashboard/approvals"
+            className="inline-flex items-center gap-2 rounded-2xl border border-warning/30 bg-warning/5 px-4 py-2.5 text-xs font-semibold text-warning transition-colors hover:bg-warning/10"
+          >
+            <Clock className="size-4" />
+            <span>{totalPending} Timesheets to Approve</span>
+            <ArrowRight className="size-3.5" />
+          </Link>
+        )}
       </header>
 
-      {/* Summary tiles */}
+      {/* Summary KPI Strip */}
       {projects.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <section
+          className="wp-rise grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          style={{ animationDelay: "100ms" }}
+        >
           {summary.map((s) => {
             const Icon = s.icon;
+            const isWarn = s.variant === "warning";
+            const isSuccess = s.variant === "success";
             return (
               <div
                 key={s.label}
-                className="rounded-xl border border-border bg-card p-5 shadow-sm"
+                className={cn(
+                  "group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-card p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md",
+                  isWarn
+                    ? "border-warning/30 hover:border-warning/50 hover:shadow-warning/5"
+                    : isSuccess
+                      ? "border-success/30 hover:border-success/50 hover:shadow-success/5"
+                      : "border-border hover:border-primary/40 hover:shadow-primary/5"
+                )}
               >
+                <span className="pointer-events-none absolute inset-x-5 top-0 h-px scale-x-0 bg-gradient-to-r from-transparent via-primary to-transparent opacity-0 transition-all duration-300 group-hover:scale-x-100 group-hover:opacity-100" />
                 <div className="flex items-center justify-between">
-                  <span className="font-clock text-[0.58rem] uppercase tracking-[0.14em] text-muted-foreground">
+                  <span className="font-clock text-[0.6rem] font-medium uppercase tracking-[0.18em] text-muted-foreground">
                     {s.label}
                   </span>
-                  <Icon className={cn("size-5", s.warn ? "text-warning" : "text-primary")} />
+                  <span
+                    className={cn(
+                      "flex size-9 items-center justify-center rounded-xl transition-colors",
+                      isWarn
+                        ? "bg-warning/12 text-warning"
+                        : isSuccess
+                          ? "bg-success/12 text-success"
+                          : "bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground"
+                    )}
+                  >
+                    <Icon className="size-4.5" />
+                  </span>
                 </div>
-                <div className="mt-4 flex items-baseline gap-2">
-                  <span className="font-display text-3xl font-semibold tabular-nums text-foreground">
+                <div className="mt-4 flex items-baseline justify-between gap-2">
+                  <span className="font-display text-3xl font-bold tracking-tight tabular-nums text-foreground">
                     {s.value}
                   </span>
                   <span
                     className={cn(
-                      "text-xs",
-                      s.warn ? "font-medium text-warning" : "text-muted-foreground"
+                      "font-clock text-[0.68rem] font-medium tracking-wide",
+                      isWarn ? "text-warning" : isSuccess ? "text-success" : "text-muted-foreground"
                     )}
                   >
                     {s.hint}
@@ -101,136 +211,186 @@ export default async function DMProjectsPage() {
               </div>
             );
           })}
-        </div>
+        </section>
       )}
 
-      {/* Project grid / empty state */}
+      {/* Project Grid */}
       {projects.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card p-12 text-center shadow-sm">
-          <div className="flex size-12 items-center justify-center rounded-full bg-muted">
-            <FolderKanban className="size-6 text-muted-foreground" />
+        <div className="wp-rise flex flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-border bg-card p-14 text-center shadow-sm">
+          <div className="flex size-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+            <FolderKanban className="size-7" />
           </div>
-          <h3 className="font-display text-lg font-semibold text-foreground">
-            No projects assigned
+          <h3 className="font-display text-lg font-bold text-foreground">
+            No Projects Assigned
           </h3>
-          <p className="max-w-sm text-sm text-muted-foreground">
-            You do not currently have any projects assigned. Contact your platform administrator
-            to associate your profile with a project.
+          <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
+            You do not currently have any projects assigned. Contact your platform administrator or delivery head to assign accounts to your profile.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <section
+          className="wp-rise grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"
+          style={{ animationDelay: "160ms" }}
+        >
           {projects.map((proj) => {
             const s = statusStyles(proj.status);
             return (
               <article
                 key={proj.id}
-                className="flex flex-col rounded-xl border border-border bg-card p-6 shadow-sm transition-colors hover:border-primary/30"
+                className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/5"
               >
-                {/* Header */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="truncate font-display text-base font-semibold text-foreground">
-                      {proj.name}
-                    </h3>
-                    <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                      <Building2 className="size-3.5 shrink-0" />
-                      <span className="truncate">{proj.clientName}</span>
-                    </p>
+                {/* Background radial sheen on hover */}
+                <span
+                  className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                  style={{
+                    background:
+                      "radial-gradient(120% 80% at 50% 120%, color-mix(in oklch, var(--primary), transparent 90%), transparent 70%)",
+                  }}
+                />
+                {/* Top accent border line */}
+                <span className="pointer-events-none absolute inset-x-6 top-0 h-px scale-x-0 bg-gradient-to-r from-transparent via-primary to-transparent opacity-0 transition-all duration-300 group-hover:scale-x-100 group-hover:opacity-100" />
+
+                <div className="relative">
+                  {/* Top card header */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 font-clock text-xs font-bold text-primary ring-1 ring-inset ring-primary/15">
+                        {proj.name.slice(0, 2).toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="truncate font-display text-base font-bold text-foreground group-hover:text-primary transition-colors">
+                          {proj.name}
+                        </h3>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                          <Building2 className="size-3.5 shrink-0" />
+                          <span className="truncate">{proj.clientName}</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-clock text-[0.6rem] font-semibold uppercase tracking-wider",
+                        s.badge
+                      )}
+                    >
+                      <span className={cn("size-1.5 rounded-full", s.dot)} />
+                      {proj.status}
+                    </span>
                   </div>
-                  <span
-                    className={cn(
-                      "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[0.62rem] font-medium uppercase tracking-wide",
-                      s.badge
-                    )}
-                  >
-                    <span className={cn("size-1.5 rounded-full", s.dot)} />
-                    {proj.status}
-                  </span>
+
+                  {/* Allocation progress strip */}
+                  <div className="mt-5 space-y-1.5">
+                    <div className="flex items-center justify-between font-clock text-[0.58rem] font-semibold uppercase tracking-[0.14em]">
+                      <span className="text-muted-foreground">Capacity / Allocation</span>
+                      <span className="text-primary tabular-nums font-bold">
+                        {proj.avgAllocation}%
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted ring-1 ring-inset ring-border/40">
+                      <div
+                        className="wp-grow h-full rounded-full bg-gradient-to-r from-primary to-chart-3"
+                        style={{ width: `${Math.min(proj.avgAllocation, 100)}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Metadata spec grid */}
+                  <dl className="mt-5 grid grid-cols-2 gap-3.5 border-t border-border/80 pt-4">
+                    <div className="space-y-1">
+                      <dt className="font-clock text-[0.56rem] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                        Timeline
+                      </dt>
+                      <dd className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                        <Calendar className="size-3.5 text-muted-foreground" />
+                        <span>
+                          {new Date(proj.startDate).toLocaleDateString(undefined, dateFmt)} →{" "}
+                          {proj.endDate
+                            ? new Date(proj.endDate).toLocaleDateString(undefined, dateFmt)
+                            : "Ongoing"}
+                        </span>
+                      </dd>
+                    </div>
+
+                    <div className="space-y-1">
+                      <dt className="font-clock text-[0.56rem] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                        Team Allocated
+                      </dt>
+                      <dd className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                        <Users className="size-3.5 text-muted-foreground" />
+                        <span className="tabular-nums">{proj.teamSize} member{proj.teamSize !== 1 ? "s" : ""}</span>
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {/* Pending / Overdue timesheets pill */}
+                  {proj.overdueTimesheets > 0 ? (
+                    <Link
+                      href={`/dashboard/approval-workspace/projects/${proj.id}?tab=overdue`}
+                      className="mt-4 flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/15"
+                    >
+                      <div className="flex items-center gap-2">
+                        <AlertTriangle className="size-4 shrink-0" />
+                        <span>{proj.overdueTimesheets} overdue timesheet{proj.overdueTimesheets > 1 ? "s" : ""}</span>
+                      </div>
+                      <span className="font-clock text-[0.6rem] uppercase tracking-wider underline">
+                        Action
+                      </span>
+                    </Link>
+                  ) : proj.pendingTimesheets > 0 ? (
+                    <Link
+                      href={`/dashboard/approval-workspace/projects/${proj.id}?tab=timesheets`}
+                      className="mt-4 flex items-center justify-between rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2 text-xs font-semibold text-warning transition-colors hover:bg-warning/15"
+                    >
+                      <div className="flex items-center gap-2">
+                        <FileClock className="size-4 shrink-0" />
+                        <span>{proj.pendingTimesheets} pending timesheet{proj.pendingTimesheets > 1 ? "s" : ""}</span>
+                      </div>
+                      <span className="font-clock text-[0.6rem] uppercase tracking-wider underline">
+                        Review
+                      </span>
+                    </Link>
+                  ) : (
+                    <div className="mt-4 flex items-center gap-2 rounded-xl border border-border/60 bg-muted/20 px-3.5 py-2 text-xs text-muted-foreground">
+                      <CheckCircle2 className="size-3.5 text-success" />
+                      <span>Timesheet submissions up to date</span>
+                    </div>
+                  )}
                 </div>
 
-                <div className="my-5 h-px bg-border" />
-
-                {/* Metadata grid */}
-                <dl className="grid grid-cols-2 gap-4">
-                  {[
-                    {
-                      label: "Start Date",
-                      icon: Calendar,
-                      value: new Date(proj.startDate).toLocaleDateString(undefined, dateFmt),
-                    },
-                    {
-                      label: "End Date",
-                      icon: Calendar,
-                      value: proj.endDate
-                        ? new Date(proj.endDate).toLocaleDateString(undefined, dateFmt)
-                        : "Ongoing",
-                    },
-                    { label: "Team Size", icon: Users, value: `${proj.teamSize} members` },
-                    { label: "Avg Allocation", icon: Percent, value: `${proj.avgAllocation}%` },
-                  ].map((m) => {
-                    const Icon = m.icon;
-                    return (
-                      <div key={m.label} className="space-y-1">
-                        <dt className="font-clock text-[0.56rem] uppercase tracking-[0.12em] text-muted-foreground">
-                          {m.label}
-                        </dt>
-                        <dd className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                          <Icon className="size-3.5 text-muted-foreground" />
-                          <span className="tabular-nums">{m.value}</span>
-                        </dd>
-                      </div>
-                    );
-                  })}
-                </dl>
-
-                {/* Pending timesheets */}
-                {proj.pendingTimesheets > 0 && (
-                  <div className="mt-5 flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
-                    <FileClock className="size-4 shrink-0" />
-                    {proj.pendingTimesheets} pending timesheet
-                    {proj.pendingTimesheets > 1 ? "s" : ""} to approve
-                  </div>
-                )}
-
-                {/* Actions */}
-                <div className="mt-6 space-y-2">
+                {/* Actions bottom bar */}
+                <div className="relative mt-6 space-y-2 border-t border-border/80 pt-4">
                   <Link
                     href={`/dashboard/approval-workspace/projects/${proj.id}`}
-                    className="group flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+                    className="group/btn flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:bg-primary/90 hover:shadow-md hover:shadow-primary/30"
                   >
-                    View Project Details
-                    <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+                    <span>View Project Workspace</span>
+                    <ArrowRight className="size-3.5 transition-transform group-hover/btn:translate-x-1" />
                   </Link>
-                  <div className="grid grid-cols-3 gap-2">
+
+                  <div className="grid grid-cols-2 gap-2">
                     <Link
                       href={`/dashboard/approval-workspace/projects/${proj.id}?tab=team`}
-                      className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/30 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/20 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                     >
                       <Users className="size-3.5" />
-                      Team
+                      <span>Team Roster</span>
                     </Link>
                     <Link
-                      href={`/dashboard/approval-workspace/projects/${proj.id}?tab=reports`}
-                      className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/30 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                      href={`/dashboard/approval-workspace/projects/${proj.id}?tab=timesheets`}
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/20 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
                     >
-                      <BarChart3 className="size-3.5" />
-                      Reports
-                    </Link>
-                    <Link
-                      href={`/dashboard/approval-workspace/resource-requests?projectId=${proj.id}`}
-                      className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/30 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                    >
-                      <UserPlus className="size-3.5" />
-                      Staff
+                      <FileClock className="size-3.5" />
+                      <span>Timesheets</span>
                     </Link>
                   </div>
                 </div>
               </article>
             );
           })}
-        </div>
+        </section>
       )}
     </div>
   );
 }
+

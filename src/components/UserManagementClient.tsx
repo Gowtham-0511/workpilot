@@ -1,19 +1,35 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
-import { upsertUser, importEmployees, bulkUpdateReportingManagers } from "../actions/admin";
+import {
+  upsertUser,
+  importEmployees,
+  bulkUpdateReportingManagers,
+  setUserActiveStatus,
+} from "../actions/admin";
 import {
   Search,
   Edit2,
   UserPlus,
   Loader2,
   UserCheck,
+  UserX,
+  Power,
   Download,
   Upload,
   FileSpreadsheet,
   CheckCircle2,
   ShieldCheck,
   Users2,
+  AlertTriangle,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  FilterX,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -61,6 +77,9 @@ const fieldLabel =
   "font-clock text-[0.6rem] uppercase tracking-[0.16em] text-muted-foreground";
 
 const MANAGER_NONE = "__none__";
+
+type SortField = "employee" | "employeeCode" | "email" | "department" | "status" | "country";
+type SortOrder = "asc" | "desc";
 
 // Status → dot + badge treatment. Kept outside render so colors stay in sync.
 function statusMeta(status: string): { dot: string; badge: string } {
@@ -110,6 +129,15 @@ export default function UserManagementClient({
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [deptFilter, setDeptFilter] = useState("ALL");
+  const [roleFilter, setRoleFilter] = useState("ALL");
+  const [countryFilter, setCountryFilter] = useState("ALL");
+
+  // Sorting & Pagination State
+  const [sortField, setSortField] = useState<SortField>("employeeCode");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+
   const [isPending, startTransition] = useTransition();
 
   // Form State
@@ -130,6 +158,18 @@ export default function UserManagementClient({
   const [bulkErrorMsg, setBulkErrorMsg] = useState("");
   const [bulkSuccessMsg, setBulkSuccessMsg] = useState("");
 
+  // Confirmation Modal State (replaces window.confirm/alert)
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean;
+    user: any | null;
+    isDeactivating: boolean;
+    error?: string;
+  }>({
+    isOpen: false,
+    user: null,
+    isDeactivating: true,
+  });
+
   const [formData, setFormData] = useState({
     employeeCode: "",
     firstName: "",
@@ -140,6 +180,7 @@ export default function UserManagementClient({
     employmentType: "FULL_TIME",
     status: "ACTIVE",
     joiningDate: new Date().toISOString().split("T")[0],
+    exitDate: "",
     isActive: true,
     countryId: countries[0]?.id || "",
     departmentId: departments[0]?.id || "",
@@ -148,23 +189,117 @@ export default function UserManagementClient({
     managerId: "",
   });
 
-  // Filtered Users
-  const filteredUsers = users.filter((user) => {
-    const fullName =
-      `${user.firstName} ${user.lastName} ${user.displayName}`.toLowerCase();
-    const matchesSearch =
-      fullName.includes(searchTerm.toLowerCase()) ||
-      user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.employeeCode.toLowerCase().includes(searchTerm.toLowerCase());
+  // Toggle Sorting
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortField(field);
+      setSortOrder("asc");
+    }
+    setCurrentPage(1);
+  };
 
-    const matchesStatus =
-      statusFilter === "ALL" || user.status === statusFilter;
-    const matchesDept = deptFilter === "ALL" || user.departmentId === deptFilter;
+  const clearAllFilters = () => {
+    setSearchTerm("");
+    setStatusFilter("ALL");
+    setDeptFilter("ALL");
+    setRoleFilter("ALL");
+    setCountryFilter("ALL");
+    setCurrentPage(1);
+  };
 
-    return matchesSearch && matchesStatus && matchesDept;
-  });
+  const hasActiveFilters =
+    searchTerm !== "" ||
+    statusFilter !== "ALL" ||
+    deptFilter !== "ALL" ||
+    roleFilter !== "ALL" ||
+    countryFilter !== "ALL";
 
-  // The employee currently open in the edit dialog (edit mode = roles only).
+  // Filtered & Sorted Users
+  const filteredUsers = React.useMemo(() => {
+    const list = users.filter((user) => {
+      const fullName =
+        `${user.firstName} ${user.lastName} ${user.displayName}`.toLowerCase();
+      const matchesSearch =
+        fullName.includes(searchTerm.toLowerCase()) ||
+        user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        user.employeeCode.toLowerCase().includes(searchTerm.toLowerCase());
+
+      const matchesStatus =
+        statusFilter === "ALL" || user.status === statusFilter;
+      const matchesDept =
+        deptFilter === "ALL" || user.departmentId === deptFilter;
+      const matchesCountry =
+        countryFilter === "ALL" || user.countryId === countryFilter;
+      const matchesRole =
+        roleFilter === "ALL" ||
+        user.userRoles?.some((ur: any) => ur.roleId === roleFilter);
+
+      return (
+        matchesSearch &&
+        matchesStatus &&
+        matchesDept &&
+        matchesCountry &&
+        matchesRole
+      );
+    });
+
+    list.sort((a, b) => {
+      let aVal = "";
+      let bVal = "";
+
+      switch (sortField) {
+        case "employee":
+          aVal = (a.displayName || `${a.firstName} ${a.lastName}`).toLowerCase();
+          bVal = (b.displayName || `${b.firstName} ${b.lastName}`).toLowerCase();
+          break;
+        case "employeeCode":
+          aVal = (a.employeeCode || "").toLowerCase();
+          bVal = (b.employeeCode || "").toLowerCase();
+          break;
+        case "email":
+          aVal = (a.email || "").toLowerCase();
+          bVal = (b.email || "").toLowerCase();
+          break;
+        case "department":
+          aVal = (a.department?.name || "").toLowerCase();
+          bVal = (b.department?.name || "").toLowerCase();
+          break;
+        case "status":
+          aVal = (a.status || "").toLowerCase();
+          bVal = (b.status || "").toLowerCase();
+          break;
+        case "country":
+          aVal = (a.country?.name || "").toLowerCase();
+          bVal = (b.country?.name || "").toLowerCase();
+          break;
+      }
+
+      if (aVal < bVal) return sortOrder === "asc" ? -1 : 1;
+      if (aVal > bVal) return sortOrder === "asc" ? 1 : -1;
+      return 0;
+    });
+
+    return list;
+  }, [
+    users,
+    searchTerm,
+    statusFilter,
+    deptFilter,
+    roleFilter,
+    countryFilter,
+    sortField,
+    sortOrder,
+  ]);
+
+  // Pagination calculation
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const validCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIndex = (validCurrentPage - 1) * pageSize;
+  const paginatedUsers = filteredUsers.slice(startIndex, startIndex + pageSize);
+
+  // The employee currently open in the edit dialog
   const editingUser = editUserId
     ? users.find((u) => u.id === editUserId)
     : null;
@@ -181,6 +316,7 @@ export default function UserManagementClient({
       employmentType: "FULL_TIME",
       status: "ACTIVE",
       joiningDate: new Date().toISOString().split("T")[0],
+      exitDate: "",
       isActive: true,
       countryId: countries[0]?.id || "",
       departmentId: departments[0]?.id || "",
@@ -209,7 +345,8 @@ export default function UserManagementClient({
       phone: user.phone || "",
       employmentType: user.employmentType,
       status: user.status,
-      joiningDate: new Date(user.joiningDate).toISOString().split("T")[0],
+      joiningDate: user.joiningDate ? new Date(user.joiningDate).toISOString().split("T")[0] : "",
+      exitDate: user.exitDate ? new Date(user.exitDate).toISOString().split("T")[0] : "",
       isActive: user.isActive,
       countryId: user.countryId,
       departmentId: user.departmentId,
@@ -220,6 +357,41 @@ export default function UserManagementClient({
     setErrorMsg("");
     setSuccessMsg("");
     setIsModalOpen(true);
+  };
+
+  const handleOpenConfirmModal = (user: any) => {
+    const isCurrentlyActive = user.isActive && user.status !== "TERMINATED";
+    setConfirmModal({
+      isOpen: true,
+      user,
+      isDeactivating: isCurrentlyActive,
+      error: undefined,
+    });
+  };
+
+  const handleExecuteStatusChange = () => {
+    if (!confirmModal.user) return;
+    const user = confirmModal.user;
+    const newActiveState = !confirmModal.isDeactivating;
+
+    startTransition(async () => {
+      const result = await setUserActiveStatus({
+        userId: user.id,
+        isActive: newActiveState,
+        status: newActiveState ? undefined : "TERMINATED",
+        exitDate: newActiveState ? null : user.exitDate || new Date().toISOString(),
+      });
+
+      if (result.success) {
+        setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+        window.location.reload();
+      } else {
+        setConfirmModal((prev) => ({
+          ...prev,
+          error: result.error || "Failed to update employee status.",
+        }));
+      }
+    });
   };
 
   const handleRoleToggle = (roleId: string) => {
@@ -300,6 +472,7 @@ export default function UserManagementClient({
       const result = await upsertUser({
         id: editUserId || undefined,
         ...formData,
+        exitDate: formData.exitDate || null,
         employmentType: formData.employmentType as any,
         status: formData.status as any,
       });
@@ -383,9 +556,12 @@ export default function UserManagementClient({
     reader.readAsText(file);
   };
 
+  const [importError, setImportError] = useState("");
+
   const handleImportSubmit = () => {
+    setImportError("");
     if (!csvFileContent) {
-      alert("Please upload a CSV file first.");
+      setImportError("Please upload a CSV file first.");
       return;
     }
 
@@ -394,7 +570,7 @@ export default function UserManagementClient({
       .map((line) => line.trim())
       .filter(Boolean);
     if (lines.length <= 1) {
-      alert("CSV contains no rows.");
+      setImportError("CSV contains no rows.");
       return;
     }
 
@@ -433,7 +609,7 @@ export default function UserManagementClient({
       if (res.success) {
         setImportReport(res);
       } else {
-        alert(res.error || "Failed to process import file.");
+        setImportError(res.error || "Failed to process import file.");
       }
     });
   };
@@ -441,23 +617,32 @@ export default function UserManagementClient({
   return (
     <div className="space-y-5">
       {/* Controls: Search, Filters & Action Buttons */}
-      <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-sm lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-sm">
+        <div className="flex flex-wrap items-center gap-3">
           {/* Search Input */}
-          <div className="relative max-w-sm flex-1">
+          <div className="relative min-w-[220px] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="text"
               placeholder="Search code, name or email…"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
               className="h-9 pl-9"
             />
           </div>
 
           {/* Department Filter */}
-          <Select value={deptFilter} onValueChange={setDeptFilter}>
-            <SelectTrigger size="sm" className="h-9 min-w-[10rem]">
+          <Select
+            value={deptFilter}
+            onValueChange={(val) => {
+              setDeptFilter(val);
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger size="sm" className="h-9 min-w-[9.5rem]">
               <SelectValue placeholder="All Departments" />
             </SelectTrigger>
             <SelectContent>
@@ -470,9 +655,59 @@ export default function UserManagementClient({
             </SelectContent>
           </Select>
 
+          {/* Role Filter */}
+          {!hideRoles && (
+            <Select
+              value={roleFilter}
+              onValueChange={(val) => {
+                setRoleFilter(val);
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger size="sm" className="h-9 min-w-[8.5rem]">
+                <SelectValue placeholder="All Roles" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Roles</SelectItem>
+                {roles.map((role) => (
+                  <SelectItem key={role.id} value={role.id}>
+                    {role.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
+          {/* Country Filter */}
+          <Select
+            value={countryFilter}
+            onValueChange={(val) => {
+              setCountryFilter(val);
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger size="sm" className="h-9 min-w-[8.5rem]">
+              <SelectValue placeholder="All Countries" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All Countries</SelectItem>
+              {countries.map((country) => (
+                <SelectItem key={country.id} value={country.id}>
+                  {country.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
           {/* Status Filter */}
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger size="sm" className="h-9 min-w-[9rem]">
+          <Select
+            value={statusFilter}
+            onValueChange={(val) => {
+              setStatusFilter(val);
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger size="sm" className="h-9 min-w-[8.5rem]">
               <SelectValue placeholder="All Statuses" />
             </SelectTrigger>
             <SelectContent>
@@ -483,56 +718,96 @@ export default function UserManagementClient({
               <SelectItem value="TERMINATED">Terminated</SelectItem>
             </SelectContent>
           </Select>
-        </div>
 
-        <div className="flex items-center gap-2 self-end lg:self-center">
-          {isFinanceView && selectedUserIds.length > 0 && (
+          {/* Reset Filters */}
+          {hasActiveFilters && (
             <Button
-              variant="default"
+              variant="ghost"
               size="sm"
-              className="bg-violet-600 hover:bg-violet-700 text-white"
-              onClick={() => {
-                setBulkManagerId(MANAGER_NONE);
-                setBulkErrorMsg("");
-                setBulkSuccessMsg("");
-                setIsBulkModalOpen(true);
-              }}
+              onClick={clearAllFilters}
+              className="h-9 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              title="Reset all filters"
             >
-              <Users2 className="size-4 mr-1.5" />
-              Bulk Edit Manager ({selectedUserIds.length})
+              <FilterX className="size-3.5 mr-1" />
+              Reset
             </Button>
           )}
-          {!isFinanceView && (
+
+          {/* Action Buttons */}
+          <div className="flex items-center gap-2 ml-auto">
+            {isFinanceView && selectedUserIds.length > 0 && (
+              <Button
+                variant="default"
+                size="sm"
+                className="bg-violet-600 hover:bg-violet-700 text-white"
+                onClick={() => {
+                  setBulkManagerId(MANAGER_NONE);
+                  setBulkErrorMsg("");
+                  setBulkSuccessMsg("");
+                  setIsBulkModalOpen(true);
+                }}
+              >
+                <Users2 className="size-4 mr-1.5" />
+                Bulk Edit Manager ({selectedUserIds.length})
+              </Button>
+            )}
+            {!isFinanceView && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsImportModalOpen(true)}
+                title="Import from CSV"
+              >
+                <Upload className="size-3.5 mr-1" /> Import
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setIsImportModalOpen(true)}
-              title="Import from CSV"
+              onClick={exportToCSV}
+              title="Export list to CSV"
             >
-              <Upload /> Import
+              <Download className="size-3.5 mr-1" /> Export
             </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={exportToCSV}
-            title="Export list to CSV"
-          >
-            <Download /> Export
-          </Button>
-          {!isFinanceView && (
             <Button size="sm" onClick={openAddModal}>
-              <UserPlus /> Add Employee
+              <UserPlus className="size-3.5 mr-1" /> Add Employee
             </Button>
-          )}
+          </div>
         </div>
       </div>
 
-      {/* Result count */}
-      <p className="px-1 font-clock text-[0.66rem] uppercase tracking-[0.16em] text-muted-foreground">
-        {filteredUsers.length}{" "}
-        {filteredUsers.length === 1 ? "employee" : "employees"}
-      </p>
+      {/* Results & Sorting Header Meta */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between px-1 gap-2">
+        <p className="font-clock text-[0.66rem] uppercase tracking-[0.16em] text-muted-foreground">
+          Showing {filteredUsers.length === 0 ? 0 : startIndex + 1}–
+          {Math.min(startIndex + pageSize, filteredUsers.length)} of {filteredUsers.length}{" "}
+          {filteredUsers.length === 1 ? "employee" : "employees"}
+          {filteredUsers.length !== users.length && ` (filtered from ${users.length} total)`}
+        </p>
+
+        <div className="flex items-center gap-2">
+          <span className="font-clock text-[0.6rem] uppercase tracking-[0.16em] text-muted-foreground">
+            Per page:
+          </span>
+          <Select
+            value={String(pageSize)}
+            onValueChange={(val) => {
+              setPageSize(Number(val));
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger size="sm" className="h-7 w-[70px] text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="10">10</SelectItem>
+              <SelectItem value="25">25</SelectItem>
+              <SelectItem value="50">50</SelectItem>
+              <SelectItem value="100">100</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
 
       {/* Users Table */}
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
@@ -544,24 +819,84 @@ export default function UserManagementClient({
                   <TableHead className="w-[40px] px-4">
                     <Checkbox
                       checked={
-                        filteredUsers.length > 0 &&
-                        filteredUsers.every((u) => selectedUserIds.includes(u.id))
+                        paginatedUsers.length > 0 &&
+                        paginatedUsers.every((u) => selectedUserIds.includes(u.id))
                       }
                       onCheckedChange={toggleSelectAllUsers}
                     />
                   </TableHead>
                 )}
                 <TableHead className="font-clock text-[0.62rem] uppercase tracking-[0.14em] text-muted-foreground">
-                  Employee
+                  <button
+                    type="button"
+                    onClick={() => handleSort("employee")}
+                    className="inline-flex items-center gap-1.5 font-semibold text-foreground/85 hover:text-foreground transition-colors group"
+                  >
+                    Employee
+                    {sortField === "employee" ? (
+                      sortOrder === "asc" ? (
+                        <ArrowUp className="size-3 text-primary" />
+                      ) : (
+                        <ArrowDown className="size-3 text-primary" />
+                      )
+                    ) : (
+                      <ArrowUpDown className="size-3 opacity-40 group-hover:opacity-100" />
+                    )}
+                  </button>
                 </TableHead>
                 <TableHead className="font-clock text-[0.62rem] uppercase tracking-[0.14em] text-muted-foreground">
-                  Contact
+                  <button
+                    type="button"
+                    onClick={() => handleSort("email")}
+                    className="inline-flex items-center gap-1.5 font-semibold text-foreground/85 hover:text-foreground transition-colors group"
+                  >
+                    Contact
+                    {sortField === "email" ? (
+                      sortOrder === "asc" ? (
+                        <ArrowUp className="size-3 text-primary" />
+                      ) : (
+                        <ArrowDown className="size-3 text-primary" />
+                      )
+                    ) : (
+                      <ArrowUpDown className="size-3 opacity-40 group-hover:opacity-100" />
+                    )}
+                  </button>
                 </TableHead>
                 <TableHead className="font-clock text-[0.62rem] uppercase tracking-[0.14em] text-muted-foreground">
-                  Department &amp; Role
+                  <button
+                    type="button"
+                    onClick={() => handleSort("department")}
+                    className="inline-flex items-center gap-1.5 font-semibold text-foreground/85 hover:text-foreground transition-colors group"
+                  >
+                    Department &amp; Role
+                    {sortField === "department" ? (
+                      sortOrder === "asc" ? (
+                        <ArrowUp className="size-3 text-primary" />
+                      ) : (
+                        <ArrowDown className="size-3 text-primary" />
+                      )
+                    ) : (
+                      <ArrowUpDown className="size-3 opacity-40 group-hover:opacity-100" />
+                    )}
+                  </button>
                 </TableHead>
                 <TableHead className="font-clock text-[0.62rem] uppercase tracking-[0.14em] text-muted-foreground">
-                  Status
+                  <button
+                    type="button"
+                    onClick={() => handleSort("status")}
+                    className="inline-flex items-center gap-1.5 font-semibold text-foreground/85 hover:text-foreground transition-colors group"
+                  >
+                    Status
+                    {sortField === "status" ? (
+                      sortOrder === "asc" ? (
+                        <ArrowUp className="size-3 text-primary" />
+                      ) : (
+                        <ArrowDown className="size-3 text-primary" />
+                      )
+                    ) : (
+                      <ArrowUpDown className="size-3 opacity-40 group-hover:opacity-100" />
+                    )}
+                  </button>
                 </TableHead>
                 <TableHead className="text-right font-clock text-[0.62rem] uppercase tracking-[0.14em] text-muted-foreground">
                   Actions
@@ -569,7 +904,7 @@ export default function UserManagementClient({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredUsers.length === 0 ? (
+              {paginatedUsers.length === 0 ? (
                 <TableRow className="hover:bg-transparent">
                   <TableCell
                     colSpan={isFinanceView ? 6 : 5}
@@ -587,13 +922,14 @@ export default function UserManagementClient({
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredUsers.map((user) => {
+                paginatedUsers.map((user) => {
                   const rolesText = user.userRoles
                     ?.map((ur: any) => ur.role?.name)
                     .join(", ");
                   const meta = statusMeta(user.status);
+                  const isDeactivated = !user.isActive || user.status === "TERMINATED";
                   return (
-                    <TableRow key={user.id} className="border-border">
+                    <TableRow key={user.id} className="border-border hover:bg-muted/20">
                       {isFinanceView && (
                         <TableCell className="px-4 py-3 align-middle">
                           <Checkbox
@@ -639,27 +975,50 @@ export default function UserManagementClient({
                         </div>
                       </TableCell>
                       <TableCell className="py-3">
-                        <Badge
-                          variant="outline"
-                          className={cn("gap-1.5", meta.badge)}
-                        >
-                          <span
-                            className={cn(
-                              "size-1.5 rounded-full",
-                              meta.dot
-                            )}
-                          />
-                          {user.status}
-                        </Badge>
+                        <div className="flex flex-col gap-1">
+                          <Badge
+                            variant="outline"
+                            className={cn("gap-1.5 w-fit", meta.badge)}
+                          >
+                            <span
+                              className={cn(
+                                "size-1.5 rounded-full",
+                                meta.dot
+                              )}
+                            />
+                            {user.status}
+                          </Badge>
+                          {user.exitDate && (
+                            <span className="font-clock text-[0.62rem] text-muted-foreground">
+                              Exit: {new Date(user.exitDate).toISOString().split("T")[0]}
+                            </span>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="py-3">
-                        <div className="flex items-center justify-end">
+                        <div className="flex items-center justify-end gap-1.5">
                           <Button
                             variant="outline"
                             size="sm"
                             onClick={() => openEditModal(user)}
                           >
-                            <Edit2 /> {isFinanceView ? "Edit Manager" : hideRoles ? "Edit Profile" : "Edit Roles"}
+                            <Edit2 className="size-3.5 mr-1" /> {hideRoles ? "Edit Profile" : "Edit Roles"}
+                          </Button>
+                          <Button
+                            variant={isDeactivated ? "outline" : "ghost"}
+                            size="sm"
+                            className={cn(
+                              "h-8 px-2 text-xs",
+                              isDeactivated
+                                ? "text-success hover:text-success hover:bg-success/10"
+                                : "text-destructive hover:text-destructive hover:bg-destructive/10"
+                            )}
+                            title={isDeactivated ? "Reactivate employee" : "Deactivate / Terminate employee"}
+                            onClick={() => handleOpenConfirmModal(user)}
+                            disabled={isPending}
+                          >
+                            <Power className="size-3.5 mr-1" />
+                            {isDeactivated ? "Reactivate" : "Deactivate"}
                           </Button>
                         </div>
                       </TableCell>
@@ -670,6 +1029,88 @@ export default function UserManagementClient({
             </TableBody>
           </Table>
         </div>
+
+        {/* Pagination Footer */}
+        {filteredUsers.length > 0 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-border px-4 py-3 bg-muted/20">
+            <div className="text-xs text-muted-foreground">
+              Page <span className="font-semibold text-foreground">{validCurrentPage}</span> of{" "}
+              <span className="font-semibold text-foreground">{totalPages}</span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 w-8 p-0"
+                onClick={() => setCurrentPage(1)}
+                disabled={validCurrentPage <= 1}
+                title="First Page"
+              >
+                <ChevronsLeft className="size-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 w-8 p-0"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={validCurrentPage <= 1}
+                title="Previous Page"
+              >
+                <ChevronLeft className="size-4" />
+              </Button>
+
+              {/* Page numbers preview */}
+              <div className="flex items-center gap-1 mx-1">
+                {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                  let pageNum = validCurrentPage;
+                  if (totalPages <= 5) {
+                    pageNum = i + 1;
+                  } else if (validCurrentPage <= 3) {
+                    pageNum = i + 1;
+                  } else if (validCurrentPage >= totalPages - 2) {
+                    pageNum = totalPages - 4 + i;
+                  } else {
+                    pageNum = validCurrentPage - 2 + i;
+                  }
+
+                  return (
+                    <Button
+                      key={pageNum}
+                      variant={validCurrentPage === pageNum ? "default" : "outline"}
+                      size="sm"
+                      className="h-8 w-8 p-0 text-xs"
+                      onClick={() => setCurrentPage(pageNum)}
+                    >
+                      {pageNum}
+                    </Button>
+                  );
+                })}
+              </div>
+
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 w-8 p-0"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={validCurrentPage >= totalPages}
+                title="Next Page"
+              >
+                <ChevronRight className="size-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 w-8 p-0"
+                onClick={() => setCurrentPage(totalPages)}
+                disabled={validCurrentPage >= totalPages}
+                title="Last Page"
+              >
+                <ChevronsRight className="size-4" />
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Add & Edit Modal */}
@@ -682,11 +1123,11 @@ export default function UserManagementClient({
               ) : (
                 <UserCheck className="size-5 text-primary" />
               )}
-              {editUserId ? (isFinanceView ? "Edit reporting manager" : hideRoles ? "Edit employee profile" : "Edit portal roles") : "Create employee profile"}
+              {editUserId ? (hideRoles ? "Edit employee profile" : "Edit portal roles") : "Create employee profile"}
             </DialogTitle>
             <DialogDescription>
               {editUserId
-                ? (isFinanceView ? "Change the reporting line for this employee." : hideRoles ? "Update designating info and reporting managers." : "Update which portal roles this employee can access.")
+                ? (hideRoles ? "Update profile information, reporting line, and exit date." : "Update which portal roles this employee can access.")
                 : "Provision a new employee with department, designation, and portal roles."}
             </DialogDescription>
           </DialogHeader>
@@ -710,7 +1151,162 @@ export default function UserManagementClient({
               )}
 
               {(!editUserId || hideRoles) && (
-                isFinanceView ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Employee Code *</Label>
+                    <Input
+                      required
+                      disabled={!!editUserId}
+                      value={formData.employeeCode}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          employeeCode: e.target.value,
+                        }))
+                      }
+                      placeholder="EMP001"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Email Address *</Label>
+                    <Input
+                      type="email"
+                      required
+                      disabled={!!editUserId}
+                      value={formData.email}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          email: e.target.value,
+                        }))
+                      }
+                      placeholder="employee@workpilot.com"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>First Name *</Label>
+                    <Input
+                      required
+                      value={formData.firstName}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          firstName: e.target.value,
+                        }))
+                      }
+                      placeholder="John"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Last Name *</Label>
+                    <Input
+                      required
+                      value={formData.lastName}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          lastName: e.target.value,
+                        }))
+                      }
+                      placeholder="Doe"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Display Name *</Label>
+                    <Input
+                      required
+                      value={formData.displayName}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          displayName: e.target.value,
+                        }))
+                      }
+                      placeholder="John Doe"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Phone Number</Label>
+                    <Input
+                      value={formData.phone}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          phone: e.target.value,
+                        }))
+                      }
+                      placeholder="+91 99999 99999"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Operating Country *</Label>
+                    <Select
+                      value={formData.countryId}
+                      onValueChange={(v) =>
+                        setFormData((prev) => ({ ...prev, countryId: v }))
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select country" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {countries.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name} ({c.code})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Department *</Label>
+                    <Select
+                      value={formData.departmentId}
+                      onValueChange={(v) =>
+                        setFormData((prev) => ({ ...prev, departmentId: v }))
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select department" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {departments.map((d) => (
+                          <SelectItem key={d.id} value={d.id}>
+                            {d.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Designation *</Label>
+                    <Select
+                      value={formData.designationId}
+                      onValueChange={(v) =>
+                        setFormData((prev) => ({ ...prev, designationId: v }))
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select designation" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {designations.map((des) => (
+                          <SelectItem key={des.id} value={des.id}>
+                            {des.name} (L{des.level})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
                   <div className="space-y-1.5">
                     <Label className={fieldLabel}>Reporting Manager</Label>
                     <Select
@@ -739,247 +1335,76 @@ export default function UserManagementClient({
                       </SelectContent>
                     </Select>
                   </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>Employee Code *</Label>
-                      <Input
-                        required
-                        disabled={!!editUserId}
-                        value={formData.employeeCode}
-                        onChange={(e) =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            employeeCode: e.target.value,
-                          }))
-                        }
-                        placeholder="EMP001"
-                      />
-                    </div>
 
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>Email Address *</Label>
-                      <Input
-                        type="email"
-                        required
-                        disabled={!!editUserId}
-                        value={formData.email}
-                        onChange={(e) =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            email: e.target.value,
-                          }))
-                        }
-                        placeholder="employee@workpilot.com"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>First Name *</Label>
-                      <Input
-                        required
-                        value={formData.firstName}
-                        onChange={(e) =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            firstName: e.target.value,
-                          }))
-                        }
-                        placeholder="John"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>Last Name *</Label>
-                      <Input
-                        required
-                        value={formData.lastName}
-                        onChange={(e) =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            lastName: e.target.value,
-                          }))
-                        }
-                        placeholder="Doe"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>Display Name *</Label>
-                      <Input
-                        required
-                        value={formData.displayName}
-                        onChange={(e) =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            displayName: e.target.value,
-                          }))
-                        }
-                        placeholder="John Doe"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>Phone Number</Label>
-                      <Input
-                        value={formData.phone}
-                        onChange={(e) =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            phone: e.target.value,
-                          }))
-                        }
-                        placeholder="+91 99999 99999"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>Operating Country *</Label>
-                      <Select
-                        value={formData.countryId}
-                        onValueChange={(v) =>
-                          setFormData((prev) => ({ ...prev, countryId: v }))
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Select country" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {countries.map((c) => (
-                            <SelectItem key={c.id} value={c.id}>
-                              {c.name} ({c.code})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>Department *</Label>
-                      <Select
-                        value={formData.departmentId}
-                        onValueChange={(v) =>
-                          setFormData((prev) => ({ ...prev, departmentId: v }))
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Select department" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {departments.map((d) => (
-                            <SelectItem key={d.id} value={d.id}>
-                              {d.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>Designation *</Label>
-                      <Select
-                        value={formData.designationId}
-                        onValueChange={(v) =>
-                          setFormData((prev) => ({ ...prev, designationId: v }))
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Select designation" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {designations.map((des) => (
-                            <SelectItem key={des.id} value={des.id}>
-                              {des.name} (L{des.level})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>Reporting Manager</Label>
-                      <Select
-                        value={formData.managerId || MANAGER_NONE}
-                        onValueChange={(v) =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            managerId: v === MANAGER_NONE ? "" : v,
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="No Manager / Bench" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value={MANAGER_NONE}>
-                            No Manager / Bench
-                          </SelectItem>
-                          {users
-                            .filter((u) => u.id !== editUserId)
-                            .map((u) => (
-                              <SelectItem key={u.id} value={u.id}>
-                                {u.displayName} ({u.employeeCode})
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>Employment Type</Label>
-                      <Select
-                        value={formData.employmentType}
-                        onValueChange={(v) =>
-                          setFormData((prev) => ({ ...prev, employmentType: v }))
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="FULL_TIME">Full Time</SelectItem>
-                          <SelectItem value="PART_TIME">Part Time</SelectItem>
-                          <SelectItem value="CONTRACT">Contract</SelectItem>
-                          <SelectItem value="INTERN">Intern</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>Employee Status</Label>
-                      <Select
-                        value={formData.status}
-                        onValueChange={(v) =>
-                          setFormData((prev) => ({ ...prev, status: v }))
-                        }
-                      >
-                        <SelectTrigger className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="ACTIVE">Active</SelectItem>
-                          <SelectItem value="INACTIVE">Inactive</SelectItem>
-                          <SelectItem value="ON_LEAVE">On Leave</SelectItem>
-                          <SelectItem value="TERMINATED">Terminated</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className={fieldLabel}>Joining Date</Label>
-                      <Input
-                        type="date"
-                        value={formData.joiningDate}
-                        onChange={(e) =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            joiningDate: e.target.value,
-                          }))
-                        }
-                      />
-                    </div>
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Employment Type</Label>
+                    <Select
+                      value={formData.employmentType}
+                      onValueChange={(v) =>
+                        setFormData((prev) => ({ ...prev, employmentType: v }))
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="FULL_TIME">Full Time</SelectItem>
+                        <SelectItem value="PART_TIME">Part Time</SelectItem>
+                        <SelectItem value="CONTRACT">Contract</SelectItem>
+                        <SelectItem value="INTERN">Intern</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
-                )
+
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Employee Status</Label>
+                    <Select
+                      value={formData.status}
+                      onValueChange={(v) =>
+                        setFormData((prev) => ({ ...prev, status: v }))
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ACTIVE">Active</SelectItem>
+                        <SelectItem value="INACTIVE">Inactive</SelectItem>
+                        <SelectItem value="ON_LEAVE">On Leave</SelectItem>
+                        <SelectItem value="TERMINATED">Terminated</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Joining Date *</Label>
+                    <Input
+                      type="date"
+                      required
+                      value={formData.joiningDate}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          joiningDate: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className={fieldLabel}>Exit Date (Optional)</Label>
+                    <Input
+                      type="date"
+                      value={formData.exitDate}
+                      onChange={(e) =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          exitDate: e.target.value,
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
               )}
 
               {/* Roles Selector */}
@@ -1231,6 +1656,90 @@ export default function UserManagementClient({
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Status Confirmation Popup Dialog */}
+      <Dialog
+        open={confirmModal.isOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirmModal((prev) => ({ ...prev, isOpen: false, error: undefined }));
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <div className="flex items-center gap-3">
+              <div
+                className={cn(
+                  "flex size-10 items-center justify-center rounded-full ring-1",
+                  confirmModal.isDeactivating
+                    ? "bg-destructive/10 text-destructive ring-destructive/20"
+                    : "bg-success/10 text-success ring-success/20"
+                )}
+              >
+                {confirmModal.isDeactivating ? (
+                  <AlertTriangle className="size-5" />
+                ) : (
+                  <UserCheck className="size-5" />
+                )}
+              </div>
+              <div>
+                <DialogTitle className="font-display text-base font-semibold">
+                  {confirmModal.isDeactivating
+                    ? "Deactivate Employee"
+                    : "Reactivate Employee"}
+                </DialogTitle>
+                <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
+                  {confirmModal.user?.displayName} ({confirmModal.user?.employeeCode})
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2 text-sm text-foreground">
+            {confirmModal.isDeactivating ? (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Are you sure you want to deactivate <strong className="text-foreground">{confirmModal.user?.displayName}</strong>?
+                This will set their status to <Badge variant="outline" className="border-destructive/30 bg-destructive/10 text-destructive font-mono text-[10px] px-1 py-0">TERMINATED</Badge> and record an exit date.
+              </p>
+            ) : (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Are you sure you want to reactivate <strong className="text-foreground">{confirmModal.user?.displayName}</strong>?
+                This will set their status to <Badge variant="outline" className="border-success/30 bg-success/10 text-success font-mono text-[10px] px-1 py-0">ACTIVE</Badge> and restore portal access.
+              </p>
+            )}
+
+            {confirmModal.error && (
+              <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {confirmModal.error}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirmModal((prev) => ({ ...prev, isOpen: false }))}
+              disabled={isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={confirmModal.isDeactivating ? "destructive" : "default"}
+              className={cn(!confirmModal.isDeactivating && "bg-success hover:bg-success/90 text-white")}
+              onClick={handleExecuteStatusChange}
+              disabled={isPending}
+            >
+              {isPending && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
+              {confirmModal.isDeactivating ? "Confirm Deactivation" : "Confirm Reactivation"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
