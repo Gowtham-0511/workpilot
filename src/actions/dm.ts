@@ -1,5 +1,7 @@
 "use server";
 
+import { loadPendingTimesheets, actOnTimesheet, requireTimesheetApprovalAccess } from "../lib/timesheets/approvalService";
+import { activeProjectLeadershipScope } from "../lib/projects/repository";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
 import { revalidatePath } from "next/cache";
@@ -40,14 +42,13 @@ const ReleaseResourceSchema = z.object({
  */
 export async function getDMDashboardData(dmId: string) {
   try {
-    const authorizedUser = await requireActionAccess("approvals");
+    const authorizedUser = await requireTimesheetApprovalAccess();
     if (dmId !== authorizedUser.id) throw new Error("Forbidden");
 
     // 1. Get assigned projects
     const projects = await prisma.project.findMany({
       where: {
-        deliveryManagerId: dmId,
-        isActive: true,
+        ...activeProjectLeadershipScope(dmId),
       },
     });
 
@@ -164,17 +165,16 @@ export async function getDMDashboardData(dmId: string) {
 }
 
 /**
- * Get all projects assigned to the Delivery Manager
+ * Get all projects led by the Project Manager or Delivery Manager
  */
 export async function getDMProjects(dmId: string) {
   try {
-    const authorizedUser = await requireActionAccess("approvals");
+    const authorizedUser = await requireTimesheetApprovalAccess();
     if (dmId !== authorizedUser.id) throw new Error("Forbidden");
 
     const projects = await prisma.project.findMany({
       where: {
-        deliveryManagerId: dmId,
-        isActive: true,
+        ...activeProjectLeadershipScope(dmId),
       },
       include: {
         client: true,
@@ -256,14 +256,13 @@ export async function getDMProjects(dmId: string) {
  */
 export async function getDMProjectDetails(projectId: string, dmId: string) {
   try {
-    const authorizedUser = await requireActionAccess("approvals");
+    const authorizedUser = await requireTimesheetApprovalAccess();
     if (dmId !== authorizedUser.id) throw new Error("Forbidden");
 
     const project = await prisma.project.findFirst({
       where: {
         id: projectId,
-        deliveryManagerId: dmId,
-        isActive: true,
+        ...activeProjectLeadershipScope(dmId),
       },
       include: {
         client: true,
@@ -289,7 +288,12 @@ export async function getDMProjectDetails(projectId: string, dmId: string) {
  */
 export async function getDMProjectTeam(projectId: string) {
   try {
-    await requireActionAccess("approvals");
+    const user = await requireTimesheetApprovalAccess();
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, ...activeProjectLeadershipScope(user.id) },
+      select: { id: true },
+    });
+    if (!project) throw new Error("Project not found or access denied.");
 
     const allocations = await prisma.employeeAllocation.findMany({
       where: {
@@ -334,68 +338,10 @@ export async function getDMProjectTeam(projectId: string) {
  */
 export async function getPendingApprovals(dmId: string, projectIdFilter?: string, employeeIdFilter?: string) {
   try {
-    const authorizedUser = await requireActionAccess("approvals");
+    const authorizedUser = await requireTimesheetApprovalAccess();
     if (dmId !== authorizedUser.id) throw new Error("Forbidden");
-
-    // 1. Get all projects managed by this DM
-    const projects = await prisma.project.findMany({
-      where: {
-        deliveryManagerId: dmId,
-        isActive: true,
-      },
-      select: { id: true },
-    });
-    const dmProjectIds = projects.map(p => p.id);
-
-    // Apply project filter if requested
-    const targetProjectIds = projectIdFilter ? [projectIdFilter] : dmProjectIds;
-
-    // 2. Fetch SUBMITTED timesheet headers containing entries for target project(s)
-    // Exclude the DM's own timesheet (self-approval prohibited; routed to DM's reporting manager)
-    const timesheets = await prisma.timesheetHeader.findMany({
-      where: {
-        status: TimesheetStatus.SUBMITTED,
-        isActive: true,
-        employeeId: {
-          not: dmId,
-          ...(employeeIdFilter ? { equals: employeeIdFilter } : {}),
-        },
-        days: {
-          some: {
-            isActive: true,
-            entries: {
-              some: {
-                projectId: { in: targetProjectIds },
-                approvalStatus: ApprovalStatus.PENDING,
-                isActive: true,
-              },
-            },
-          },
-        },
-      },
-      include: {
-        employee: {
-          include: {
-            designation: true,
-          },
-        },
-        days: {
-          where: { isActive: true },
-          include: {
-            entries: {
-              where: { isActive: true },
-              include: {
-                project: true,
-                projectActivity: true,
-              },
-            },
-          },
-        },
-      },
-      orderBy: {
-        weekStart: "desc",
-      },
-    });
+    const timesheets = await loadPendingTimesheets(dmId, projectIdFilter, employeeIdFilter);
+    const targetProjectIds = [...new Set(timesheets.flatMap(header => header.days.flatMap(day => day.entries.map(entry => entry.projectId))))];
 
     // Format rows and aggregate hours for the matched project(s)
     const results = timesheets.map(t => {
@@ -404,7 +350,7 @@ export async function getPendingApprovals(dmId: string, projectIdFilter?: string
 
       t.days.forEach(d => {
         d.entries.forEach(e => {
-          if (e.projectId && targetProjectIds.includes(e.projectId)) {
+          if (targetProjectIds.includes(e.projectId)) {
             if (!projectsList.includes(e.project?.name || "")) {
               projectsList.push(e.project?.name || "");
             }
@@ -471,14 +417,13 @@ export async function getPendingApprovals(dmId: string, projectIdFilter?: string
  */
 export async function getDMOverdueTimesheets(dmId: string, projectIdFilter?: string, employeeIdFilter?: string) {
   try {
-    const authorizedUser = await requireActionAccess("approvals");
+    const authorizedUser = await requireTimesheetApprovalAccess();
     if (dmId !== authorizedUser.id) throw new Error("Forbidden");
 
     // 1. Get projects managed by DM
     const projects = await prisma.project.findMany({
       where: {
-        deliveryManagerId: dmId,
-        isActive: true,
+        ...activeProjectLeadershipScope(dmId),
         ...(projectIdFilter ? { id: projectIdFilter } : {}),
       },
       select: {
@@ -728,122 +673,17 @@ export async function sendDMOverdueReminder(data: {
 /**
  * Approve or Reject a Timesheet Header or Specific Entry
  */
-export async function submitTimesheetApproval(
-  timesheetId: string,
-  approverId: string,
-  action: "APPROVE" | "REJECT" | "RETURN",
-  comments?: string,
-  entryId?: string // Optional specific entry ID
-) {
+export async function submitTimesheetApproval(timesheetId: string, approverId: string, action: "APPROVE" | "REJECT" | "RETURN", comments?: string, entryId?: string) {
   try {
-    const authorizedUser = await requireActionAccess("approvals");
-    if (approverId !== authorizedUser.id) throw new Error("Forbidden");
-
-    const statusVal = action === "APPROVE" ? ApprovalStatus.APPROVED : ApprovalStatus.REJECTED;
-    const headerStatusVal =
-      action === "APPROVE"
-        ? TimesheetStatus.APPROVED
-        : action === "REJECT"
-        ? TimesheetStatus.REJECTED
-        : TimesheetStatus.RETURNED;
-
-    await prisma.$transaction(async (tx) => {
-      if (entryId) {
-        // 1. Update specific entry status
-        await tx.timesheetEntry.update({
-          where: { id: entryId },
-          data: { approvalStatus: statusVal },
-        });
-
-        // 2. Create TimesheetApproval record for the entry
-        await tx.timesheetApproval.create({
-          data: {
-            timesheetEntryId: entryId,
-            approverId,
-            status: statusVal,
-            comments,
-            approvedAt: new Date(),
-          },
-        });
-
-        // 3. Optional: update header status if all entries are approved or rejected
-        const entry = await tx.timesheetEntry.findUnique({
-          where: { id: entryId },
-          include: {
-            day: {
-              include: {
-                timesheet: {
-                  include: {
-                    days: {
-                      include: {
-                        entries: true,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        });
-
-        if (entry) {
-          const header = entry.day.timesheet;
-          const allEntries: any[] = [];
-          header.days.forEach(d => allEntries.push(...d.entries));
-
-          const allApproved = allEntries.every(e => e.approvalStatus === ApprovalStatus.APPROVED);
-          const anyRejected = allEntries.some(e => e.approvalStatus === ApprovalStatus.REJECTED);
-
-          let nextHeaderStatus: TimesheetStatus = TimesheetStatus.PARTIALLY_APPROVED;
-          if (allApproved) {
-            nextHeaderStatus = TimesheetStatus.APPROVED;
-          } else if (anyRejected) {
-            nextHeaderStatus = TimesheetStatus.REJECTED;
-          }
-
-          await tx.timesheetHeader.update({
-            where: { id: header.id },
-            data: { status: nextHeaderStatus },
-          });
-        }
-      } else {
-        // Approve / Reject / Return entire Timesheet Header
-        await tx.timesheetHeader.update({
-          where: { id: timesheetId },
-          data: {
-            status: headerStatusVal,
-          },
-        });
-
-        // Update all individual entries to match
-        const days = await tx.timesheetDay.findMany({
-          where: { timesheetId, isActive: true },
-          select: { id: true },
-        });
-        const dayIds = days.map(d => d.id);
-
-        await tx.timesheetEntry.updateMany({
-          where: { dayId: { in: dayIds }, isActive: true },
-          data: { approvalStatus: statusVal },
-        });
-
-        // Record header approval log
-        await tx.timesheetApproval.create({
-          data: {
-            timesheetHeaderId: timesheetId,
-            approverId,
-            status: statusVal,
-            comments,
-            approvedAt: new Date(),
-          },
-        });
-      }
-    });
-
+    const user = await requireTimesheetApprovalAccess();
+    if (user.id !== approverId) throw new Error("Forbidden");
+    await actOnTimesheet(timesheetId, user.id, action, comments, entryId);
     revalidatePath("/dashboard/approval-workspace/approvals");
+    revalidatePath("/dashboard/approvals");
+    revalidatePath("/dashboard/employee/timesheets");
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error: unknown) {
+    return { success: false, error: error instanceof Error ? error.message : "Failed to process timesheet." };
   }
 }
 

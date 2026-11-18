@@ -8,12 +8,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const isDMOrAdmin = user.userRoles.some(
-    ur => ur.role.name.toLowerCase() === "delivery manager" || ur.role.name.toLowerCase() === "admin"
-  );
-  if (!isDMOrAdmin) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+
 
   const url = new URL(request.url);
   const projectId = url.searchParams.get("projectId") || undefined;

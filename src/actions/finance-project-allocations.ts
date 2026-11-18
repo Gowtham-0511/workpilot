@@ -1,5 +1,8 @@
 "use server";
 
+import { loadWorkflowCatalog } from "../lib/workflows/service";
+import { validateWorkflowSelection } from "../lib/workflows/repository";
+import type { WorkflowOption } from "../lib/workflows/rules";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
 import { revalidatePath } from "next/cache";
@@ -15,6 +18,7 @@ import {
 import { scaleAllocationsTo100 } from "../lib/finance/allocationScaling";
 
 export interface FinanceProjectMember {
+  approvalWorkflowId?: string | null;
   allocationId: string | null;
   memberId: string;
   userId: string;
@@ -24,6 +28,10 @@ export interface FinanceProjectMember {
 }
 
 export interface FinanceProjectRow {
+  projectManagerId?: string | null;
+  employeeCountries?: Record<string, string>;
+  approvalWorkflowId?: string | null;
+  workflowOptions?: WorkflowOption[];
   id: string;
   projectCode: string;
   name: string;
@@ -42,7 +50,7 @@ export async function getFinanceProjects(): Promise<
   try {
     await requireActionAccess("finance");
 
-    const [projects, allUsers, allProjectAllocations] = await Promise.all([
+    const [projects, allUsers, allProjectAllocations, workflowCatalog] = await Promise.all([
       prisma.project.findMany({
         where: { isActive: true },
         include: {
@@ -57,19 +65,20 @@ export async function getFinanceProjects(): Promise<
           },
           allocations: {
             where: { isActive: true, allocationStatus: AllocationStatus.PROJECT },
-            select: { id: true, employeeId: true, allocationPercentage: true },
+            select: { id: true, employeeId: true, allocationPercentage: true, approvalWorkflowId: true },
           },
         },
         orderBy: { projectCode: "asc" },
       }),
       prisma.user.findMany({
         where: { isActive: true },
-        select: { id: true, displayName: true, firstName: true, lastName: true },
+        select: { id: true, displayName: true, firstName: true, lastName: true, country: { select: { code: true } } },
       }),
       prisma.employeeAllocation.findMany({
         where: { isActive: true, allocationStatus: AllocationStatus.PROJECT },
         select: { employeeId: true, allocationPercentage: true },
       }),
+      loadWorkflowCatalog(),
     ]);
 
     // Calculate total project allocations per employee
@@ -86,7 +95,7 @@ export async function getFinanceProjects(): Promise<
       const allocByUser = new Map(
         p.allocations.map((a) => [
           a.employeeId,
-          { id: a.id, pct: Number(a.allocationPercentage) },
+          { id: a.id, pct: Number(a.allocationPercentage), workflowId: a.approvalWorkflowId },
         ])
       );
       const members: FinanceProjectMember[] = p.members
@@ -95,6 +104,7 @@ export async function getFinanceProjects(): Promise<
           const alloc = allocByUser.get(m.userId);
           return {
             allocationId: alloc?.id ?? null,
+            approvalWorkflowId: alloc?.workflowId ?? null,
             memberId: m.id,
             userId: m.userId,
             name: m.user.displayName,
@@ -114,6 +124,7 @@ export async function getFinanceProjects(): Promise<
           if (user) {
             members.push({
               allocationId: a.id,
+              approvalWorkflowId: a.approvalWorkflowId,
               memberId: `alloc-${a.id}`,
               userId: a.employeeId,
               name: user.displayName || `${user.firstName} ${user.lastName}`,
@@ -128,6 +139,10 @@ export async function getFinanceProjects(): Promise<
       return {
         id: p.id,
         projectCode: p.projectCode,
+        approvalWorkflowId: p.approvalWorkflowId,
+        projectManagerId: p.projectManagerId,
+        employeeCountries: Object.fromEntries(allUsers.map(user => [user.id, user.country.code])),
+        workflowOptions: workflowCatalog.filter(workflow => workflow.isActive),
         name: p.name,
         clientName: p.client.name,
         deliveryManagerId: p.deliveryManagerId,
@@ -243,6 +258,9 @@ export async function addProjectMember(
     const data = addProjectMemberSchema.parse(input);
 
     await prisma.$transaction(async (tx) => {
+      const projectRole = await tx.projectRole.findFirst({ where: { id: data.projectRoleId, isActive: true }, select: { id: true } });
+      if (!projectRole) throw new Error("Select an active project role. Refresh the allocation page and try again.");
+      await validateWorkflowSelection(data.approvalWorkflowId, tx);
       const project = await tx.project.findUnique({
         where: { id: data.projectId },
         select: { deliveryManagerId: true, endDate: true },
@@ -293,6 +311,7 @@ export async function addProjectMember(
         await tx.employeeAllocation.update({
           where: { id: existingAlloc.id },
           data: {
+            approvalWorkflowId: data.approvalWorkflowId,
             allocationPercentage: data.allocationPercentage,
             reportingManagerId: project.deliveryManagerId,
           },
@@ -303,6 +322,7 @@ export async function addProjectMember(
             employeeId: data.userId,
             projectId: data.projectId,
             reportingManagerId: project.deliveryManagerId,
+            approvalWorkflowId: data.approvalWorkflowId,
             allocationPercentage: data.allocationPercentage,
             allocationStatus: AllocationStatus.PROJECT,
             startDate: new Date(data.startDate),
@@ -320,11 +340,12 @@ export async function addProjectMember(
           action: "ADD_MEMBER",
           newValue: {
             userId: data.userId,
+            approvalWorkflowId: data.approvalWorkflowId,
             allocationPercentage: data.allocationPercentage,
           },
         },
       });
-    });
+    }, { isolationLevel: "Serializable" });
 
     revalidatePath("/dashboard/finance/allocations");
     revalidatePath("/dashboard/employee/projects");

@@ -1,3 +1,4 @@
+import { requireTimesheetApprovalAccess } from "@/lib/timesheets/approvalService";
 import React from "react";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -16,21 +17,7 @@ export default async function DeliveryManagerLayout({
     redirect("/login");
   }
 
-  // Allow Delivery Manager, TMG, and Admin roles to view the dashboard
-  const hasAccess = user.userRoles.some((ur) => {
-    const roleName = ur.role.name.toLowerCase();
-    return (
-      roleName === "delivery manager" ||
-      roleName === "delivery_manager" ||
-      roleName === "approver" ||
-      roleName === "tmg" ||
-      roleName === "admin"
-    );
-  });
-
-  if (!hasAccess) {
-    redirect("/dashboard");
-  }
+  try { await requireTimesheetApprovalAccess(); } catch { redirect("/dashboard"); }
 
   return (
     <DashboardShell

@@ -1,6 +1,9 @@
 "use server";
+import { loadApprovalLabels } from "../lib/timesheets/approvalPreview";
+import { findActiveProjectsLedBy } from "../lib/projects/repository";
 import { validateTaskAssignments } from "../lib/tasks/repository";
 
+import { createSubmissionApprovals } from "../lib/timesheets/approvalService";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
 import { revalidatePath } from "next/cache";
@@ -296,16 +299,7 @@ export async function getEmployeeProjects(employeeId: string) {
       },
     });
 
-    const dmProjects = await prisma.project.findMany({
-      where: {
-        deliveryManagerId: employeeId,
-        isActive: true,
-      },
-      include: {
-        client: true,
-        deliveryManager: true,
-      },
-    });
+    const ledProjects = await findActiveProjectsLedBy(employeeId);
 
     const allocations = await prisma.employeeAllocation.findMany({
       where: {
@@ -321,26 +315,12 @@ export async function getEmployeeProjects(employeeId: string) {
         .map((a) => [a.projectId!, Number(a.allocationPercentage)])
     );
 
-    // The "Reporting Manager" on a project card is who approves the employee's
-    // timesheet for that project: normally the project's delivery manager, but
-    // for projects the employee delivers themselves it must be their own org
-    // line manager — an employee never reports to themselves.
-    const needsOwnManager =
-      dmProjects.length > 0 ||
-      memberships.some((m) => m.project.deliveryManagerId === employeeId);
-    let ownLineManagerName: string | null = null;
-    if (needsOwnManager) {
-      const resolvedId = await resolveReportingManagerId(prisma, employeeId);
-      if (resolvedId !== employeeId) {
-        const mgr = await prisma.user.findUnique({
-          where: { id: resolvedId },
-          select: { displayName: true },
-        });
-        ownLineManagerName = mgr?.displayName ?? null;
-      }
-    }
+    const approvalLabels = await loadApprovalLabels(employeeId,
+      [...new Set([...memberships.map(m => m.project.id), ...ledProjects.map(p => p.id)])],
+      [new Date()],
+    );
 
-    const dmProjectsMapped = dmProjects
+    const ledProjectsMapped = ledProjects
       .filter((p) => !memberships.some((m) => m.project.id === p.id))
       .map((p) => ({
         id: p.id,
@@ -348,11 +328,8 @@ export async function getEmployeeProjects(employeeId: string) {
         name: p.name,
         description: p.description,
         clientName: p.client.name,
-        reportingManagerName:
-          ownLineManagerName ??
-          p.deliveryManager?.displayName ??
-          "Unassigned",
-        role: "Delivery Manager",
+        reportingManagerName: approvalLabels.get(p.id) ?? "Unassigned",
+        role: p.projectManagerId === employeeId ? "Project Manager" : "Delivery Manager",
         allocationPercentage: allocationMap.get(p.id) || 0,
         status: p.status,
         startDate: p.startDate.toISOString(),
@@ -366,17 +343,14 @@ export async function getEmployeeProjects(employeeId: string) {
         name: m.project.name,
         description: m.project.description,
         clientName: m.project.client.name,
-        reportingManagerName:
-          m.project.deliveryManagerId === employeeId && ownLineManagerName
-            ? ownLineManagerName
-            : m.project.deliveryManager?.displayName ?? "Unassigned",
-        role: m.projectRole.name,
+        reportingManagerName: approvalLabels.get(m.project.id) ?? "Unassigned",
+        role: m.project.projectManagerId === employeeId ? "Project Manager" : m.projectRole.name,
         allocationPercentage: allocationMap.get(m.project.id) || 0,
         status: m.project.status,
         startDate: m.project.startDate.toISOString(),
         endDate: m.project.endDate?.toISOString() || null,
       })),
-      ...dmProjectsMapped,
+      ...ledProjectsMapped,
     ];
 
     return { success: true, data: projects };
@@ -819,50 +793,27 @@ export async function getTimesheetForWeek(
       (a) => a.allocationStatus === AllocationStatus.BENCH
     );
 
-    // Get user's active reporting manager for self-approval prevention
-    const reporting = await prisma.employeeReporting.findFirst({
-      where: {
-        employeeId,
-        isActive: true,
-      },
-      include: { manager: true },
-      orderBy: { effectiveFrom: "desc" },
-    });
-    let lineManagerName = reporting?.manager?.displayName || null;
-    if (!lineManagerName) {
-      const ceo = await prisma.user.findFirst({
-        where: { employeeCode: "E-US0101" },
-      });
-      lineManagerName = ceo ? `${ceo.displayName} (CEO)` : "Admin / Finance";
-    }
-
     const allocatedProjectsRaw = allocations
       .filter((a) => a.allocationStatus === AllocationStatus.PROJECT && a.project)
       .map((a) => ({
         id: a.project!.id,
         name: a.project!.name,
         projectCode: a.project!.projectCode,
+        projectManagerId: a.project!.projectManagerId,
         deliveryManagerId: a.project!.deliveryManagerId,
         deliveryManagerName: a.project!.deliveryManager?.displayName || null,
       }));
 
-    // If the employee is the Delivery Manager of any active projects, include them as well
-    const dmProjects = await prisma.project.findMany({
-      where: {
-        deliveryManagerId: employeeId,
-        isActive: true,
-      },
-      include: {
-        deliveryManager: true,
-      },
-    });
+    // Leadership grants visibility independently of staffing allocations.
+    const ledProjects = await findActiveProjectsLedBy(employeeId);
 
-    for (const dp of dmProjects) {
+    for (const dp of ledProjects) {
       if (!allocatedProjectsRaw.some((p) => p.id === dp.id)) {
         allocatedProjectsRaw.push({
           id: dp.id,
           name: dp.name,
           projectCode: dp.projectCode,
+          projectManagerId: dp.projectManagerId,
           deliveryManagerId: dp.deliveryManagerId,
           deliveryManagerName: dp.deliveryManager?.displayName || null,
         });
@@ -881,22 +832,23 @@ export async function getTimesheetForWeek(
           id: benchProject.id,
           name: benchProject.name,
           projectCode: benchProject.projectCode,
+          projectManagerId: benchProject.projectManagerId,
           deliveryManagerId: benchProject.deliveryManagerId,
-          deliveryManagerName: lineManagerName,
+          deliveryManagerName: null,
         });
       }
     }
 
-    // Resolve final allocatedProjects ensuring self-approval prevention is reflected in the UI
-    const allocatedProjects = allocatedProjectsRaw.map((p) => {
-      const isSelfDM = p.deliveryManagerId === employeeId;
-      return {
-        id: p.id,
-        name: p.name,
-        projectCode: p.projectCode,
-        deliveryManagerName: isSelfDM ? lineManagerName : p.deliveryManagerName,
-      };
-    });
+    const approvalLabels = await loadApprovalLabels(employeeId,
+      [...new Set(allocatedProjectsRaw.map(p => p.id))],
+      header.days.map(day => day.workDate),
+    );
+    const allocatedProjects = [...new Map(allocatedProjectsRaw.map(p => [p.id, {
+      id: p.id,
+      name: p.name,
+      projectCode: p.projectCode,
+      deliveryManagerName: approvalLabels.get(p.id) ?? "Unassigned",
+    }])).values()];
 
     // Get active reusable tasks assigned to the allocated projects
     const projectActivities = await prisma.projectActivity.findMany({
@@ -1021,18 +973,12 @@ export async function getTimesheetForWeek(
             designatedApproversMap.set(key, {
               id: proj.id,
               name: proj.deliveryManagerName,
-              role: isBench ? "Reporting Manager" : `Delivery Manager (${proj.projectCode})`,
+              role: `Workflow approvers (${proj.projectCode})`,
             });
           }
         }
       });
-      if (designatedApproversMap.size === 0 && lineManagerName) {
-        designatedApproversMap.set("mgr", {
-          id: "mgr",
-          name: lineManagerName,
-          role: "Reporting Manager",
-        });
-      }
+
     }
 
     const designatedApprovers = Array.from(designatedApproversMap.values());
@@ -1452,79 +1398,18 @@ export async function submitTimesheet(timesheetHeaderId: string) {
       totalLogged += calculated.loggedHours;
     }
 
-    // Split entries by project for approval routing
-    const allEntries = header.days.flatMap((d) => d.entries);
-    await validateTaskAssignments(prisma, allEntries.map((entry) => ({ ...entry, hours: Number(entry.hours) })));
-    const projectGroups = new Map<string, string[]>();
-
-    for (const entry of allEntries) {
-      const key = entry.projectId || "BENCH";
-      if (!projectGroups.has(key)) {
-        projectGroups.set(key, []);
-      }
-      projectGroups.get(key)!.push(entry.id);
-    }
-
-    // Create approval records per project
-    for (const [projectKey, entryIds] of projectGroups) {
-      let approverId: string | null = null;
-
-      if (projectKey !== "BENCH") {
-        // Get project's delivery manager
-        const project = await prisma.project.findUnique({
-          where: { id: projectKey },
-        });
-        approverId = project?.deliveryManagerId || null;
-      }
-
-      // Prevent self-approval or handle bench fallback
-      if (!approverId || approverId === header.employeeId) {
-        // Resolve active reporting manager (Bench or Org)
-        const reporting = await prisma.employeeReporting.findFirst({
-          where: {
-            employeeId: header.employeeId,
-            isActive: true,
-          },
-          orderBy: { effectiveFrom: "desc" },
-        });
-        approverId = reporting?.managerId || null;
-
-        // Fallback to CEO
-        if (!approverId) {
-          const ceo = await prisma.user.findFirst({
-            where: { employeeCode: "E-US0101" },
-          });
-          approverId = ceo?.id || null;
-        }
-      }
-
-      if (approverId) {
-        // Create header-level approval
-        await prisma.timesheetApproval.create({
-          data: {
-            timesheetHeaderId: header.id,
-            approverId,
-            status: ApprovalStatus.PENDING,
-          },
-        });
-      }
-    }
-
-    // Update header status
-    await prisma.timesheetHeader.update({
-      where: { id: timesheetHeaderId },
-      data: {
-        status: TimesheetStatus.SUBMITTED,
-        submittedAt: new Date(),
-        submittedHours: totalLogged,
-      },
+    const allEntries = header.days.flatMap(day => day.entries);
+    await validateTaskAssignments(prisma, allEntries.map(entry => ({ ...entry, hours: Number(entry.hours) })));
+    await prisma.$transaction(async tx => {
+      await createSubmissionApprovals(tx, header.id);
+      await tx.timesheetHeader.update({ where: { id: header.id }, data: { status: TimesheetStatus.SUBMITTED, submittedAt: new Date(), submittedHours: totalLogged } });
     });
 
     revalidatePath("/dashboard/employee/timesheets");
     return { success: true };
   } catch (error) {
     console.error("submitTimesheet error:", error);
-    return { success: false, error: "Failed to submit timesheet" };
+    return { success: false, error: error instanceof Error ? error.message : "Failed to submit timesheet" };
   }
 }
 

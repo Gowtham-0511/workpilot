@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useTransition, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import WorkflowSelect from "./WorkflowSelect";
+import { assignApprovalWorkflow } from "../actions/workflows";
 import {
   assignProjectDeliveryManager,
   addProjectMember,
@@ -25,8 +27,19 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
-} from "lucide-react"
+  AlertTriangle,
+} from "lucide-react";
 import { SearchableSelect } from "./ui/searchable-select";
+import { Button } from "./ui/button";
+import { Badge } from "./ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./ui/dialog";
 import { cn } from "@/lib/utils";
 
 interface UserOption {
@@ -71,14 +84,22 @@ export default function ProjectAllocationCard({
     project.projectCode.toUpperCase() === "BENCH" ||
     project.name.toLowerCase() === "bench";
 
-  // Bench starts expanded with search/pagination, other cards start expanded
+  // Card expansion, in-card search, and pagination
   const [isExpanded, setIsExpanded] = useState(true);
   const [memberSearch, setMemberSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
+  // Destructive Removal Confirmation State
+  const [memberToRemove, setMemberToRemove] = useState<{
+    allocationId: string;
+    name: string;
+    percentage: number;
+  } | null>(null);
+
   const todayStr = new Date().toISOString().split("T")[0];
 
   const [addForm, setAddForm] = useState({
+    approvalWorkflowId: "",
     userId: "",
     projectRoleId: projectRoles[0]?.id ?? "",
     startDate: todayStr,
@@ -159,6 +180,7 @@ export default function ProjectAllocationCard({
       const res = await addProjectMember({
         projectId: project.id,
         userId: addForm.userId,
+        approvalWorkflowId: addForm.approvalWorkflowId || null,
         projectRoleId: addForm.projectRoleId,
         startDate: addForm.startDate,
         allocationPercentage: addForm.allocationPercentage,
@@ -166,6 +188,7 @@ export default function ProjectAllocationCard({
       if (res.success) {
         setMsg({ type: "success", text: "Member allocated to project successfully." });
         setAddForm({
+          approvalWorkflowId: "",
           userId: "",
           projectRoleId: projectRoles[0]?.id ?? "",
           startDate: todayStr,
@@ -176,7 +199,7 @@ export default function ProjectAllocationCard({
     });
   }
 
-  // When selecting an employee, dynamically adjust the suggested allocation %
+  // When selecting an employee, dynamically adjust suggested allocation %
   function handleSelectEmployee(userId: string) {
     if (!userId) {
       setAddForm((f) => ({ ...f, userId: "", allocationPercentage: 100 }));
@@ -189,13 +212,10 @@ export default function ProjectAllocationCard({
 
     let defaultPct = 100;
     if (currentAllocated === 0) {
-      // 100% on Bench -> allocate 100% to this single project
       defaultPct = 100;
     } else if (remainingBench > 0) {
-      // Partially on other projects -> prefill available bench %
       defaultPct = remainingBench;
     } else {
-      // Already 100% or over -> default to 50% for multi-project split
       defaultPct = 50;
     }
 
@@ -217,7 +237,7 @@ export default function ProjectAllocationCard({
     addForm.allocationPercentage > 0 &&
     addForm.allocationPercentage <= 100;
 
-  // Filter out existing project members and the DM from the add member options
+  // Filter out existing project members and the DM from options
   const existingMemberIds = new Set(project.members.map((m) => m.userId));
   if (project.deliveryManagerId) {
     existingMemberIds.add(project.deliveryManagerId);
@@ -249,23 +269,25 @@ export default function ProjectAllocationCard({
 
   return (
     <div
-      className={`rounded-2xl border shadow-sm transition-all ${isBenchProject
-        ? "border-amber-500/20 bg-card hover:border-amber-500/40"
-        : "border-border bg-card hover:border-border/80"
-        }`}
+      className={`rounded-2xl border shadow-xs transition-all ${
+        isBenchProject
+          ? "border-amber-500/25 bg-card hover:border-amber-500/40"
+          : "border-border bg-card hover:border-primary/30"
+      }`}
     >
       {/* Project Header */}
       <div
-        className={`border-b p-4 sm:p-5 ${isBenchProject
-          ? "border-amber-500/15 bg-amber-500/[0.03]"
-          : "border-border bg-muted/30"
-          }`}
+        className={`border-b p-4 sm:p-5 ${
+          isBenchProject
+            ? "border-amber-500/20 bg-amber-500/[0.04]"
+            : "border-border bg-muted/20"
+        }`}
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <button
               onClick={() => setIsExpanded(!isExpanded)}
-              className="mt-1 flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="mt-1 flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground transition"
               title={isExpanded ? "Collapse project card" : "Expand project card"}
             >
               {isExpanded ? (
@@ -278,10 +300,11 @@ export default function ProjectAllocationCard({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`rounded-md px-2 py-0.5 font-clock text-[0.68rem] font-bold uppercase tracking-wider ${isBenchProject
-                    ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                    : "bg-primary/10 text-primary"
-                    }`}
+                  className={`rounded-md px-2 py-0.5 font-mono text-[0.68rem] font-bold uppercase tracking-wider ${
+                    isBenchProject
+                      ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
+                      : "bg-primary/10 text-primary border border-primary/20"
+                  }`}
                 >
                   {project.projectCode}
                 </span>
@@ -289,9 +312,12 @@ export default function ProjectAllocationCard({
                   {project.clientName}
                 </span>
                 {isBenchProject && (
-                  <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300 ring-1 ring-amber-500/20">
+                  <Badge
+                    variant="outline"
+                    className="bg-amber-500/10 text-[10px] font-semibold text-amber-700 dark:text-amber-300 border-amber-500/30"
+                  >
                     Internal Bench Pool
-                  </span>
+                  </Badge>
                 )}
               </div>
               <h3 className="mt-1 text-base font-bold text-foreground">
@@ -299,29 +325,28 @@ export default function ProjectAllocationCard({
               </h3>
               {isBenchProject && (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Internal Bench project — allocate team members and assign an Approver / Bench Lead.
+                  Internal Bench pool — allocate employees and assign a Bench Lead.
                 </p>
               )}
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* Team size & allocation summary */}
-            <div className="flex items-center gap-3 rounded-xl border border-border/70 bg-background/80 px-3.5 py-1.5 shadow-2xs">
+            <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-background/90 px-3.5 py-1.5 shadow-2xs">
               <div className="text-right">
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
                   Team Members
                 </p>
-                <p className="font-clock text-sm font-bold text-foreground">
+                <p className="font-mono text-sm font-bold text-foreground">
                   {project.members.length} {project.members.length === 1 ? "Person" : "People"}
                 </p>
               </div>
               <div className="h-6 w-px bg-border" />
               <div className="text-right">
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                  Total Project %
+                  Total Staffed %
                 </p>
-                <p className="font-clock text-sm font-bold text-primary">
+                <p className="font-mono text-sm font-bold text-primary">
                   {project.totalAllocated}%
                 </p>
               </div>
@@ -329,7 +354,7 @@ export default function ProjectAllocationCard({
           </div>
         </div>
 
-        {/* Approver Controls */}
+        {/* Approver Assignment Bar */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card/60 p-3">
           <div className="flex items-center gap-2.5">
             <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -337,9 +362,9 @@ export default function ProjectAllocationCard({
             </div>
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {isBenchProject ? "Approver / Bench Lead" : "Approver"}
+                {isBenchProject ? "Approver / Bench Lead" : "Delivery Manager / Approver"}
               </p>
-              <p className="text-xs font-medium text-foreground">
+              <p className="text-xs font-semibold text-foreground">
                 {project.deliveryManagerName || "No Approver assigned"}
               </p>
             </div>
@@ -371,22 +396,23 @@ export default function ProjectAllocationCard({
       {/* Collapsible Content */}
       {isExpanded && (
         <>
-          {/* Message banner */}
+          {/* Feedback message banner */}
           {msg && (
             <div
               role={msg.type === "error" ? "alert" : "status"}
               aria-live="polite"
-              className={`flex items-center gap-3 border-b px-5 py-3 text-xs ${msg.type === "success"
-                ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                : "border-destructive/30 bg-destructive/10 text-destructive"
-                }`}
+              className={`flex items-center gap-3 border-b px-5 py-3 text-xs ${
+                msg.type === "success"
+                  ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  : "border-destructive/30 bg-destructive/10 text-destructive"
+              }`}
             >
               {msg.type === "success" ? (
-                <CheckCircle2 className="size-4 shrink-0" />
+                <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               ) : (
                 <AlertCircle className="size-4 shrink-0" />
               )}
-              <span>{msg.text}</span>
+              <span className="font-medium">{msg.text}</span>
             </div>
           )}
 
@@ -394,18 +420,38 @@ export default function ProjectAllocationCard({
           {!hasDm && (
             <div className="flex items-center gap-2.5 border-b border-amber-500/20 bg-amber-500/10 px-5 py-3 text-xs font-medium text-amber-800 dark:text-amber-300">
               <Info className="size-4 shrink-0" />
-              <span>Assign an Approver to unlock team member allocation and timesheet approval for this project.</span>
+              <span>
+                Assign an Approver to unlock team member allocation and timesheet approvals for this project.
+              </span>
             </div>
           )}
+
+          {/* Project Workflow Default */}
+          <div className="border-b border-border p-4 sm:p-5 bg-card/40">
+            <WorkflowSelect
+              options={project.workflowOptions ?? []}
+              value={project.approvalWorkflowId ?? ""}
+              onChange={(id) =>
+                run("workflow", () =>
+                  assignApprovalWorkflow({
+                    projectId: project.id,
+                    workflowId: id || null,
+                  })
+                )
+              }
+              disabled={isPending}
+              label="Project default approval workflow"
+            />
+          </div>
 
           {/* Project Team Members List */}
           <div className="p-4 sm:p-5">
             <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground font-mono">
                 Assigned Team Members ({project.members.length})
               </h4>
 
-              {/* In-Card Search for large teams */}
+              {/* In-Card Search */}
               {project.members.length > 5 && (
                 <div className="relative w-full sm:w-56">
                   <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -414,7 +460,7 @@ export default function ProjectAllocationCard({
                     placeholder="Filter members..."
                     value={memberSearch}
                     onChange={(e) => handleSearchChange(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-background py-1 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    className="w-full rounded-lg border border-border bg-background py-1 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/40"
                   />
                 </div>
               )}
@@ -440,41 +486,84 @@ export default function ProjectAllocationCard({
               <div className="overflow-hidden rounded-xl border border-border bg-card">
                 <div className="overflow-x-auto max-h-96 overflow-y-auto">
                   <table className="w-full border-collapse text-left text-xs">
-                    <thead className="sticky top-0 z-10 bg-muted/90 backdrop-blur-xs">
+                    <thead className="sticky top-0 z-10 bg-muted/90 backdrop-blur-xs font-mono">
                       <tr className="border-b border-border text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                        <th className="py-2.5 px-3">Member</th>
+                        <th className="py-2.5 px-3">Member &amp; Approval Route</th>
                         <th className="py-2.5 px-3">Role</th>
-                        <th className="py-2.5 px-3">
-                          Project Allocation %
-                        </th>
-                        <th className="py-2.5 px-3 text-right">
-                          Allocated %
-                        </th>
+                        <th className="py-2.5 px-3">Allocation Gauge</th>
+                        <th className="py-2.5 px-3 text-right">Project %</th>
                         <th className="py-2.5 px-3 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
                       {paginatedMembers.map((m) => {
-                        const currentPct = pctEdits[m.allocationId ?? ""] ?? m.allocationPercentage;
-                        const hasEdit = m.allocationId !== null && pctEdits[m.allocationId] !== undefined;
-                        const busyPct = isPending && pendingKey === `pct-${m.allocationId}`;
-                        const busyRm = isPending && pendingKey === `rm-${m.allocationId}`;
+                        const currentPct =
+                          pctEdits[m.allocationId ?? ""] ?? m.allocationPercentage;
+                        const hasEdit =
+                          m.allocationId !== null &&
+                          pctEdits[m.allocationId] !== undefined;
+                        const busyPct =
+                          isPending && pendingKey === `pct-${m.allocationId}`;
 
                         const empDetail = employeesMap[m.userId];
-                        const totalAcrossAll = empDetail?.total ?? m.allocationPercentage;
-                        const otherProjectsCount = (empDetail?.lines.length ?? 0);
+                        const totalAcrossAll =
+                          empDetail?.total ?? m.allocationPercentage;
+                        const otherProjectsCount = empDetail?.lines.length ?? 0;
                         const isMulti = otherProjectsCount > 1;
 
                         return (
-                          <tr key={m.memberId} className="transition-colors hover:bg-muted/25">
+                          <tr
+                            key={m.memberId}
+                            className="transition-colors hover:bg-muted/25"
+                          >
                             <td className="py-2.5 px-3">
-                              <div className="font-semibold text-foreground">{m.name}</div>
+                              <div className="font-semibold text-foreground">
+                                {m.name}
+                              </div>
+                              {m.allocationId && (
+                                <div className="mt-2 min-w-64">
+                                  <WorkflowSelect
+                                    options={project.workflowOptions ?? []}
+                                    value={m.approvalWorkflowId ?? ""}
+                                    onChange={(id) =>
+                                      run(`workflow-${m.allocationId}`, () =>
+                                        assignApprovalWorkflow({
+                                          allocationId: m.allocationId,
+                                          workflowId: id || null,
+                                        })
+                                      )
+                                    }
+                                    disabled={isPending}
+                                    inheritedLabel={`Inherit project default: ${
+                                      project.workflowOptions?.find(
+                                        (w) => w.id === project.approvalWorkflowId
+                                      )?.name ?? "Existing manager rules"
+                                    }`}
+                                    inheritedWorkflowId={
+                                      project.approvalWorkflowId ?? undefined
+                                    }
+                                    countryCode={
+                                      project.employeeCountries?.[m.userId]
+                                    }
+                                    ownerCategory={
+                                      m.userId === project.projectManagerId
+                                        ? "PROJECT_MANAGER"
+                                        : m.userId === project.deliveryManagerId
+                                          ? "DELIVERY_MANAGER"
+                                          : "TEAM_MEMBER"
+                                    }
+                                    label="Allocation approval workflow"
+                                  />
+                                </div>
+                              )}
+
                               {isMulti ? (
-                                <div className="text-[10px] text-primary">
-                                  Across {empDetail?.lines.length} projects ({totalAcrossAll}% total)
+                                <div className="text-[10px] text-primary font-mono mt-0.5">
+                                  Across {empDetail?.lines.length} projects (
+                                  {totalAcrossAll}% total)
                                 </div>
                               ) : (
-                                <div className="text-[10px] text-emerald-600 dark:text-emerald-400">
+                                <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">
                                   Single project assignment
                                 </div>
                               )}
@@ -488,13 +577,15 @@ export default function ProjectAllocationCard({
 
                             <td className="py-2.5 px-3">
                               <div className="w-32 sm:w-36">
-                                <div className="flex justify-between text-[10px] text-muted-foreground mb-1">
+                                <div className="flex justify-between text-[10px] text-muted-foreground mb-1 font-mono">
                                   <span>Project: {currentPct}%</span>
-                                  <span>Other: {Math.max(0, 100 - currentPct)}%</span>
+                                  <span>
+                                    Other: {Math.max(0, 100 - currentPct)}%
+                                  </span>
                                 </div>
                                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                                   <div
-                                    className="h-full rounded-full bg-primary"
+                                    className="h-full rounded-full bg-primary transition-all duration-300"
                                     style={{
                                       width: `${Math.min(100, currentPct)}%`,
                                     }}
@@ -511,7 +602,9 @@ export default function ProjectAllocationCard({
                                   max={100}
                                   step={1}
                                   value={currentPct}
-                                  disabled={!hasDm || isPending || m.allocationId === null}
+                                  disabled={
+                                    !hasDm || isPending || m.allocationId === null
+                                  }
                                   onChange={(e) => {
                                     const aid = m.allocationId;
                                     if (!aid) return;
@@ -525,9 +618,11 @@ export default function ProjectAllocationCard({
                                       handleSetAllocation(m.allocationId);
                                     }
                                   }}
-                                  className="w-16 rounded-lg border border-border bg-background px-2 py-1 text-right text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
+                                  className="w-16 rounded-lg border border-border bg-background px-2 py-1 text-right text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
                                 />
-                                <span className="font-semibold text-muted-foreground">%</span>
+                                <span className="font-semibold text-muted-foreground">
+                                  %
+                                </span>
                                 {busyPct && (
                                   <Loader2 className="size-3.5 animate-spin text-primary" />
                                 )}
@@ -537,17 +632,20 @@ export default function ProjectAllocationCard({
                             <td className="py-2.5 px-3 text-right">
                               {m.allocationId !== null && (
                                 <button
-                                  onClick={() => handleRemoveMember(m.allocationId!, m.name)}
+                                  type="button"
+                                  onClick={() =>
+                                    setMemberToRemove({
+                                      allocationId: m.allocationId!,
+                                      name: m.name,
+                                      percentage: m.allocationPercentage,
+                                    })
+                                  }
                                   disabled={!hasDm || isPending}
                                   title="Remove member from project"
                                   className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-destructive/20 bg-destructive/10 px-2 py-1 text-[11px] font-medium text-destructive transition hover:bg-destructive/20 disabled:cursor-not-allowed disabled:opacity-40"
                                 >
-                                  {busyRm ? (
-                                    <Loader2 className="size-3 animate-spin" />
-                                  ) : (
-                                    <Trash2 className="size-3" />
-                                  )}
-                                  Remove
+                                  <Trash2 className="size-3" />
+                                  <span>Remove</span>
                                 </button>
                               )}
                             </td>
@@ -561,24 +659,28 @@ export default function ProjectAllocationCard({
                 {/* Pagination Controls */}
                 {filteredMembers.length > PAGE_SIZE && (
                   <div className="flex items-center justify-between border-t border-border bg-muted/20 px-3 py-2 text-xs">
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-[11px] text-muted-foreground font-mono">
                       Showing {(currentPage - 1) * PAGE_SIZE + 1}–
-                      {Math.min(currentPage * PAGE_SIZE, filteredMembers.length)} of{" "}
-                      {filteredMembers.length} members
+                      {Math.min(currentPage * PAGE_SIZE, filteredMembers.length)}{" "}
+                      of {filteredMembers.length} members
                     </span>
                     <div className="flex items-center gap-1">
                       <button
-                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                        onClick={() =>
+                          setCurrentPage((p) => Math.max(1, p - 1))
+                        }
                         disabled={currentPage === 1}
                         className="flex size-6 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-muted disabled:opacity-40"
                       >
                         <ChevronLeft className="size-3.5" />
                       </button>
-                      <span className="px-2 text-[11px] font-semibold text-foreground">
+                      <span className="px-2 text-[11px] font-semibold text-foreground font-mono">
                         Page {currentPage} of {totalPages}
                       </span>
                       <button
-                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                        onClick={() =>
+                          setCurrentPage((p) => Math.min(totalPages, p + 1))
+                        }
                         disabled={currentPage === totalPages}
                         className="flex size-6 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-muted disabled:opacity-40"
                       >
@@ -595,7 +697,9 @@ export default function ProjectAllocationCard({
               <div className="mb-3 flex items-center justify-between">
                 <h5 className="flex items-center gap-1.5 text-xs font-bold text-foreground">
                   <UserPlus className="size-3.5 text-primary" />
-                  {isBenchProject ? "Add Member to Bench" : "Add Team Member to Project"}
+                  {isBenchProject
+                    ? "Add Member to Bench"
+                    : "Add Team Member to Project"}
                 </h5>
                 {selectedEmpData && (
                   <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -678,6 +782,38 @@ export default function ProjectAllocationCard({
                   />
                 </div>
 
+                {/* Workflow Select */}
+                <div className="sm:col-span-2">
+                  <WorkflowSelect
+                    options={project.workflowOptions ?? []}
+                    value={addForm.approvalWorkflowId}
+                    onChange={(id) =>
+                      setAddForm((form) => ({
+                        ...form,
+                        approvalWorkflowId: id,
+                      }))
+                    }
+                    disabled={!hasDm || isPending}
+                    inheritedLabel={`Inherit project default: ${
+                      project.workflowOptions?.find(
+                        (w) => w.id === project.approvalWorkflowId
+                      )?.name ?? "Existing manager rules"
+                    }`}
+                    inheritedWorkflowId={
+                      project.approvalWorkflowId ?? undefined
+                    }
+                    countryCode={project.employeeCountries?.[addForm.userId]}
+                    ownerCategory={
+                      addForm.userId === project.projectManagerId
+                        ? "PROJECT_MANAGER"
+                        : addForm.userId === project.deliveryManagerId
+                          ? "DELIVERY_MANAGER"
+                          : "TEAM_MEMBER"
+                    }
+                    label="Allocation approval workflow"
+                  />
+                </div>
+
                 {/* Start Date */}
                 <div className="flex flex-col gap-1">
                   <label className="text-[11px] font-semibold text-muted-foreground">
@@ -690,11 +826,11 @@ export default function ProjectAllocationCard({
                     onChange={(e) =>
                       setAddForm((f) => ({ ...f, startDate: e.target.value }))
                     }
-                    className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
+                    className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
                   />
                 </div>
 
-                {/* Allocation % & Presets */}
+                {/* Allocation % & Quick Buttons */}
                 <div className="flex flex-col gap-1">
                   <label className="text-[11px] font-semibold text-muted-foreground">
                     Allocation %
@@ -713,13 +849,20 @@ export default function ProjectAllocationCard({
                           allocationPercentage: Number(e.target.value),
                         }))
                       }
-                      className="w-20 rounded-lg border border-border bg-background px-2.5 py-2 text-right text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
+                      className="w-20 rounded-lg border border-border bg-background px-2.5 py-2 text-right text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
                     />
-                    <span className="text-xs font-semibold text-muted-foreground">%</span>
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      %
+                    </span>
 
                     <button
                       type="button"
-                      onClick={() => setAddForm((f) => ({ ...f, allocationPercentage: 100 }))}
+                      onClick={() =>
+                        setAddForm((f) => ({
+                          ...f,
+                          allocationPercentage: 100,
+                        }))
+                      }
                       disabled={!hasDm || isPending}
                       className="rounded-md border border-border bg-background px-1.5 py-1 text-[10px] font-semibold hover:bg-muted"
                       title="100% Full-time allocation"
@@ -728,7 +871,12 @@ export default function ProjectAllocationCard({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setAddForm((f) => ({ ...f, allocationPercentage: 50 }))}
+                      onClick={() =>
+                        setAddForm((f) => ({
+                          ...f,
+                          allocationPercentage: 50,
+                        }))
+                      }
                       disabled={!hasDm || isPending}
                       className="rounded-md border border-border bg-background px-1.5 py-1 text-[10px] font-semibold hover:bg-muted"
                       title="50% Half-time allocation"
@@ -737,26 +885,89 @@ export default function ProjectAllocationCard({
                     </button>
                   </div>
                 </div>
-              </div>
 
-              <div className="mt-4 flex items-center justify-end">
-                <button
-                  onClick={handleAddMember}
-                  disabled={!hasDm || isPending || !addFormValid}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {isPending && pendingKey === "add" ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <UserPlus className="size-4" />
-                  )}
-                  {isBenchProject ? "Assign to Bench" : "Assign to Project"}
-                </button>
+                {/* Submit Allocation Button */}
+                <div className="flex items-end sm:col-span-2 lg:col-span-2">
+                  <Button
+                    type="button"
+                    onClick={handleAddMember}
+                    disabled={!hasDm || !addFormValid || isPending}
+                    className="w-full gap-2 text-xs"
+                  >
+                    {isPending && pendingKey === "add" ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <UserPlus className="size-3.5" />
+                    )}
+                    <span>Allocate to Project</span>
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
         </>
       )}
+
+      {/* ─── Member Removal Confirmation Dialog ─── */}
+      <Dialog
+        open={Boolean(memberToRemove)}
+        onOpenChange={(open) => !open && !isPending && setMemberToRemove(null)}
+      >
+        <DialogContent className="w-[calc(100%-2rem)] sm:max-w-md overflow-y-auto overflow-x-hidden p-6">
+          <DialogHeader className="text-left space-y-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-9 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
+                <Trash2 className="size-5" />
+              </div>
+              <DialogTitle className="text-base font-bold text-foreground">
+                Remove Member from Project
+              </DialogTitle>
+            </div>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Are you sure you want to remove{" "}
+              <strong className="text-foreground">{memberToRemove?.name}</strong> from{" "}
+              <strong className="text-foreground">{project.name}</strong>?
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="my-2 space-y-2 text-xs text-muted-foreground">
+            <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-destructive space-y-1">
+              <p className="font-semibold flex items-center gap-1.5">
+                <AlertTriangle className="size-4 shrink-0" />
+                <span>Allocation Impact ({memberToRemove?.percentage}%)</span>
+              </p>
+              <p className="text-[11px] leading-relaxed">
+                This employee will be unassigned from this project. Previously submitted and approved timesheets are preserved in history.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter className="mx-0 mb-0 mt-4 p-0 bg-transparent border-t border-border pt-4 w-full flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={isPending}
+              onClick={() => setMemberToRemove(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={isPending}
+              onClick={() => {
+                if (memberToRemove) {
+                  const { allocationId, name } = memberToRemove;
+                  setMemberToRemove(null);
+                  handleRemoveMember(allocationId, name);
+                }
+              }}
+            >
+              {isPending ? "Removing…" : "Yes, Remove Member"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

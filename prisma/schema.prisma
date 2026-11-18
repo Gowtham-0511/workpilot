@@ -314,6 +314,9 @@ model User {
   employeeReporting EmployeeReporting[] @relation("Employee")
   managerReporting  EmployeeReporting[] @relation("Manager")
 
+  offshoreLeadProjects Project[] @relation("OffshoreLeadProjects")
+  onsiteLeadProjects Project[] @relation("OnsiteLeadProjects")
+  projectManagerProjects      Project[] @relation("ProjectManagerProjects")
   deliveryManagerProjects     Project[]            @relation("DeliveryManagerProjects")
   projectMembers              ProjectMember[]
   employeeAllocations         EmployeeAllocation[] @relation("EmployeeAllocation")
@@ -365,6 +368,7 @@ model EmployeeReporting {
 
 model Client {
   id           String       @id @default(cuid())
+  customFields Json         @default("[]")
   clientCode   String       @unique
   name         String
   legalName    String?
@@ -402,11 +406,18 @@ model ClientContact {
 }
 
 model Project {
+  approvalWorkflowId String?
+  approvalWorkflow ProjectApprovalWorkflow? @relation(fields: [approvalWorkflowId], references: [id], onDelete: Restrict)
+  @@index([approvalWorkflowId])
+  customFields Json @default("[]")
   id                String        @id @default(cuid())
   projectCode       String        @unique
   name              String
   description       String?
   clientId          String
+  offshoreLeadId String?
+  onsiteLeadId String?
+  projectManagerId  String?
   deliveryManagerId String?
   billingModel      BillingModel
   startDate         DateTime
@@ -417,6 +428,9 @@ model Project {
   updatedAt         DateTime      @updatedAt
 
   client            Client               @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  offshoreLead User? @relation("OffshoreLeadProjects", fields: [offshoreLeadId], references: [id], onDelete: Restrict)
+  onsiteLead User? @relation("OnsiteLeadProjects", fields: [onsiteLeadId], references: [id], onDelete: Restrict)
+  projectManager    User? @relation("ProjectManagerProjects", fields: [projectManagerId], references: [id], onDelete: Restrict)
   deliveryManager   User?                @relation("DeliveryManagerProjects", fields: [deliveryManagerId], references: [id], onDelete: Restrict)
   members           ProjectMember[]
   allocations       EmployeeAllocation[]
@@ -430,6 +444,9 @@ model Project {
   resourceRequests  ResourceRequest[]
 
   @@index([clientId])
+  @@index([offshoreLeadId])
+  @@index([onsiteLeadId])
+  @@index([projectManagerId])
   @@index([deliveryManagerId])
   @@index([status])
   @@index([projectCode])
@@ -469,6 +486,9 @@ model ProjectMember {
 }
 
 model EmployeeAllocation {
+  approvalWorkflowId String?
+  approvalWorkflow ProjectApprovalWorkflow? @relation(fields: [approvalWorkflowId], references: [id], onDelete: Restrict)
+  @@index([approvalWorkflowId])
   id                   String           @id @default(cuid())
   employeeId           String
   projectId            String?
@@ -561,6 +581,10 @@ model TimesheetDay {
 }
 
 model TimesheetEntry {
+  approvalRoute Json?
+  approvalWorkflowVersionId String?
+  approvalWorkflowVersion ApprovalWorkflowVersion? @relation(fields: [approvalWorkflowVersionId], references: [id], onDelete: Restrict)
+  @@index([approvalWorkflowVersionId])
   id                String         @id @default(cuid())
   dayId             String
   projectId         String
@@ -1038,3 +1062,27 @@ model CategoryOption {
   entries   TimesheetEntry[]
 }
 
+
+model ProjectApprovalWorkflow {
+  id String @id @default(cuid())
+  name String @unique
+  description String
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  versions ApprovalWorkflowVersion[]
+  projects Project[]
+  allocations EmployeeAllocation[]
+}
+
+model ApprovalWorkflowVersion {
+  id String @id @default(cuid())
+  workflowId String
+  version Int
+  rules Json
+  createdAt DateTime @default(now())
+  workflow ProjectApprovalWorkflow @relation(fields: [workflowId], references: [id], onDelete: Restrict)
+  entries TimesheetEntry[]
+  @@unique([workflowId, version])
+  @@index([workflowId])
+}

@@ -11,6 +11,7 @@ export const assignDeliveryManagerSchema = z.object({
 });
 
 export const addProjectMemberSchema = z.object({
+  approvalWorkflowId: z.string().min(1).nullable().optional(),
   projectId: z.string().min(1, "projectId is required"),
   userId: z.string().min(1, "userId is required"),
   projectRoleId: z.string().min(1, "projectRoleId is required"),

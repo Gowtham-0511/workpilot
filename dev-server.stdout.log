@@ -1,0 +1,1824 @@
+▲ Next.js 16.2.9 (Turbopack)
+- Local:         http://localhost:3003
+- Network:       http://172.19.176.1:3003
+- Environments: .env
+✓ Ready in 4.5s
+
+ GET /dashboard/finance/clients 200 in 9.9s (next.js: 4.0s, proxy.ts: 283ms, application-code: 5.6s)
+ GET /dashboard/finance/clients 200 in 1305ms (next.js: 33ms, proxy.ts: 85ms, application-code: 1187ms)
+✓ Compiled in 1271ms
+ GET /dashboard/finance/clients 200 in 3.0s (next.js: 776ms, proxy.ts: 197ms, application-code: 2.0s)
+ GET /dashboard/finance/clients 200 in 1755ms (next.js: 53ms, proxy.ts: 148ms, application-code: 1554ms)
+ GET /dashboard/finance/clients 200 in 2.4s (next.js: 427ms, proxy.ts: 422ms, application-code: 1573ms)
+ GET /dashboard/finance/clients 200 in 2.4s (next.js: 169ms, proxy.ts: 419ms, application-code: 1851ms)
+ GET /dashboard/finance/clients 200 in 2.7s (next.js: 306ms, proxy.ts: 421ms, application-code: 1935ms)
+ GET /dashboard/finance/clients 200 in 2.7s (next.js: 568ms, proxy.ts: 421ms, application-code: 1678ms)
+ GET /dashboard/finance/clients 200 in 2.8s (next.js: 69ms, proxy.ts: 1083ms, application-code: 1639ms)
+ GET /dashboard/finance/clients 200 in 2.7s (next.js: 138ms, proxy.ts: 1165ms, application-code: 1428ms)
+ GET /dashboard/finance/clients 200 in 2.2s (next.js: 165ms, proxy.ts: 537ms, application-code: 1501ms)
+ GET /dashboard/finance/clients 200 in 2.2s (next.js: 296ms, proxy.ts: 541ms, application-code: 1364ms)
+ GET /dashboard/finance/clients 200 in 2.1s (next.js: 575ms, proxy.ts: 500ms, application-code: 1058ms)
+✓ Compiled in 415ms
+ GET /dashboard/finance/clients 200 in 1246ms (next.js: 506ms, proxy.ts: 121ms, application-code: 619ms)
+✓ Compiled in 861ms
+ GET /dashboard/finance/clients 200 in 826ms (next.js: 331ms, proxy.ts: 65ms, application-code: 429ms)
+ POST /dashboard/finance/clients 200 in 2.3s (next.js: 54ms, proxy.ts: 80ms, application-code: 2.2s)
+  └─ ƒ upsertClient({"billingModel":"TIME_AND_MATERIAL","clientCode":"TEST-001","contacts":["[Object]"],"...":"6 items not stringified"}) in 1136ms src/actions/admin.ts
+ GET /dashboard/finance/clients 200 in 1930ms (next.js: 27ms, proxy.ts: 49ms, application-code: 1854ms)
+✓ Compiled in 180ms
+ GET /dashboard/finance/clients 200 in 1199ms (next.js: 272ms, proxy.ts: 65ms, application-code: 862ms)
+ GET /dashboard/finance/clients 200 in 758ms (next.js: 35ms, proxy.ts: 50ms, application-code: 673ms)
+ GET /dashboard/finance/clients 200 in 943ms (next.js: 177ms, proxy.ts: 189ms, application-code: 577ms)
+ GET /dashboard/finance/clients 200 in 1046ms (next.js: 121ms, proxy.ts: 193ms, application-code: 731ms)
+ GET /dashboard/finance/clients 200 in 1049ms (next.js: 77ms, proxy.ts: 191ms, application-code: 782ms)
+ GET /dashboard/finance/clients 200 in 1047ms (next.js: 248ms, proxy.ts: 194ms, application-code: 606ms)
+ GET /dashboard/finance/clients 200 in 882ms (next.js: 19ms, proxy.ts: 375ms, application-code: 488ms)
+ GET /dashboard/finance/clients 200 in 852ms (next.js: 48ms, proxy.ts: 417ms, application-code: 387ms)
+ GET /dashboard/finance/clients 200 in 516ms (next.js: 48ms, proxy.ts: 195ms, application-code: 274ms)
+ GET /dashboard/finance/clients 200 in 519ms (next.js: 102ms, proxy.ts: 174ms, application-code: 242ms)
+ GET /dashboard/finance/clients 200 in 3.0s (next.js: 1961ms, proxy.ts: 25ms, application-code: 969ms)
+ GET /dashboard/finance/clients 200 in 819ms (next.js: 13ms, proxy.ts: 212ms, application-code: 594ms)
+ GET /dashboard/finance/clients 200 in 939ms (next.js: 166ms, proxy.ts: 88ms, application-code: 684ms)
+ GET /dashboard/finance/clients 200 in 1040ms (next.js: 218ms, proxy.ts: 88ms, application-code: 733ms)
+ GET /dashboard/finance/clients 200 in 1066ms (next.js: 98ms, proxy.ts: 89ms, application-code: 879ms)
+ GET /dashboard/finance/clients 200 in 1061ms (next.js: 269ms, proxy.ts: 89ms, application-code: 702ms)
+ GET /dashboard/finance/clients 200 in 1246ms (next.js: 29ms, proxy.ts: 434ms, application-code: 783ms)
+ GET /dashboard/finance/clients 200 in 1211ms (next.js: 148ms, proxy.ts: 401ms, application-code: 662ms)
+ GET /dashboard/finance/clients 200 in 1017ms (next.js: 67ms, proxy.ts: 277ms, application-code: 673ms)
+ GET /dashboard/finance/clients 200 in 1006ms (next.js: 197ms, proxy.ts: 273ms, application-code: 536ms)
+ GET /dashboard/finance/clients 200 in 653ms (next.js: 176ms, proxy.ts: 88ms, application-code: 389ms)
+ GET /dashboard/finance/clients 200 in 322ms (next.js: 25ms, proxy.ts: 73ms, application-code: 224ms)
+ GET /dashboard/finance/clients 200 in 4.3s (next.js: 2.9s, proxy.ts: 21ms, application-code: 1363ms)
+✓ Compiled in 769ms
+ GET /dashboard/finance/clients 200 in 1527ms (next.js: 15ms, proxy.ts: 185ms, application-code: 1328ms)
+ GET /dashboard/finance/clients 200 in 2.9s (next.js: 268ms, proxy.ts: 905ms, application-code: 1762ms)
+ GET /dashboard/finance/clients 200 in 1218ms (next.js: 140ms, proxy.ts: 127ms, application-code: 951ms)
+ GET /dashboard/finance/clients 200 in 1225ms (next.js: 240ms, proxy.ts: 130ms, application-code: 855ms)
+ GET /dashboard/finance/clients 200 in 1315ms (next.js: 47ms, proxy.ts: 124ms, application-code: 1144ms)
+✓ Compiled in 825ms
+ GET /dashboard/finance/clients 200 in 2.8s (next.js: 298ms, proxy.ts: 633ms, application-code: 1899ms)
+ GET /dashboard/finance/clients 200 in 1679ms (next.js: 139ms, proxy.ts: 190ms, application-code: 1351ms)
+ GET /dashboard/finance/clients 200 in 1220ms (next.js: 27ms, proxy.ts: 124ms, application-code: 1069ms)
+ GET /dashboard/finance/clients 200 in 1220ms (next.js: 132ms, proxy.ts: 127ms, application-code: 961ms)
+ GET /dashboard/finance/clients 200 in 1607ms (next.js: 468ms, proxy.ts: 129ms, application-code: 1010ms)
+ GET /dashboard/finance/clients 200 in 785ms (next.js: 29ms, proxy.ts: 101ms, application-code: 654ms)
+ GET /dashboard/finance/clients 200 in 1470ms (next.js: 247ms, proxy.ts: 78ms, application-code: 1144ms)
+ GET /dashboard/finance/clients 200 in 860ms (next.js: 18ms, proxy.ts: 86ms, application-code: 755ms)
+✓ Compiled in 587ms
+ GET /dashboard/finance/clients 200 in 2.1s (next.js: 392ms, proxy.ts: 64ms, application-code: 1681ms)
+ GET /dashboard/finance/clients 200 in 1464ms (next.js: 20ms, proxy.ts: 140ms, application-code: 1304ms)
+ GET /dashboard/finance/clients 200 in 1227ms (next.js: 101ms, proxy.ts: 143ms, application-code: 983ms)
+ GET /dashboard/finance/clients 200 in 1310ms (next.js: 27ms, proxy.ts: 144ms, application-code: 1140ms)
+✓ Compiled in 198ms
+ GET /dashboard/finance/clients 200 in 2.8s (next.js: 306ms, proxy.ts: 52ms, application-code: 2.4s)
+ GET /dashboard/finance/clients 200 in 2.6s (next.js: 169ms, proxy.ts: 374ms, application-code: 2.0s)
+ GET /dashboard/finance/clients 200 in 1793ms (next.js: 259ms, proxy.ts: 244ms, application-code: 1291ms)
+✓ Compiled in 298ms
+ GET /dashboard/finance/clients 200 in 1998ms (next.js: 284ms, proxy.ts: 78ms, application-code: 1637ms)
+ GET /dashboard/finance/clients 200 in 1329ms (next.js: 34ms, proxy.ts: 178ms, application-code: 1117ms)
+ GET /dashboard/finance/clients 200 in 1033ms (next.js: 38ms, proxy.ts: 122ms, application-code: 873ms)
+ POST /dashboard/finance/clients 200 in 1503ms (next.js: 15ms, proxy.ts: 20ms, application-code: 1468ms)
+  └─ ƒ upsertClient({"billingModel":"TIME_AND_MATERIAL","clientCode":"TEST-001","contacts":["[Object]"],"...":"7 items not stringified"}) in 604ms src/actions/admin.ts
+ GET /dashboard/finance/clients 200 in 842ms (next.js: 26ms, proxy.ts: 19ms, application-code: 796ms)
+✓ Compiled in 181ms
+ GET /dashboard/finance/clients 200 in 1931ms (next.js: 360ms, proxy.ts: 66ms, application-code: 1506ms)
+ GET /dashboard/finance/clients 200 in 1258ms (next.js: 20ms, proxy.ts: 315ms, application-code: 923ms)
+ GET /dashboard/finance/clients 200 in 814ms (next.js: 29ms, proxy.ts: 97ms, application-code: 689ms)
+✓ Compiled in 236ms
+ GET /dashboard/finance/clients 200 in 1734ms (next.js: 252ms, proxy.ts: 43ms, application-code: 1439ms)
+ GET /dashboard/finance/clients 200 in 1238ms (next.js: 53ms, proxy.ts: 80ms, application-code: 1104ms)
+ GET /dashboard/finance/clients 200 in 922ms (next.js: 33ms, proxy.ts: 151ms, application-code: 737ms)
+✓ Compiled in 205ms
+ GET /dashboard/finance/clients 200 in 1843ms (next.js: 260ms, proxy.ts: 71ms, application-code: 1512ms)
+ GET /dashboard/finance/clients 200 in 1287ms (next.js: 31ms, proxy.ts: 210ms, application-code: 1047ms)
+ GET /dashboard/finance/clients 200 in 935ms (next.js: 26ms, proxy.ts: 145ms, application-code: 764ms)
+✓ Compiled in 256ms
+ GET /dashboard/finance/clients 200 in 1680ms (next.js: 215ms, proxy.ts: 53ms, application-code: 1412ms)
+ GET /dashboard/finance/clients 200 in 1210ms (next.js: 43ms, proxy.ts: 156ms, application-code: 1011ms)
+ GET /dashboard/finance/clients 200 in 920ms (next.js: 29ms, proxy.ts: 131ms, application-code: 761ms)
+✓ Compiled in 684ms
+ GET /dashboard/finance/clients 200 in 2.7s (next.js: 544ms, proxy.ts: 67ms, application-code: 2.1s)
+ GET /dashboard/finance/clients 200 in 1880ms (next.js: 130ms, proxy.ts: 270ms, application-code: 1480ms)
+ GET /dashboard/finance/clients 200 in 1337ms (next.js: 162ms, proxy.ts: 214ms, application-code: 961ms)
+ GET /dashboard/finance/clients 200 in 1442ms (next.js: 61ms, proxy.ts: 215ms, application-code: 1166ms)
+✓ Compiled in 1829ms
+ GET /dashboard/finance/clients 200 in 7.0s (next.js: 467ms, proxy.ts: 96ms, application-code: 6.4s)
+ GET /dashboard/finance/clients 200 in 6.1s (next.js: 51ms, proxy.ts: 189ms, application-code: 5.9s)
+ GET /dashboard/finance/clients 200 in 5.7s (next.js: 558ms, proxy.ts: 351ms, application-code: 4.8s)
+ GET /dashboard/finance/clients 200 in 5.7s (next.js: 199ms, proxy.ts: 346ms, application-code: 5.1s)
+ GET /dashboard/finance/clients 200 in 5.7s (next.js: 836ms, proxy.ts: 372ms, application-code: 4.5s)
+ GET /dashboard/finance/clients 200 in 5.7s (next.js: 1030ms, proxy.ts: 375ms, application-code: 4.3s)
+ POST /dashboard/finance/clients 200 in 2.7s (next.js: 31ms, proxy.ts: 42ms, application-code: 2.6s)
+  └─ ƒ upsertClient({"billingModel":"TIME_AND_MATERIAL","clientCode":"TEST-001","contacts":["[Object]"],"...":"7 items not stringified"}) in 801ms src/actions/admin.ts
+ GET /dashboard/finance/clients 200 in 1564ms (next.js: 98ms, proxy.ts: 88ms, application-code: 1378ms)
+✓ Compiled in 201ms
+✓ Compiled in 24ms
+ GET /dashboard/finance/clients 200 in 4.5s (next.js: 636ms, proxy.ts: 111ms, application-code: 3.8s)
+ GET /dashboard/finance/clients 200 in 3.2s (next.js: 65ms, proxy.ts: 160ms, application-code: 3.0s)
+ GET /dashboard/finance/clients 200 in 2.8s (next.js: 347ms, proxy.ts: 211ms, application-code: 2.3s)
+ GET /dashboard/finance/clients 200 in 2.8s (next.js: 60ms, proxy.ts: 202ms, application-code: 2.6s)
+ GET /dashboard/finance/clients 200 in 2.8s (next.js: 173ms, proxy.ts: 203ms, application-code: 2.5s)
+ GET /dashboard/finance/clients 200 in 2.8s (next.js: 635ms, proxy.ts: 212ms, application-code: 1996ms)
+ GET /dashboard/finance/clients 200 in 2.9s (next.js: 27ms, proxy.ts: 63ms, application-code: 2.8s)
+ GET /dashboard/finance/clients 200 in 2.9s (next.js: 36ms, proxy.ts: 171ms, application-code: 2.7s)
+ GET /dashboard/finance/clients 200 in 2.9s (next.js: 73ms, proxy.ts: 315ms, application-code: 2.5s)
+ GET /dashboard/finance/clients 200 in 2.9s (next.js: 375ms, proxy.ts: 342ms, application-code: 2.1s)
+ GET /dashboard/finance/clients 200 in 2.9s (next.js: 215ms, proxy.ts: 341ms, application-code: 2.3s)
+ GET /dashboard/finance/clients 200 in 2.8s (next.js: 499ms, proxy.ts: 342ms, application-code: 2.0s)
+ GET /dashboard/finance/clients 200 in 1337ms (next.js: 13ms, proxy.ts: 38ms, application-code: 1286ms)
+ GET /dashboard/finance/clients 200 in 1332ms (next.js: 31ms, proxy.ts: 127ms, application-code: 1173ms)
+ GET /dashboard/finance/clients 200 in 1319ms (next.js: 53ms, proxy.ts: 267ms, application-code: 999ms)
+ GET /dashboard/finance/clients 200 in 1837ms (next.js: 15ms, proxy.ts: 14ms, application-code: 1809ms)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 2.1s (next.js: 602ms, application-code: 1522ms)
+ POST /dashboard/finance/clients 200 in 1136ms (next.js: 12ms, proxy.ts: 15ms, application-code: 1109ms)
+  └─ ƒ upsertClient({"billingModel":"TIME_AND_MATERIAL","clientCode":"TEST-001","contacts":["[Object]"],"...":"7 items not stringified"}) in 493ms src/actions/admin.ts
+ GET /dashboard/finance/clients 200 in 773ms (next.js: 17ms, proxy.ts: 20ms, application-code: 737ms)
+ GET /dashboard/finance/projects 200 in 883ms (next.js: 115ms, proxy.ts: 13ms, application-code: 755ms)
+ GET /dashboard/finance/clients 200 in 635ms (next.js: 16ms, proxy.ts: 15ms, application-code: 605ms)
+ GET /dashboard/finance/clients 200 in 2.0s (next.js: 37ms, proxy.ts: 47ms, application-code: 1930ms)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 2.0s (next.js: 31ms, application-code: 2.0s)
+✓ Compiled in 2.9s
+ GET /dashboard/finance/clients 200 in 5.6s (next.js: 1684ms, proxy.ts: 337ms, application-code: 3.6s)
+ GET /dashboard/finance/clients 200 in 2.3s (next.js: 70ms, proxy.ts: 279ms, application-code: 1984ms)
+ GET /dashboard/finance/clients 200 in 1861ms (next.js: 84ms, proxy.ts: 311ms, application-code: 1467ms)
+ GET /dashboard/finance/projects 200 in 3.4s (next.js: 107ms, proxy.ts: 39ms, application-code: 3.2s)
+ GET /dashboard/finance/tasks 200 in 4.6s (next.js: 275ms, proxy.ts: 57ms, application-code: 4.2s)
+○ Compiling /dashboard/finance/projects ...
+ GET /dashboard/finance/projects 200 in 18.0s (next.js: 9.7s, proxy.ts: 53ms, application-code: 8.3s)
+ GET /dashboard/finance/projects 200 in 4.7s (next.js: 160ms, proxy.ts: 591ms, application-code: 4.0s)
+ GET /dashboard/finance/projects 200 in 7.1s (next.js: 851ms, proxy.ts: 728ms, application-code: 5.5s)
+✓ Compiled in 4.3s
+ GET /dashboard/finance/projects 200 in 9.8s (next.js: 1502ms, proxy.ts: 436ms, application-code: 7.9s)
+ GET /dashboard/finance/projects 200 in 7.2s (next.js: 55ms, proxy.ts: 311ms, application-code: 6.9s)
+ GET /dashboard/finance/projects 200 in 7.0s (next.js: 101ms, proxy.ts: 414ms, application-code: 6.5s)
+ GET /dashboard/finance/projects 200 in 7.0s (next.js: 448ms, proxy.ts: 428ms, application-code: 6.2s)
+ GET /dashboard/finance/projects 200 in 7.0s (next.js: 703ms, proxy.ts: 435ms, application-code: 5.9s)
+ GET /dashboard/finance/projects 200 in 6.7s (next.js: 637ms, proxy.ts: 3.0s, application-code: 3.1s)
+✓ Finished filesystem cache database compaction in 13.8s
+ GET /dashboard/finance/projects 200 in 4.3s (next.js: 165ms, proxy.ts: 662ms, application-code: 3.5s)
+ GET /dashboard/finance/projects 200 in 3.8s (next.js: 131ms, proxy.ts: 739ms, application-code: 2.9s)
+✓ Compiled in 4.4s
+ GET /dashboard/finance/projects 200 in 7.3min (next.js: 167ms, proxy.ts: 1523ms, application-code: 7.3min)
+ GET /dashboard/finance/projects 200 in 7.4min (next.js: 1581ms, proxy.ts: 888ms, application-code: 7.3min)
+✓ Finished filesystem cache database compaction in 16.3min
+ GET /dashboard/finance/projects 200 in 6.8s (next.js: 54ms, proxy.ts: 93ms, application-code: 6.7s)
+ GET /dashboard/finance/clients 200 in 1225ms (next.js: 124ms, proxy.ts: 40ms, application-code: 1060ms)
+✓ Compiled in 497ms
+ GET /dashboard/finance/clients 200 in 2.6s (next.js: 686ms, proxy.ts: 155ms, application-code: 1780ms)
+ GET /dashboard/finance/projects 200 in 2.0s (next.js: 610ms, proxy.ts: 57ms, application-code: 1361ms)
+✓ Compiled in 622ms
+ GET /dashboard/finance/projects 200 in 2.7s (next.js: 566ms, proxy.ts: 137ms, application-code: 1960ms)
+✓ Compiled in 997ms
+ GET /dashboard/finance/projects 200 in 2.0s (next.js: 26ms, proxy.ts: 52ms, application-code: 1952ms)
+ GET /dashboard/finance/clients 200 in 1117ms (next.js: 91ms, proxy.ts: 25ms, application-code: 1002ms)
+ GET /dashboard/finance/projects 200 in 986ms (next.js: 15ms, proxy.ts: 24ms, application-code: 947ms)
+ GET /dashboard/finance/tasks 200 in 1262ms (next.js: 115ms, proxy.ts: 25ms, application-code: 1123ms)
+ GET /dashboard/finance/projects 200 in 1036ms (next.js: 18ms, proxy.ts: 27ms, application-code: 991ms)
+ GET /dashboard/finance/clients 200 in 1102ms (next.js: 21ms, proxy.ts: 32ms, application-code: 1050ms)
+ GET /dashboard/finance 200 in 1772ms (next.js: 245ms, proxy.ts: 29ms, application-code: 1498ms)
+ GET /dashboard/finance/billing 200 in 1542ms (next.js: 181ms, proxy.ts: 33ms, application-code: 1327ms)
+ GET /dashboard/finance/billing-rates 200 in 1304ms (next.js: 213ms, proxy.ts: 33ms, application-code: 1058ms)
+ GET /dashboard/finance/tasks 200 in 1182ms (next.js: 39ms, proxy.ts: 30ms, application-code: 1113ms)
+ GET /dashboard/finance/projects 200 in 1104ms (next.js: 27ms, proxy.ts: 32ms, application-code: 1045ms)
+ GET /dashboard/finance/tasks 200 in 1438ms (next.js: 41ms, proxy.ts: 179ms, application-code: 1218ms)
+ GET /dashboard/finance/projects 200 in 792ms (next.js: 24ms, proxy.ts: 18ms, application-code: 750ms)
+ GET /dashboard/finance/clients 200 in 1891ms (next.js: 34ms, proxy.ts: 24ms, application-code: 1833ms)
+ GET /dashboard/finance/projects 200 in 854ms (next.js: 14ms, proxy.ts: 23ms, application-code: 818ms)
+✓ Compiled in 7.8s
+ GET /dashboard/finance/projects 200 in 3.1s (next.js: 476ms, proxy.ts: 127ms, application-code: 2.5s)
+ GET /dashboard/finance/projects 200 in 2.4s (next.js: 238ms, proxy.ts: 102ms, application-code: 2.0s)
+ GET /dashboard/finance/projects 200 in 2.4s (next.js: 162ms, proxy.ts: 102ms, application-code: 2.1s)
+ GET /dashboard/finance/projects 200 in 18.0s (next.js: 3.1s, proxy.ts: 174ms, application-code: 14.7s)
+ GET /dashboard/finance/projects 200 in 2.4s (next.js: 36ms, proxy.ts: 101ms, application-code: 2.3s)
+ GET /dashboard/finance/projects 200 in 2.4s (next.js: 94ms, proxy.ts: 102ms, application-code: 2.2s)
+ GET /dashboard/finance/projects 200 in 3.3s (next.js: 38ms, proxy.ts: 78ms, application-code: 3.2s)
+ GET /dashboard/finance/projects 200 in 3.3s (next.js: 113ms, proxy.ts: 77ms, application-code: 3.1s)
+ GET /dashboard/finance/projects 200 in 3.3s (next.js: 287ms, proxy.ts: 76ms, application-code: 3.0s)
+ GET /dashboard/finance/projects 200 in 3.3s (next.js: 207ms, proxy.ts: 80ms, application-code: 3.1s)
+ GET /dashboard/finance/projects 200 in 3.3s (next.js: 391ms, proxy.ts: 76ms, application-code: 2.9s)
+ GET /dashboard/finance/projects 200 in 3.4s (next.js: 355ms, proxy.ts: 233ms, application-code: 2.8s)
+ GET /dashboard/finance/projects 200 in 4.9s (next.js: 72ms, proxy.ts: 191ms, application-code: 4.6s)
+ GET /dashboard/finance/projects 200 in 4.9s (next.js: 811ms, proxy.ts: 182ms, application-code: 3.9s)
+ GET /dashboard/finance/projects 200 in 4.9s (next.js: 378ms, proxy.ts: 183ms, application-code: 4.3s)
+ GET /dashboard/finance/projects 200 in 4.9s (next.js: 604ms, proxy.ts: 180ms, application-code: 4.1s)
+ GET /dashboard/finance/projects 200 in 4.9s (next.js: 981ms, proxy.ts: 191ms, application-code: 3.7s)
+ GET /dashboard/finance/projects 200 in 4.9s (next.js: 982ms, proxy.ts: 435ms, application-code: 3.4s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 265ms, proxy.ts: 148ms, application-code: 4.4s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 464ms, proxy.ts: 156ms, application-code: 4.2s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 685ms, proxy.ts: 153ms, application-code: 3.9s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 84ms, proxy.ts: 147ms, application-code: 4.6s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 947ms, proxy.ts: 155ms, application-code: 3.7s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 678ms, proxy.ts: 740ms, application-code: 3.4s)
+✓ Compiled in 3.2s
+ GET /dashboard/finance/projects 200 in 18.3s (next.js: 62ms, proxy.ts: 157ms, application-code: 18.1s)
+ GET /dashboard/finance/projects 200 in 18.3s (next.js: 228ms, proxy.ts: 166ms, application-code: 17.9s)
+ GET /dashboard/finance/projects 200 in 19.1s (next.js: 485ms, proxy.ts: 159ms, application-code: 18.5s)
+ GET /dashboard/finance/projects 200 in 19.1s (next.js: 1065ms, proxy.ts: 151ms, application-code: 17.9s)
+✓ Finished filesystem cache database compaction in 14.9s
+ GET /dashboard/finance/projects 200 in 25.0s (next.js: 9.2s, proxy.ts: 153ms, application-code: 15.7s)
+ GET /dashboard/finance/projects 200 in 25.2s (next.js: 9.2s, proxy.ts: 522ms, application-code: 15.5s)
+ GET /dashboard/finance/projects 200 in 8.8s (next.js: 1494ms, proxy.ts: 2.9s, application-code: 4.4s)
+ GET /dashboard/finance/projects 200 in 8.3s (next.js: 1652ms, proxy.ts: 2.6s, application-code: 4.0s)
+ GET /dashboard/finance/projects 200 in 8.0s (next.js: 1283ms, proxy.ts: 3.8s, application-code: 2.9s)
+ GET /dashboard/finance/projects 200 in 8.0s (next.js: 741ms, proxy.ts: 3.8s, application-code: 3.5s)
+ GET /dashboard/finance/projects 200 in 3.7s (next.js: 39ms, proxy.ts: 1239ms, application-code: 2.4s)
+ GET /dashboard/finance/projects 200 in 3.4s (next.js: 204ms, proxy.ts: 881ms, application-code: 2.3s)
+ GET /dashboard/finance/projects 200 in 4.3s (next.js: 47ms, proxy.ts: 908ms, application-code: 3.3s)
+ GET /dashboard/finance/projects 200 in 4.2s (next.js: 186ms, proxy.ts: 834ms, application-code: 3.2s)
+ GET /dashboard/finance/projects 200 in 4.2s (next.js: 351ms, proxy.ts: 747ms, application-code: 3.1s)
+ GET /dashboard/finance/projects 200 in 4.3s (next.js: 497ms, proxy.ts: 745ms, application-code: 3.1s)
+ GET /dashboard/finance/projects 200 in 4.6s (next.js: 73ms, proxy.ts: 1431ms, application-code: 3.1s)
+ GET /dashboard/finance/projects 200 in 4.6s (next.js: 337ms, proxy.ts: 1095ms, application-code: 3.1s)
+ GET /dashboard/finance/projects 200 in 4.0s (next.js: 50ms, proxy.ts: 994ms, application-code: 3.0s)
+ GET /dashboard/finance/projects 200 in 4.0s (next.js: 214ms, proxy.ts: 976ms, application-code: 2.8s)
+ GET /dashboard/finance/projects 200 in 4.0s (next.js: 449ms, proxy.ts: 935ms, application-code: 2.6s)
+ GET /dashboard/finance/projects 200 in 3.9s (next.js: 471ms, proxy.ts: 963ms, application-code: 2.5s)
+ GET /dashboard/finance/projects 200 in 2.5s (next.js: 30ms, proxy.ts: 1015ms, application-code: 1463ms)
+ GET /dashboard/finance/projects 200 in 2.3s (next.js: 180ms, proxy.ts: 825ms, application-code: 1325ms)
+ GET /dashboard/finance/projects 200 in 1405ms (next.js: 21ms, proxy.ts: 689ms, application-code: 695ms)
+✓ Compiled in 365ms
+ GET /dashboard/finance/projects 200 in 2.5s (next.js: 1120ms, proxy.ts: 148ms, application-code: 1226ms)
+✓ Compiled in 4.1s
+ GET /dashboard/finance/projects 200 in 7.8s (next.js: 1339ms, proxy.ts: 194ms, application-code: 6.3s)
+ GET /dashboard/finance/projects 200 in 6.5s (next.js: 43ms, proxy.ts: 1016ms, application-code: 5.5s)
+ GET /dashboard/finance/projects 200 in 6.1s (next.js: 622ms, proxy.ts: 343ms, application-code: 5.2s)
+ GET /dashboard/finance/projects 200 in 6.2s (next.js: 458ms, proxy.ts: 352ms, application-code: 5.4s)
+ GET /dashboard/finance/projects 200 in 7.0s (next.js: 878ms, proxy.ts: 356ms, application-code: 5.8s)
+ GET /dashboard/finance/projects 200 in 7.0s (next.js: 83ms, proxy.ts: 354ms, application-code: 6.6s)
+ GET /dashboard/finance/projects 200 in 5.0s (next.js: 595ms, proxy.ts: 2.1s, application-code: 2.3s)
+ GET /dashboard/finance/projects 200 in 6.0s (next.js: 60ms, proxy.ts: 1502ms, application-code: 4.5s)
+ GET /dashboard/finance/projects 200 in 5.4s (next.js: 282ms, proxy.ts: 1177ms, application-code: 3.9s)
+ GET /dashboard/finance/projects 200 in 5.8s (next.js: 137ms, proxy.ts: 1189ms, application-code: 4.5s)
+ GET /dashboard/finance/projects 200 in 5.1s (next.js: 474ms, proxy.ts: 960ms, application-code: 3.6s)
+ GET /dashboard/finance/projects 200 in 4.9s (next.js: 522ms, proxy.ts: 869ms, application-code: 3.5s)
+ GET /dashboard/finance/projects 200 in 2.7s (next.js: 14ms, proxy.ts: 19ms, application-code: 2.6s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 2.5s (next.js: 907ms, application-code: 1587ms)
+ POST /dashboard/finance/projects 200 in 2.9s (next.js: 43ms, proxy.ts: 51ms, application-code: 2.8s)
+  └─ ƒ upsertProject({"billingModel":"FIXED_PRICE","clientId":"cmw0v8mhi00005ovotvr9p3dx","customFields":["[Object]"],"...":"7 items not stringified"}) in 829ms src/actions/admin.ts
+ GET /dashboard/finance/projects 200 in 1187ms (next.js: 30ms, proxy.ts: 250ms, application-code: 907ms)
+ POST /dashboard/finance/projects 200 in 1395ms (next.js: 17ms, proxy.ts: 47ms, application-code: 1330ms)
+  └─ ƒ upsertProject({"billingModel":"FIXED_PRICE","clientId":"cmw0v8mhi00005ovotvr9p3dx","customFields":["[Object]"],"...":"8 items not stringified"}) in 555ms src/actions/admin.ts
+ GET /dashboard/finance/projects 200 in 777ms (next.js: 40ms, proxy.ts: 27ms, application-code: 710ms)
+ POST /dashboard/finance/projects 200 in 1723ms (next.js: 26ms, proxy.ts: 25ms, application-code: 1672ms)
+  └─ ƒ upsertProject({"billingModel":"FIXED_PRICE","clientId":"cmw0v8mhi00005ovotvr9p3dx","customFields":["[Object]"],"...":"8 items not stringified"}) in 615ms src/actions/admin.ts
+ GET /dashboard/finance/projects 200 in 883ms (next.js: 76ms, proxy.ts: 39ms, application-code: 769ms)
+✓ Compiled in 2.3s
+ GET /dashboard/finance/projects 200 in 3.7s (next.js: 27ms, proxy.ts: 169ms, application-code: 3.5s)
+ GET /dashboard/finance/projects 200 in 3.7s (next.js: 210ms, proxy.ts: 168ms, application-code: 3.3s)
+ GET /dashboard/finance/projects 200 in 13.1s (next.js: 4.3s, proxy.ts: 19ms, application-code: 8.8s)
+ GET /dashboard/finance/projects 200 in 3.7s (next.js: 318ms, proxy.ts: 169ms, application-code: 3.2s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 600ms, proxy.ts: 139ms, application-code: 4.1s)
+ GET /dashboard/finance/projects 200 in 3.8s (next.js: 125ms, proxy.ts: 169ms, application-code: 3.5s)
+ GET /dashboard/finance/projects 200 in 4.2s (next.js: 786ms, proxy.ts: 222ms, application-code: 3.2s)
+ GET /dashboard/finance/projects 200 in 4.1s (next.js: 888ms, proxy.ts: 215ms, application-code: 3.0s)
+ GET /dashboard/finance/projects 200 in 4.2s (next.js: 400ms, proxy.ts: 169ms, application-code: 3.6s)
+ GET /dashboard/finance/projects 200 in 4.2s (next.js: 569ms, proxy.ts: 226ms, application-code: 3.4s)
+ GET /dashboard/finance/projects 200 in 4.2s (next.js: 1112ms, proxy.ts: 231ms, application-code: 2.8s)
+ GET /dashboard/finance/projects 200 in 4.1s (next.js: 1125ms, proxy.ts: 313ms, application-code: 2.7s)
+ GET /dashboard/finance/projects 200 in 3.6s (next.js: 58ms, proxy.ts: 90ms, application-code: 3.5s)
+ GET /dashboard/finance/projects 200 in 3.6s (next.js: 711ms, proxy.ts: 94ms, application-code: 2.8s)
+ GET /dashboard/finance/projects 200 in 3.6s (next.js: 207ms, proxy.ts: 92ms, application-code: 3.3s)
+ GET /dashboard/finance/projects 200 in 3.6s (next.js: 491ms, proxy.ts: 90ms, application-code: 3.0s)
+ GET /dashboard/finance/projects 200 in 3.6s (next.js: 794ms, proxy.ts: 95ms, application-code: 2.7s)
+ GET /dashboard/finance/projects 200 in 3.6s (next.js: 617ms, proxy.ts: 93ms, application-code: 2.9s)
+✓ Compiled in 414ms
+ GET /dashboard/finance/projects 200 in 4.5s (next.js: 358ms, proxy.ts: 102ms, application-code: 4.0s)
+ GET /dashboard/finance/projects 200 in 4.5s (next.js: 529ms, proxy.ts: 105ms, application-code: 3.9s)
+ GET /dashboard/finance/projects 200 in 4.5s (next.js: 215ms, proxy.ts: 100ms, application-code: 4.2s)
+ GET /dashboard/finance/projects 200 in 4.6s (next.js: 718ms, proxy.ts: 108ms, application-code: 3.7s)
+ GET /dashboard/finance/projects 200 in 4.6s (next.js: 55ms, proxy.ts: 98ms, application-code: 4.4s)
+ GET /dashboard/finance/projects 200 in 4.6s (next.js: 951ms, proxy.ts: 94ms, application-code: 3.5s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 1103ms, proxy.ts: 156ms, application-code: 3.6s)
+ GET /dashboard/finance/projects 200 in 4.9s (next.js: 810ms, proxy.ts: 218ms, application-code: 3.9s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 1313ms, proxy.ts: 156ms, application-code: 3.4s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 1683ms, proxy.ts: 113ms, application-code: 3.0s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 1524ms, proxy.ts: 111ms, application-code: 3.2s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 1883ms, proxy.ts: 111ms, application-code: 2.8s)
+ GET /dashboard/finance/projects 200 in 627ms (next.js: 16ms, proxy.ts: 24ms, application-code: 588ms)
+✓ Compiled in 1563ms
+✓ Compiled in 151ms
+ GET /dashboard/finance/projects 200 in 27.7s (next.js: 1113ms, proxy.ts: 35ms, application-code: 26.6s)
+ GET /dashboard/finance/projects 200 in 4.5s (next.js: 403ms, proxy.ts: 94ms, application-code: 4.0s)
+ GET /dashboard/finance/projects 200 in 1482ms (next.js: 21ms, proxy.ts: 30ms, application-code: 1431ms)
+ POST /dashboard/finance/projects 200 in 4.6s (next.js: 111ms, proxy.ts: 156ms, application-code: 4.4s)
+  └─ ƒ upsertProject({"billingModel":"FIXED_PRICE","clientId":"cmw0v8mhi00005ovotvr9p3dx","customFields":["[Object]"],"...":"10 items not stringified"}) in 1327ms src/actions/admin.ts
+ GET /dashboard/finance/projects 200 in 1443ms (next.js: 24ms, proxy.ts: 38ms, application-code: 1381ms)
+ POST /dashboard/finance/projects 200 in 2.7s (next.js: 38ms, proxy.ts: 79ms, application-code: 2.6s)
+  └─ ƒ upsertProject({"billingModel":"TIME_AND_MATERIAL","clientId":"cmulb81ph00002gvotr3uoxyk","customFields":[],"...":"10 items not stringified"}) in 633ms src/actions/admin.ts
+ GET /dashboard/finance/projects 200 in 1484ms (next.js: 27ms, proxy.ts: 370ms, application-code: 1087ms)
+ GET /dashboard/finance/allocations 200 in 997ms (next.js: 164ms, proxy.ts: 17ms, application-code: 817ms)
+ POST /dashboard/finance/allocations 200 in 1431ms (next.js: 15ms, proxy.ts: 17ms, application-code: 1399ms)
+  └─ ƒ addProjectMember({"allocationPercentage":100,"projectId":"cmw1x2tha00005ovoryeara0l","projectRoleId":"proj-role-pm","...":"2 items not stringified"}) in 496ms src/actions/finance-project-allocations.ts
+ GET /dashboard/finance/allocations 200 in 885ms (next.js: 14ms, proxy.ts: 17ms, application-code: 854ms)
+ GET /dashboard/finance/tasks 200 in 1396ms (next.js: 380ms, proxy.ts: 12ms, application-code: 1004ms)
+ GET /dashboard/finance/projects 200 in 732ms (next.js: 18ms, proxy.ts: 146ms, application-code: 568ms)
+ GET /dashboard/finance/allocations 200 in 830ms (next.js: 15ms, proxy.ts: 20ms, application-code: 796ms)
+ GET /dashboard/finance/projects 200 in 820ms (next.js: 11ms, proxy.ts: 25ms, application-code: 783ms)
+ GET /dashboard/finance/projects 200 in 1217ms (next.js: 453ms, proxy.ts: 89ms, application-code: 676ms)
+✓ Compiled in 1773ms
+ GET /dashboard/finance/projects 200 in 13.5s (next.js: 1264ms, proxy.ts: 767ms, application-code: 11.5s)
+ GET /dashboard/finance/projects 200 in 8.2s (next.js: 74ms, proxy.ts: 706ms, application-code: 7.4s)
+ GET /dashboard/finance/projects 200 in 7.2s (next.js: 94ms, proxy.ts: 314ms, application-code: 6.7s)
+ GET /dashboard/finance/projects 200 in 7.1s (next.js: 724ms, proxy.ts: 332ms, application-code: 6.1s)
+ GET /dashboard/finance/projects 200 in 7.2s (next.js: 305ms, proxy.ts: 335ms, application-code: 6.5s)
+ GET /dashboard/finance/projects 200 in 7.2s (next.js: 485ms, proxy.ts: 335ms, application-code: 6.4s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 45ms, proxy.ts: 158ms, application-code: 4.6s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 239ms, proxy.ts: 163ms, application-code: 4.4s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 502ms, proxy.ts: 630ms, application-code: 3.6s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 183ms, proxy.ts: 574ms, application-code: 4.0s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 356ms, proxy.ts: 564ms, application-code: 3.9s)
+ GET /dashboard/finance/projects 200 in 4.8s (next.js: 726ms, proxy.ts: 619ms, application-code: 3.4s)
+ GET /dashboard/finance/projects 200 in 4.2s (next.js: 39ms, proxy.ts: 118ms, application-code: 4.0s)
+ GET /dashboard/finance/projects 200 in 4.2s (next.js: 69ms, proxy.ts: 292ms, application-code: 3.8s)
+ GET /dashboard/finance/projects 200 in 4.1s (next.js: 88ms, proxy.ts: 470ms, application-code: 3.6s)
+ GET /dashboard/finance/projects 200 in 4.1s (next.js: 260ms, proxy.ts: 473ms, application-code: 3.4s)
+ GET /dashboard/finance/projects 200 in 4.1s (next.js: 415ms, proxy.ts: 488ms, application-code: 3.2s)
+ GET /dashboard/finance/projects 200 in 4.1s (next.js: 669ms, proxy.ts: 479ms, application-code: 3.0s)
+ GET /dashboard/finance/projects 200 in 804ms (next.js: 48ms, proxy.ts: 51ms, application-code: 704ms)
+ GET /dashboard/finance/projects 200 in 3.6s (next.js: 64ms, proxy.ts: 297ms, application-code: 3.2s)
+ GET /dashboard/finance/projects 200 in 6.8s (next.js: 1592ms, proxy.ts: 857ms, application-code: 4.3s)
+ GET /dashboard/finance/projects 200 in 3.2s (next.js: 59ms, proxy.ts: 377ms, application-code: 2.7s)
+ GET /dashboard/finance/projects 200 in 3.3s (next.js: 266ms, proxy.ts: 389ms, application-code: 2.6s)
+ GET /dashboard/finance/projects 200 in 3.3s (next.js: 416ms, proxy.ts: 388ms, application-code: 2.5s)
+ GET /dashboard/finance/tasks 200 in 1892ms (next.js: 609ms, proxy.ts: 32ms, application-code: 1251ms)
+✓ Compiled in 786ms
+✓ Compiled in 6.4s
+ GET /dashboard/finance/tasks 200 in 3.9s (next.js: 491ms, proxy.ts: 509ms, application-code: 2.9s)
+ GET /dashboard/finance/tasks 200 in 11.6s (next.js: 6.3s, proxy.ts: 387ms, application-code: 4.9s)
+ GET /dashboard/finance/tasks 200 in 2.6s (next.js: 51ms, proxy.ts: 148ms, application-code: 2.4s)
+ GET /dashboard/finance/tasks 200 in 2.7s (next.js: 132ms, proxy.ts: 148ms, application-code: 2.4s)
+ GET /dashboard/finance/tasks 200 in 2.7s (next.js: 227ms, proxy.ts: 150ms, application-code: 2.3s)
+ GET /dashboard/finance/tasks 200 in 2.7s (next.js: 324ms, proxy.ts: 152ms, application-code: 2.2s)
+ GET /dashboard/finance/tasks 200 in 3.0s (next.js: 263ms, proxy.ts: 114ms, application-code: 2.6s)
+ GET /dashboard/finance/tasks 200 in 3.0s (next.js: 73ms, proxy.ts: 111ms, application-code: 2.8s)
+ GET /dashboard/finance/tasks 200 in 3.0s (next.js: 398ms, proxy.ts: 120ms, application-code: 2.5s)
+ GET /dashboard/finance/tasks 200 in 3.0s (next.js: 634ms, proxy.ts: 118ms, application-code: 2.2s)
+ GET /dashboard/finance/tasks 200 in 3.0s (next.js: 772ms, proxy.ts: 114ms, application-code: 2.1s)
+ GET /dashboard/finance/tasks 200 in 3.0s (next.js: 550ms, proxy.ts: 452ms, application-code: 1969ms)
+ GET /dashboard/finance/tasks 200 in 2.8s (next.js: 31ms, proxy.ts: 73ms, application-code: 2.7s)
+ GET /dashboard/finance/tasks 200 in 2.8s (next.js: 145ms, proxy.ts: 76ms, application-code: 2.6s)
+ GET /dashboard/finance/tasks 200 in 2.8s (next.js: 259ms, proxy.ts: 72ms, application-code: 2.5s)
+ GET /dashboard/finance/tasks 200 in 2.8s (next.js: 270ms, proxy.ts: 176ms, application-code: 2.3s)
+ GET /dashboard/finance/tasks 200 in 2.8s (next.js: 381ms, proxy.ts: 172ms, application-code: 2.2s)
+ GET /dashboard/finance/tasks 200 in 2.8s (next.js: 414ms, proxy.ts: 283ms, application-code: 2.1s)
+ GET /dashboard/finance/tasks 200 in 2.9s (next.js: 37ms, proxy.ts: 104ms, application-code: 2.7s)
+ GET /dashboard/finance/tasks 200 in 2.9s (next.js: 153ms, proxy.ts: 104ms, application-code: 2.6s)
+ GET /dashboard/finance/tasks 200 in 2.8s (next.js: 425ms, proxy.ts: 203ms, application-code: 2.2s)
+ GET /dashboard/finance/tasks 200 in 2.9s (next.js: 147ms, proxy.ts: 207ms, application-code: 2.5s)
+ GET /dashboard/finance/tasks 200 in 2.8s (next.js: 238ms, proxy.ts: 208ms, application-code: 2.4s)
+ GET /dashboard/finance/tasks 200 in 2.8s (next.js: 322ms, proxy.ts: 203ms, application-code: 2.3s)
+ GET /dashboard/finance/tasks 200 in 4.1s (next.js: 27ms, proxy.ts: 82ms, application-code: 4.0s)
+ GET /dashboard/finance/tasks 200 in 4.1s (next.js: 150ms, proxy.ts: 81ms, application-code: 3.9s)
+ GET /dashboard/finance/tasks 200 in 4.1s (next.js: 599ms, proxy.ts: 184ms, application-code: 3.3s)
+ GET /dashboard/finance/tasks 200 in 4.1s (next.js: 458ms, proxy.ts: 184ms, application-code: 3.4s)
+ GET /dashboard/finance/tasks 200 in 4.1s (next.js: 281ms, proxy.ts: 185ms, application-code: 3.6s)
+ GET /dashboard/finance/tasks 200 in 4.1s (next.js: 262ms, proxy.ts: 80ms, application-code: 3.8s)
+ GET /dashboard/finance/tasks 200 in 5.2s (next.js: 85ms, proxy.ts: 179ms, application-code: 4.9s)
+ GET /dashboard/finance/tasks 200 in 5.1s (next.js: 760ms, proxy.ts: 157ms, application-code: 4.2s)
+ GET /dashboard/finance/tasks 200 in 5.2s (next.js: 341ms, proxy.ts: 190ms, application-code: 4.6s)
+ GET /dashboard/finance/tasks 200 in 5.1s (next.js: 1079ms, proxy.ts: 160ms, application-code: 3.9s)
+ GET /dashboard/finance/tasks 200 in 5.2s (next.js: 572ms, proxy.ts: 158ms, application-code: 4.4s)
+ GET /dashboard/finance/tasks 200 in 5.2s (next.js: 904ms, proxy.ts: 160ms, application-code: 4.1s)
+ GET /dashboard/finance/tasks 200 in 4.8s (next.js: 115ms, proxy.ts: 185ms, application-code: 4.5s)
+ GET /dashboard/finance/tasks 200 in 4.8s (next.js: 389ms, proxy.ts: 177ms, application-code: 4.2s)
+ GET /dashboard/finance/tasks 200 in 4.8s (next.js: 639ms, proxy.ts: 188ms, application-code: 3.9s)
+ GET /dashboard/finance/tasks 200 in 4.7s (next.js: 1342ms, proxy.ts: 190ms, application-code: 3.2s)
+ GET /dashboard/finance/tasks 200 in 4.8s (next.js: 911ms, proxy.ts: 196ms, application-code: 3.6s)
+ GET /dashboard/finance/tasks 200 in 4.7s (next.js: 1108ms, proxy.ts: 195ms, application-code: 3.4s)
+ GET /dashboard/finance/tasks 200 in 3.3s (next.js: 57ms, proxy.ts: 115ms, application-code: 3.2s)
+ GET /dashboard/finance/tasks 200 in 3.3s (next.js: 221ms, proxy.ts: 116ms, application-code: 3.0s)
+ GET /dashboard/finance/tasks 200 in 3.3s (next.js: 362ms, proxy.ts: 123ms, application-code: 2.9s)
+ GET /dashboard/finance/tasks 200 in 3.3s (next.js: 519ms, proxy.ts: 115ms, application-code: 2.7s)
+ GET /dashboard/finance/tasks 200 in 3.3s (next.js: 659ms, proxy.ts: 115ms, application-code: 2.6s)
+ GET /dashboard/finance/tasks 200 in 3.3s (next.js: 783ms, proxy.ts: 111ms, application-code: 2.4s)
+ GET /dashboard/finance/tasks 200 in 4.3s (next.js: 34ms, proxy.ts: 79ms, application-code: 4.2s)
+ GET /dashboard/finance/tasks 200 in 4.3s (next.js: 276ms, proxy.ts: 74ms, application-code: 4.0s)
+ GET /dashboard/finance/tasks 200 in 4.3s (next.js: 162ms, proxy.ts: 78ms, application-code: 4.1s)
+ GET /dashboard/finance/tasks 200 in 4.3s (next.js: 467ms, proxy.ts: 76ms, application-code: 3.8s)
+ GET /dashboard/finance/tasks 200 in 4.3s (next.js: 696ms, proxy.ts: 73ms, application-code: 3.6s)
+ GET /dashboard/finance/tasks 200 in 4.3s (next.js: 852ms, proxy.ts: 190ms, application-code: 3.3s)
+ GET /dashboard/finance/tasks 200 in 4.1s (next.js: 46ms, proxy.ts: 118ms, application-code: 3.9s)
+ GET /dashboard/finance/tasks 200 in 4.0s (next.js: 776ms, proxy.ts: 124ms, application-code: 3.1s)
+ GET /dashboard/finance/tasks 200 in 4.1s (next.js: 330ms, proxy.ts: 120ms, application-code: 3.6s)
+ GET /dashboard/finance/tasks 200 in 4.1s (next.js: 560ms, proxy.ts: 122ms, application-code: 3.4s)
+ GET /dashboard/finance/tasks 200 in 4.0s (next.js: 858ms, proxy.ts: 329ms, application-code: 2.9s)
+ GET /dashboard/finance/tasks 200 in 4.0s (next.js: 312ms, proxy.ts: 1072ms, application-code: 2.6s)
+ GET /dashboard/finance/tasks 200 in 1934ms (next.js: 34ms, proxy.ts: 87ms, application-code: 1812ms)
+ GET /dashboard/finance/tasks 200 in 1924ms (next.js: 136ms, proxy.ts: 82ms, application-code: 1706ms)
+ GET /dashboard/finance/tasks 200 in 1926ms (next.js: 297ms, proxy.ts: 81ms, application-code: 1548ms)
+ GET /dashboard/finance/tasks 200 in 1909ms (next.js: 387ms, proxy.ts: 176ms, application-code: 1346ms)
+ GET /dashboard/finance/tasks 200 in 1945ms (next.js: 209ms, proxy.ts: 83ms, application-code: 1653ms)
+ GET /dashboard/finance/tasks 200 in 1930ms (next.js: 284ms, proxy.ts: 177ms, application-code: 1470ms)
+ GET /dashboard/finance/tasks 200 in 2.2s (next.js: 41ms, proxy.ts: 94ms, application-code: 2.1s)
+ GET /dashboard/finance/tasks 200 in 2.2s (next.js: 106ms, proxy.ts: 102ms, application-code: 2.0s)
+ GET /dashboard/finance/tasks 200 in 2.2s (next.js: 184ms, proxy.ts: 95ms, application-code: 1920ms)
+ GET /dashboard/finance/tasks 200 in 2.2s (next.js: 362ms, proxy.ts: 154ms, application-code: 1664ms)
+ GET /dashboard/finance/tasks 200 in 2.2s (next.js: 270ms, proxy.ts: 162ms, application-code: 1760ms)
+ GET /dashboard/finance/tasks 200 in 2.2s (next.js: 284ms, proxy.ts: 98ms, application-code: 1824ms)
+ GET /dashboard/finance/tasks 200 in 2.1s (next.js: 22ms, proxy.ts: 43ms, application-code: 2.0s)
+ GET /dashboard/finance/tasks 200 in 2.1s (next.js: 114ms, proxy.ts: 38ms, application-code: 1946ms)
+ GET /dashboard/finance/tasks 200 in 2.1s (next.js: 224ms, proxy.ts: 40ms, application-code: 1837ms)
+ GET /dashboard/finance/tasks 200 in 2.1s (next.js: 296ms, proxy.ts: 37ms, application-code: 1764ms)
+ GET /dashboard/finance/tasks 200 in 2.1s (next.js: 267ms, proxy.ts: 121ms, application-code: 1709ms)
+ GET /dashboard/finance/tasks 200 in 2.1s (next.js: 402ms, proxy.ts: 121ms, application-code: 1581ms)
+ GET /dashboard/finance/tasks 200 in 2.1s (next.js: 22ms, proxy.ts: 51ms, application-code: 2.0s)
+ GET /dashboard/finance/tasks 200 in 2.1s (next.js: 146ms, proxy.ts: 51ms, application-code: 1918ms)
+ GET /dashboard/finance/tasks 200 in 2.1s (next.js: 346ms, proxy.ts: 48ms, application-code: 1718ms)
+ GET /dashboard/finance/tasks 200 in 2.1s (next.js: 250ms, proxy.ts: 49ms, application-code: 1818ms)
+ GET /dashboard/finance/tasks 200 in 2.1s (next.js: 329ms, proxy.ts: 164ms, application-code: 1621ms)
+ GET /dashboard/finance/tasks 200 in 2.1s (next.js: 456ms, proxy.ts: 164ms, application-code: 1492ms)
+ GET /dashboard/finance/tasks 200 in 2.2s (next.js: 26ms, proxy.ts: 68ms, application-code: 2.1s)
+ GET /dashboard/finance/tasks 200 in 2.2s (next.js: 137ms, proxy.ts: 75ms, application-code: 2.0s)
+ GET /dashboard/finance/tasks 200 in 2.2s (next.js: 129ms, proxy.ts: 169ms, application-code: 1942ms)
+ GET /dashboard/finance/tasks 200 in 2.2s (next.js: 214ms, proxy.ts: 178ms, application-code: 1847ms)
+ GET /dashboard/finance/tasks 200 in 2.2s (next.js: 316ms, proxy.ts: 177ms, application-code: 1741ms)
+ GET /dashboard/finance/tasks 200 in 2.3s (next.js: 337ms, proxy.ts: 263ms, application-code: 1658ms)
+ GET /dashboard/finance/tasks 200 in 3.0s (next.js: 18ms, proxy.ts: 78ms, application-code: 2.9s)
+ GET /dashboard/finance/tasks 200 in 3.0s (next.js: 32ms, proxy.ts: 179ms, application-code: 2.8s)
+ GET /dashboard/finance/tasks 200 in 3.0s (next.js: 115ms, proxy.ts: 180ms, application-code: 2.7s)
+ GET /dashboard/finance/tasks 200 in 3.0s (next.js: 299ms, proxy.ts: 171ms, application-code: 2.6s)
+ GET /dashboard/finance/tasks 200 in 3.1s (next.js: 196ms, proxy.ts: 179ms, application-code: 2.7s)
+ GET /dashboard/finance/tasks 200 in 3.1s (next.js: 215ms, proxy.ts: 430ms, application-code: 2.4s)
+ GET /dashboard/finance/tasks 200 in 7.0s (next.js: 30ms, proxy.ts: 106ms, application-code: 6.8s)
+ GET /dashboard/finance/tasks 200 in 7.0s (next.js: 59ms, proxy.ts: 384ms, application-code: 6.5s)
+ GET /dashboard/finance/tasks 200 in 7.0s (next.js: 2.4s, proxy.ts: 395ms, application-code: 4.2s)
+ GET /dashboard/finance/tasks 200 in 7.0s (next.js: 3.0s, proxy.ts: 395ms, application-code: 3.5s)
+ GET /dashboard/finance/tasks 200 in 6.9s (next.js: 4.1s, proxy.ts: 969ms, application-code: 1826ms)
+ GET /dashboard/finance/tasks 200 in 7.0s (next.js: 265ms, proxy.ts: 392ms, application-code: 6.3s)
+✓ Compiled in 3s
+✓ Compiled in 3.7s
+✓ Compiled in 903ms
+✓ Compiled in 462ms
+✓ Compiled in 432ms
+○ Compiling /dashboard/finance/workflows ...
+ GET /dashboard/finance/workflows 200 in 10.4s (next.js: 7.6s, proxy.ts: 137ms, application-code: 2.7s)
+ GET /dashboard/finance/workflows 200 in 871ms (next.js: 12ms, proxy.ts: 21ms, application-code: 837ms)
+✓ Finished filesystem cache database compaction in 92s
+ GET /dashboard/finance/tasks 200 in 7.9s (next.js: 1734ms, proxy.ts: 434ms, application-code: 5.7s)
+ GET /dashboard/finance/tasks 200 in 4.8s (next.js: 45ms, proxy.ts: 909ms, application-code: 3.8s)
+ GET /dashboard/finance/tasks 200 in 8.6s (next.js: 2.5s, proxy.ts: 305ms, application-code: 5.8s)
+ GET /dashboard/finance/workflows 200 in 1365ms (next.js: 86ms, proxy.ts: 128ms, application-code: 1151ms)
+ GET /dashboard/finance/workflows 200 in 2.9s (next.js: 433ms, proxy.ts: 92ms, application-code: 2.3s)
+ GET /dashboard/finance/workflows 200 in 2.2s (next.js: 24ms, proxy.ts: 156ms, application-code: 2.0s)
+ GET /dashboard/finance/workflows 200 in 2.0s (next.js: 213ms, proxy.ts: 218ms, application-code: 1571ms)
+ GET /dashboard/finance/workflows 200 in 2.2s (next.js: 77ms, proxy.ts: 227ms, application-code: 1892ms)
+ GET /dashboard/finance/projects 200 in 1912ms (next.js: 322ms, proxy.ts: 18ms, application-code: 1571ms)
+✓ Compiled in 1339ms
+ GET /dashboard/finance/workflows 200 in 4.1s (next.js: 634ms, proxy.ts: 190ms, application-code: 3.3s)
+ GET /dashboard/finance/workflows 200 in 3.0s (next.js: 110ms, proxy.ts: 258ms, application-code: 2.6s)
+ GET /dashboard/finance/workflows 200 in 3.0s (next.js: 39ms, proxy.ts: 260ms, application-code: 2.7s)
+ GET /dashboard/finance/workflows 200 in 13.9s (next.js: 679ms, proxy.ts: 26ms, application-code: 13.2s)
+ GET /dashboard/finance/projects 200 in 13.9s (next.js: 1339ms, proxy.ts: 16ms, application-code: 12.5s)
+ GET /dashboard/finance/projects 200 in 4.2s (next.js: 880ms, proxy.ts: 191ms, application-code: 3.2s)
+ GET /dashboard/finance/workflows 200 in 1930ms (next.js: 77ms, proxy.ts: 67ms, application-code: 1786ms)
+ GET /dashboard/finance/workflows 200 in 1934ms (next.js: 228ms, proxy.ts: 67ms, application-code: 1638ms)
+ GET /dashboard/finance/workflows 200 in 1943ms (next.js: 151ms, proxy.ts: 67ms, application-code: 1726ms)
+ GET /dashboard/finance/workflows 200 in 2.1s (next.js: 228ms, proxy.ts: 180ms, application-code: 1660ms)
+ GET /dashboard/finance/workflows 200 in 2.6s (next.js: 126ms, proxy.ts: 563ms, application-code: 1890ms)
+ GET /dashboard/finance/workflows 200 in 2.6s (next.js: 326ms, proxy.ts: 563ms, application-code: 1670ms)
+ GET /dashboard/finance/workflows 200 in 2.8s (next.js: 46ms, proxy.ts: 679ms, application-code: 2.1s)
+ GET /dashboard/finance/workflows 200 in 2.8s (next.js: 223ms, proxy.ts: 670ms, application-code: 1947ms)
+ GET /dashboard/finance/workflows 200 in 2.8s (next.js: 124ms, proxy.ts: 669ms, application-code: 2.1s)
+ GET /dashboard/finance/workflows 200 in 2.8s (next.js: 176ms, proxy.ts: 682ms, application-code: 1916ms)
+ GET /dashboard/finance/workflows 200 in 3.1s (next.js: 171ms, proxy.ts: 612ms, application-code: 2.3s)
+ GET /dashboard/finance/workflows 200 in 3.1s (next.js: 381ms, proxy.ts: 665ms, application-code: 2.1s)
+ GET /dashboard/finance/workflows 200 in 3.3s (next.js: 158ms, proxy.ts: 901ms, application-code: 2.2s)
+ GET /dashboard/finance/workflows 200 in 3.3s (next.js: 46ms, proxy.ts: 932ms, application-code: 2.3s)
+ GET /dashboard/finance/workflows 200 in 3.3s (next.js: 295ms, proxy.ts: 906ms, application-code: 2.1s)
+ GET /dashboard/finance/workflows 200 in 3.1s (next.js: 343ms, proxy.ts: 849ms, application-code: 1942ms)
+ GET /dashboard/finance/workflows 200 in 2.9s (next.js: 379ms, proxy.ts: 817ms, application-code: 1726ms)
+ GET /dashboard/finance/workflows 200 in 2.8s (next.js: 553ms, proxy.ts: 746ms, application-code: 1499ms)
+ GET /dashboard/finance/workflows 200 in 2.0s (next.js: 131ms, proxy.ts: 530ms, application-code: 1375ms)
+ GET /dashboard/finance/workflows 200 in 2.1s (next.js: 30ms, proxy.ts: 540ms, application-code: 1485ms)
+ GET /dashboard/finance/workflows 200 in 2.1s (next.js: 203ms, proxy.ts: 515ms, application-code: 1350ms)
+ GET /dashboard/finance/workflows 200 in 2.0s (next.js: 259ms, proxy.ts: 497ms, application-code: 1293ms)
+ GET /dashboard/finance/workflows 200 in 1912ms (next.js: 316ms, proxy.ts: 460ms, application-code: 1135ms)
+ GET /dashboard/finance/workflows 200 in 1916ms (next.js: 378ms, proxy.ts: 460ms, application-code: 1077ms)
+ GET /dashboard/finance/workflows 200 in 1866ms (next.js: 30ms, proxy.ts: 467ms, application-code: 1370ms)
+ GET /dashboard/finance/workflows 200 in 1861ms (next.js: 89ms, proxy.ts: 463ms, application-code: 1309ms)
+ GET /dashboard/finance/workflows 200 in 1881ms (next.js: 174ms, proxy.ts: 444ms, application-code: 1263ms)
+ GET /dashboard/finance/workflows 200 in 1881ms (next.js: 242ms, proxy.ts: 417ms, application-code: 1222ms)
+ GET /dashboard/finance/workflows 200 in 1865ms (next.js: 174ms, proxy.ts: 437ms, application-code: 1254ms)
+ GET /dashboard/finance/workflows 200 in 1794ms (next.js: 429ms, proxy.ts: 388ms, application-code: 977ms)
+ GET /dashboard/finance/workflows 200 in 2.2s (next.js: 33ms, proxy.ts: 421ms, application-code: 1717ms)
+ GET /dashboard/finance/workflows 200 in 2.2s (next.js: 97ms, proxy.ts: 425ms, application-code: 1680ms)
+ GET /dashboard/finance/projects 200 in 2.9s (next.js: 167ms, proxy.ts: 404ms, application-code: 2.4s)
+ GET /dashboard/finance/projects 200 in 2.9s (next.js: 198ms, proxy.ts: 417ms, application-code: 2.3s)
+ GET /dashboard/finance/projects 200 in 2.7s (next.js: 188ms, proxy.ts: 474ms, application-code: 2.1s)
+ GET /dashboard/finance/projects 200 in 2.7s (next.js: 406ms, proxy.ts: 477ms, application-code: 1840ms)
+ GET /dashboard/finance/projects 200 in 2.6s (next.js: 30ms, proxy.ts: 588ms, application-code: 1961ms)
+ GET /dashboard/finance/projects 200 in 2.6s (next.js: 98ms, proxy.ts: 567ms, application-code: 1888ms)
+ GET /dashboard/finance/projects 200 in 2.7s (next.js: 191ms, proxy.ts: 306ms, application-code: 2.2s)
+ GET /dashboard/finance/projects 200 in 2.7s (next.js: 151ms, proxy.ts: 449ms, application-code: 2.1s)
+ GET /dashboard/finance/projects 200 in 2.6s (next.js: 91ms, proxy.ts: 709ms, application-code: 1766ms)
+ GET /dashboard/finance/projects 200 in 2.5s (next.js: 249ms, proxy.ts: 652ms, application-code: 1627ms)
+ GET /dashboard/finance/projects 200 in 1746ms (next.js: 20ms, proxy.ts: 642ms, application-code: 1084ms)
+ GET /dashboard/finance/projects 200 in 1748ms (next.js: 111ms, proxy.ts: 570ms, application-code: 1068ms)
+ GET /dashboard/finance/projects 200 in 1564ms (next.js: 83ms, proxy.ts: 286ms, application-code: 1196ms)
+ GET /dashboard/finance/projects 200 in 1568ms (next.js: 95ms, proxy.ts: 331ms, application-code: 1143ms)
+ GET /dashboard/finance/projects 200 in 2.1s (next.js: 35ms, proxy.ts: 319ms, application-code: 1707ms)
+ GET /dashboard/finance/projects 200 in 2.1s (next.js: 95ms, proxy.ts: 261ms, application-code: 1709ms)
+ GET /dashboard/finance/projects 200 in 2.0s (next.js: 74ms, proxy.ts: 355ms, application-code: 1610ms)
+ GET /dashboard/finance/projects 200 in 2.1s (next.js: 117ms, proxy.ts: 335ms, application-code: 1636ms)
+ GET /dashboard/finance/projects 200 in 2.0s (next.js: 63ms, proxy.ts: 839ms, application-code: 1120ms)
+ GET /dashboard/finance/projects 200 in 2.0s (next.js: 78ms, proxy.ts: 871ms, application-code: 1075ms)
+ GET /dashboard/finance/projects 200 in 1385ms (next.js: 35ms, proxy.ts: 288ms, application-code: 1062ms)
+ GET /dashboard/finance/projects 200 in 1385ms (next.js: 112ms, proxy.ts: 230ms, application-code: 1043ms)
+ GET /dashboard/finance/projects 200 in 1364ms (next.js: 22ms, proxy.ts: 396ms, application-code: 946ms)
+ GET /dashboard/finance/projects 200 in 1387ms (next.js: 22ms, proxy.ts: 366ms, application-code: 1000ms)
+ GET /dashboard/finance/projects 200 in 1390ms (next.js: 77ms, proxy.ts: 262ms, application-code: 1051ms)
+ GET /dashboard/finance/projects 200 in 1393ms (next.js: 97ms, proxy.ts: 309ms, application-code: 987ms)
+ GET /dashboard/finance/projects 200 in 1396ms (next.js: 29ms, proxy.ts: 358ms, application-code: 1009ms)
+ GET /dashboard/finance/projects 200 in 1372ms (next.js: 96ms, proxy.ts: 289ms, application-code: 987ms)
+ GET /dashboard/finance/projects 200 in 1427ms (next.js: 25ms, proxy.ts: 371ms, application-code: 1031ms)
+ GET /dashboard/finance/projects 200 in 1571ms (next.js: 23ms, proxy.ts: 311ms, application-code: 1236ms)
+ GET /dashboard/finance/projects 200 in 1513ms (next.js: 71ms, proxy.ts: 294ms, application-code: 1149ms)
+ GET /dashboard/finance/projects 200 in 1502ms (next.js: 78ms, proxy.ts: 332ms, application-code: 1091ms)
+ GET /dashboard/finance/projects 200 in 1375ms (next.js: 37ms, proxy.ts: 341ms, application-code: 996ms)
+ GET /dashboard/finance/projects 200 in 1296ms (next.js: 97ms, proxy.ts: 274ms, application-code: 926ms)
+ GET /dashboard/finance/allocations 200 in 2.6s (next.js: 566ms, proxy.ts: 28ms, application-code: 1970ms)
+✓ Compiled in 716ms
+✓ Compiled in 92ms
+ GET /dashboard/finance/allocations 200 in 31.9s (next.js: 534ms, proxy.ts: 25.8s, application-code: 5.6s)
+ GET /dashboard/finance/allocations 200 in 6.2s (next.js: 364ms, proxy.ts: 1883ms, application-code: 3.9s)
+ GET /dashboard/finance/allocations 200 in 6.2s (next.js: 678ms, proxy.ts: 1914ms, application-code: 3.6s)
+ GET /dashboard/finance/workflows 200 in 31.9s (next.js: 29ms, proxy.ts: 30ms, application-code: 31.9s)
+ GET /dashboard/finance/workflows 200 in 13.9s (next.js: 608ms, proxy.ts: 9.1s, application-code: 4.2s)
+ GET /dashboard/finance/workflows 200 in 6.3s (next.js: 543ms, proxy.ts: 1882ms, application-code: 3.8s)
+ GET /dashboard/finance/workflows 200 in 2.2s (next.js: 112ms, proxy.ts: 179ms, application-code: 1884ms)
+ GET /dashboard/finance/workflows 200 in 2.2s (next.js: 206ms, proxy.ts: 179ms, application-code: 1807ms)
+ GET /dashboard/finance/workflows 200 in 2.2s (next.js: 274ms, proxy.ts: 180ms, application-code: 1745ms)
+ GET /dashboard/finance/workflows 200 in 2.3s (next.js: 359ms, proxy.ts: 153ms, application-code: 1768ms)
+ GET /dashboard/finance/workflows 200 in 2.3s (next.js: 159ms, proxy.ts: 438ms, application-code: 1656ms)
+ GET /dashboard/finance/workflows 200 in 2.3s (next.js: 66ms, proxy.ts: 615ms, application-code: 1589ms)
+ GET /dashboard/finance/workflows 200 in 2.2s (next.js: 175ms, proxy.ts: 205ms, application-code: 1849ms)
+ GET /dashboard/finance/workflows 200 in 2.1s (next.js: 236ms, proxy.ts: 90ms, application-code: 1796ms)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 203ms, proxy.ts: 212ms, application-code: 1978ms)
+ GET /dashboard/finance/workflows 200 in 2.5s (next.js: 158ms, proxy.ts: 211ms, application-code: 2.1s)
+ GET /dashboard/finance/workflows 200 in 2.9s (next.js: 52ms, proxy.ts: 456ms, application-code: 2.4s)
+ GET /dashboard/finance/allocations 200 in 4.4s (next.js: 26ms, proxy.ts: 218ms, application-code: 4.1s)
+ GET /dashboard/finance/workflows 200 in 2.7s (next.js: 29ms, proxy.ts: 854ms, application-code: 1811ms)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 124ms, proxy.ts: 577ms, application-code: 1715ms)
+ GET /dashboard/finance/workflows 200 in 2.3s (next.js: 231ms, proxy.ts: 445ms, application-code: 1631ms)
+ GET /dashboard/finance/workflows 200 in 2.3s (next.js: 404ms, proxy.ts: 366ms, application-code: 1532ms)
+ GET /dashboard/finance/workflows 200 in 2.1s (next.js: 80ms, proxy.ts: 557ms, application-code: 1414ms)
+ GET /dashboard/finance/workflows 200 in 1765ms (next.js: 24ms, proxy.ts: 251ms, application-code: 1490ms)
+ GET /dashboard/finance/workflows 200 in 1802ms (next.js: 113ms, proxy.ts: 244ms, application-code: 1444ms)
+ GET /dashboard/finance/workflows 200 in 1806ms (next.js: 68ms, proxy.ts: 232ms, application-code: 1506ms)
+ GET /dashboard/finance/workflows 200 in 1847ms (next.js: 191ms, proxy.ts: 245ms, application-code: 1410ms)
+ GET /dashboard/finance/workflows 200 in 1774ms (next.js: 141ms, proxy.ts: 313ms, application-code: 1320ms)
+ GET /dashboard/finance/workflows 200 in 1861ms (next.js: 104ms, proxy.ts: 520ms, application-code: 1237ms)
+ GET /dashboard/finance/workflows 200 in 2.3s (next.js: 31ms, proxy.ts: 341ms, application-code: 1924ms)
+ GET /dashboard/finance/workflows 200 in 2.2s (next.js: 148ms, proxy.ts: 204ms, application-code: 1878ms)
+ GET /dashboard/finance/workflows 200 in 2.3s (next.js: 90ms, proxy.ts: 204ms, application-code: 1968ms)
+ GET /dashboard/finance/workflows 200 in 2.2s (next.js: 180ms, proxy.ts: 213ms, application-code: 1844ms)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 92ms, proxy.ts: 358ms, application-code: 1903ms)
+ GET /dashboard/finance/workflows 200 in 2.5s (next.js: 156ms, proxy.ts: 642ms, application-code: 1672ms)
+ GET /dashboard/finance/workflows 200 in 4.3s (next.js: 154ms, proxy.ts: 423ms, application-code: 3.8s)
+ GET /dashboard/finance/workflows 200 in 4.3s (next.js: 765ms, proxy.ts: 402ms, application-code: 3.1s)
+ GET /dashboard/finance/workflows 200 in 4.5s (next.js: 407ms, proxy.ts: 408ms, application-code: 3.6s)
+ GET /dashboard/finance/workflows 200 in 4.4s (next.js: 220ms, proxy.ts: 1347ms, application-code: 2.9s)
+ GET /dashboard/finance/workflows 200 in 4.5s (next.js: 355ms, proxy.ts: 1458ms, application-code: 2.7s)
+ GET /dashboard/finance/workflows 200 in 4.5s (next.js: 261ms, proxy.ts: 1932ms, application-code: 2.3s)
+ GET /dashboard/finance/workflows 200 in 3.3s (next.js: 198ms, proxy.ts: 441ms, application-code: 2.6s)
+ GET /dashboard/finance/workflows 200 in 3.3s (next.js: 62ms, proxy.ts: 441ms, application-code: 2.8s)
+ GET /dashboard/finance/workflows 200 in 3.3s (next.js: 419ms, proxy.ts: 399ms, application-code: 2.5s)
+ GET /dashboard/finance/workflows 200 in 3.3s (next.js: 407ms, proxy.ts: 639ms, application-code: 2.3s)
+ GET /dashboard/finance/workflows 200 in 3.2s (next.js: 312ms, proxy.ts: 828ms, application-code: 2.1s)
+ GET /dashboard/finance/workflows 200 in 3.5s (next.js: 506ms, proxy.ts: 1429ms, application-code: 1560ms)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 34ms, proxy.ts: 369ms, application-code: 2.0s)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 124ms, proxy.ts: 352ms, application-code: 1925ms)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 237ms, proxy.ts: 340ms, application-code: 1808ms)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 174ms, proxy.ts: 499ms, application-code: 1707ms)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 146ms, proxy.ts: 607ms, application-code: 1625ms)
+ GET /dashboard/finance/workflows 200 in 2.6s (next.js: 420ms, proxy.ts: 596ms, application-code: 1573ms)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 41ms, proxy.ts: 402ms, application-code: 1987ms)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 252ms, proxy.ts: 383ms, application-code: 1776ms)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 338ms, proxy.ts: 384ms, application-code: 1693ms)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 279ms, proxy.ts: 579ms, application-code: 1551ms)
+ GET /dashboard/finance/workflows 200 in 2.4s (next.js: 177ms, proxy.ts: 788ms, application-code: 1459ms)
+ GET /dashboard/finance/workflows 200 in 2.7s (next.js: 476ms, proxy.ts: 702ms, application-code: 1483ms)
+ GET /dashboard/finance/workflows 200 in 3.1s (next.js: 319ms, proxy.ts: 557ms, application-code: 2.2s)
+ GET /dashboard/finance/workflows 200 in 3.1s (next.js: 91ms, proxy.ts: 528ms, application-code: 2.5s)
+ GET /dashboard/finance/workflows 200 in 4.0s (next.js: 417ms, proxy.ts: 564ms, application-code: 3.0s)
+ GET /dashboard/finance/workflows 200 in 3.9s (next.js: 293ms, proxy.ts: 787ms, application-code: 2.9s)
+ GET /dashboard/finance/workflows 200 in 3.9s (next.js: 174ms, proxy.ts: 1009ms, application-code: 2.7s)
+ GET /dashboard/finance/workflows 200 in 4.8s (next.js: 187ms, proxy.ts: 1435ms, application-code: 3.2s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 2.4s (next.js: 645ms, application-code: 1717ms)
+✓ Compiled in 11.7s
+✓ Finished filesystem cache database compaction in 16.6s
+ GET /dashboard/finance/workflows 200 in 13.1s (next.js: 1287ms, proxy.ts: 478ms, application-code: 11.3s)
+ GET /dashboard/finance/workflows 200 in 8.9s (next.js: 50ms, proxy.ts: 619ms, application-code: 8.2s)
+ GET /dashboard/finance/workflows 200 in 8.6s (next.js: 144ms, proxy.ts: 378ms, application-code: 8.1s)
+ GET /dashboard/finance/workflows 200 in 9.1s (next.js: 529ms, proxy.ts: 378ms, application-code: 8.2s)
+ GET /dashboard/finance/workflows 200 in 8.5s (next.js: 452ms, proxy.ts: 6.6s, application-code: 1448ms)
+ GET /dashboard/finance/workflows 200 in 2.6s (next.js: 200ms, proxy.ts: 371ms, application-code: 2.0s)
+✓ Compiled in 511ms
+ GET /dashboard/finance/workflows 200 in 11.6s (next.js: 201ms, proxy.ts: 503ms, application-code: 10.9s)
+ GET /dashboard/finance/workflows 200 in 11.7s (next.js: 723ms, proxy.ts: 524ms, application-code: 10.5s)
+ GET /dashboard/finance/workflows 200 in 11.7s (next.js: 884ms, proxy.ts: 520ms, application-code: 10.3s)
+ GET /dashboard/finance/workflows 200 in 12.9s (next.js: 401ms, proxy.ts: 494ms, application-code: 12.0s)
+ GET /dashboard/finance/workflows 200 in 13.0s (next.js: 131ms, proxy.ts: 1434ms, application-code: 11.4s)
+ GET /dashboard/finance/workflows 200 in 12.8s (next.js: 891ms, proxy.ts: 9.5s, application-code: 2.4s)
+ GET /dashboard/finance/workflows 200 in 3.8s (next.js: 557ms, proxy.ts: 627ms, application-code: 2.6s)
+ GET /dashboard/finance/workflows 200 in 3.6s (next.js: 790ms, proxy.ts: 460ms, application-code: 2.3s)
+ GET /dashboard/finance/workflows 200 in 4.5s (next.js: 297ms, proxy.ts: 585ms, application-code: 3.6s)
+ GET /dashboard/finance/workflows 200 in 5.6s (next.js: 131ms, proxy.ts: 1682ms, application-code: 3.8s)
+ GET /dashboard/finance/workflows 200 in 4.1s (next.js: 188ms, proxy.ts: 1368ms, application-code: 2.5s)
+ GET /dashboard/finance/workflows 200 in 3.7s (next.js: 274ms, proxy.ts: 1549ms, application-code: 1858ms)
+ GET /dashboard/finance/workflows 200 in 4.1s (next.js: 99ms, proxy.ts: 815ms, application-code: 3.2s)
+ GET /dashboard/finance/workflows 200 in 4.0s (next.js: 196ms, proxy.ts: 509ms, application-code: 3.3s)
+ GET /dashboard/finance/workflows 200 in 4.6s (next.js: 190ms, proxy.ts: 830ms, application-code: 3.6s)
+ GET /dashboard/finance/workflows 200 in 4.6s (next.js: 341ms, proxy.ts: 835ms, application-code: 3.5s)
+ GET /dashboard/finance/workflows 200 in 4.7s (next.js: 283ms, proxy.ts: 1080ms, application-code: 3.3s)
+✓ Compiled in 1882ms
+○ Compiling /dashboard/finance/workflows ...
+✓ Compiled in 4.5s
+ GET /dashboard/finance/workflows 200 in 33.3s (next.js: 16.7s, proxy.ts: 1075ms, application-code: 15.5s)
+ GET /dashboard/finance/workflows 200 in 34.4s (next.js: 14.4s, proxy.ts: 1114ms, application-code: 18.8s)
+ GET /dashboard/finance/workflows 200 in 36.7s (next.js: 2.5s, proxy.ts: 1978ms, application-code: 32.2s)
+ GET /dashboard/finance/workflows 200 in 33.5s (next.js: 807ms, proxy.ts: 23.0s, application-code: 9.6s)
+ GET /dashboard/finance/workflows 200 in 33.4s (next.js: 1561ms, proxy.ts: 23.0s, application-code: 8.8s)
+ GET /dashboard/finance/workflows 200 in 33.5s (next.js: 217ms, proxy.ts: 24.9s, application-code: 8.4s)
+✓ Compiled in 2.4s
+ GET /dashboard/finance/workflows 200 in 10.9s (next.js: 148ms, proxy.ts: 813ms, application-code: 9.9s)
+ GET /dashboard/finance/workflows 200 in 10.4s (next.js: 547ms, proxy.ts: 331ms, application-code: 9.5s)
+ GET /dashboard/finance/workflows 200 in 10.5s (next.js: 761ms, proxy.ts: 337ms, application-code: 9.4s)
+ GET /dashboard/finance/workflows 200 in 19.5s (next.js: 7.0s, proxy.ts: 913ms, application-code: 11.5s)
+ GET /dashboard/finance/workflows 200 in 19.5s (next.js: 6.6s, proxy.ts: 909ms, application-code: 12.0s)
+ GET /dashboard/finance/workflows 200 in 19.5s (next.js: 6.7s, proxy.ts: 1439ms, application-code: 11.3s)
+ GET /dashboard/finance/workflows 200 in 9.3s (next.js: 1220ms, proxy.ts: 871ms, application-code: 7.2s)
+ GET /dashboard/finance/workflows 200 in 9.1s (next.js: 2.1s, proxy.ts: 668ms, application-code: 6.4s)
+ GET /dashboard/finance/workflows 200 in 8.9s (next.js: 3.1s, proxy.ts: 509ms, application-code: 5.3s)
+ GET /dashboard/finance/workflows 200 in 4.0s (next.js: 40ms, proxy.ts: 168ms, application-code: 3.8s)
+ GET /dashboard/finance/workflows 200 in 4.0s (next.js: 286ms, proxy.ts: 147ms, application-code: 3.5s)
+ GET /dashboard/finance/workflows 200 in 3.9s (next.js: 247ms, proxy.ts: 544ms, application-code: 3.1s)
+ GET /dashboard/finance/workflows 200 in 3.9s (next.js: 90ms, proxy.ts: 542ms, application-code: 3.3s)
+ GET /dashboard/finance/workflows 200 in 3.9s (next.js: 390ms, proxy.ts: 543ms, application-code: 3.0s)
+ GET /dashboard/finance/workflows 200 in 3.9s (next.js: 159ms, proxy.ts: 1064ms, application-code: 2.7s)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 54ms, proxy.ts: 135ms, application-code: 4.0s)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 283ms, proxy.ts: 147ms, application-code: 3.8s)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 227ms, proxy.ts: 382ms, application-code: 3.6s)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 469ms, proxy.ts: 534ms, application-code: 3.2s)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 265ms, proxy.ts: 537ms, application-code: 3.4s)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 199ms, proxy.ts: 1177ms, application-code: 2.8s)
+ GET /dashboard/finance/workflows 200 in 9.0s (next.js: 33ms, proxy.ts: 135ms, application-code: 8.8s)
+ GET /dashboard/finance/workflows 200 in 9.0s (next.js: 121ms, proxy.ts: 350ms, application-code: 8.5s)
+ GET /dashboard/finance/workflows 200 in 9.0s (next.js: 495ms, proxy.ts: 381ms, application-code: 8.2s)
+ GET /dashboard/finance/workflows 200 in 9.0s (next.js: 532ms, proxy.ts: 766ms, application-code: 7.7s)
+ GET /dashboard/finance/workflows 200 in 9.0s (next.js: 991ms, proxy.ts: 770ms, application-code: 7.3s)
+ GET /dashboard/finance/workflows 200 in 9.3s (next.js: 890ms, proxy.ts: 2.0s, application-code: 6.4s)
+✓ Compiled in 3.5s
+ GET /dashboard/finance/workflows 200 in 41s (next.js: 12.3s, proxy.ts: 410ms, application-code: 27.8s)
+ GET /dashboard/finance/workflows 200 in 41s (next.js: 9.7s, proxy.ts: 421ms, application-code: 30.4s)
+ GET /dashboard/finance/workflows 200 in 40s (next.js: 24.8s, proxy.ts: 688ms, application-code: 15.0s)
+ GET /dashboard/finance/workflows 200 in 41s (next.js: 13.1s, proxy.ts: 500ms, application-code: 27.0s)
+ GET /dashboard/finance/workflows 200 in 40s (next.js: 727ms, proxy.ts: 28.5s, application-code: 11.1s)
+ GET /dashboard/finance/workflows 200 in 41s (next.js: 24.3s, proxy.ts: 3.0s, application-code: 13.3s)
+ GET /dashboard/finance/workflows 200 in 2.5s (next.js: 272ms, proxy.ts: 353ms, application-code: 1902ms)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 156ms, proxy.ts: 1256ms, application-code: 2.8s)
+ GET /dashboard/finance/workflows 200 in 5.2s (next.js: 33ms, proxy.ts: 306ms, application-code: 4.9s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 2.6s (next.js: 812ms, application-code: 1762ms)
+✓ Compiled in 39.7s
+✓ Finished filesystem cache database compaction in 65s
+✓ Finished filesystem cache database compaction in 57s
+✓ Compiled in 870ms
+✓ Compiled in 2.7s
+ GET /dashboard/finance/allocations 200 in 10.7s (next.js: 2.8s, proxy.ts: 1389ms, application-code: 6.5s)
+✓ Compiled in 21.6s
+✓ Compiled in 2.5s
+✓ Finished filesystem cache database compaction in 11.4s
+✓ Compiled in 2.3s
+✓ Compiled in 659ms
+✓ Compiled in 916ms
+ GET /dashboard/finance/allocations 200 in 5.4s (next.js: 1797ms, proxy.ts: 514ms, application-code: 3.1s)
+ GET /dashboard/finance/allocations 200 in 9.7s (next.js: 217ms, proxy.ts: 621ms, application-code: 8.8s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 2.2s (next.js: 601ms, application-code: 1593ms)
+✓ Compiled in 10.9s
+✓ Compiled in 1641ms
+ GET /dashboard/finance/projects 200 in 3.1s (next.js: 641ms, proxy.ts: 331ms, application-code: 2.1s)
+ GET /login 200 in 2.6s (next.js: 331ms, proxy.ts: 27ms, application-code: 2.3s)
+○ Compiling /dashboard/finance/project-roles ...
+ GET /dashboard/finance/project-roles 200 in 14.1s (next.js: 10.9s, proxy.ts: 26ms, application-code: 3.2s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 2.6s (next.js: 853ms, application-code: 1744ms)
+ GET /dashboard/admin/lookups 200 in 926ms (next.js: 123ms, proxy.ts: 27ms, application-code: 776ms)
+○ Compiling /dashboard/admin/lookups ...
+ GET /dashboard/admin/lookups 200 in 14.7s (next.js: 11.5s, proxy.ts: 19ms, application-code: 3.2s)
+ GET /dashboard/admin/lookups 200 in 4.6s (next.js: 137ms, proxy.ts: 252ms, application-code: 4.2s)
+ GET /dashboard/admin/lookups 200 in 5.4s (next.js: 955ms, proxy.ts: 677ms, application-code: 3.8s)
+ GET /dashboard/admin/lookups 200 in 5.4s (next.js: 308ms, proxy.ts: 676ms, application-code: 4.4s)
+ GET /dashboard/admin/lookups 200 in 5.4s (next.js: 1506ms, proxy.ts: 677ms, application-code: 3.2s)
+ GET /dashboard/admin/lookups 200 in 7.3s (next.js: 37ms, proxy.ts: 254ms, application-code: 7.0s)
+○ Compiling /dashboard/finance/lookups ...
+ GET /dashboard/finance/lookups 200 in 9.5s (next.js: 8.4s, proxy.ts: 36ms, application-code: 1114ms)
+✓ Compiled in 386ms
+ GET /dashboard/finance/lookups 200 in 1600ms (next.js: 23ms, proxy.ts: 130ms, application-code: 1447ms)
+ GET /dashboard/finance/lookups 200 in 3.5s (next.js: 572ms, proxy.ts: 886ms, application-code: 2.1s)
+ GET /dashboard/finance/lookups 200 in 1413ms (next.js: 43ms, proxy.ts: 267ms, application-code: 1103ms)
+✓ Compiled in 15.2s
+ GET /dashboard/finance/lookups 200 in 35.9s (next.js: 6.8s, proxy.ts: 625ms, application-code: 28.5s)
+ GET /dashboard/finance/lookups 200 in 19.7s (next.js: 1681ms, proxy.ts: 3.8s, application-code: 14.2s)
+ GET /dashboard/finance/lookups 200 in 19.5s (next.js: 5.5s, proxy.ts: 4.4s, application-code: 9.6s)
+ GET /dashboard/finance/lookups 200 in 19.3s (next.js: 8.4s, proxy.ts: 4.6s, application-code: 6.4s)
+ GET /dashboard/finance/lookups 200 in 25.4s (next.js: 398ms, proxy.ts: 3.1s, application-code: 21.9s)
+ GET /dashboard/finance/lookups 200 in 19.6s (next.js: 3.4s, proxy.ts: 4.1s, application-code: 12.2s)
+ GET /dashboard/finance/lookups 200 in 2.2s (next.js: 261ms, proxy.ts: 134ms, application-code: 1829ms)
+ GET /dashboard/finance/lookups 200 in 2.2s (next.js: 64ms, proxy.ts: 96ms, application-code: 2.0s)
+✓ Compiled in 9.8s
+✓ Finished filesystem cache database compaction in 13.9s
+ GET /dashboard/finance/lookups 200 in 26.4s (next.js: 207ms, proxy.ts: 1872ms, application-code: 24.4s)
+ GET /dashboard/finance/lookups 200 in 24.6s (next.js: 444ms, proxy.ts: 2.4s, application-code: 21.8s)
+ GET /dashboard/finance/lookups 200 in 44s (next.js: 8.5s, proxy.ts: 3.8s, application-code: 31.7s)
+ GET /dashboard/finance/lookups 200 in 23.6s (next.js: 271ms, proxy.ts: 2.6s, application-code: 20.8s)
+ GET /dashboard/finance/lookups 200 in 23.4s (next.js: 990ms, proxy.ts: 2.4s, application-code: 19.9s)
+ GET /dashboard/finance/lookups 200 in 23.3s (next.js: 1965ms, proxy.ts: 2.4s, application-code: 18.9s)
+ GET /dashboard/finance/lookups 200 in 10.4s (next.js: 80ms, proxy.ts: 64ms, application-code: 10.3s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 3.7s (next.js: 1480ms, application-code: 2.2s)
+✓ Compiled in 1361ms
+ GET /dashboard/finance/lookups 200 in 6.0s (next.js: 1570ms, proxy.ts: 170ms, application-code: 4.3s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 2.4s (next.js: 761ms, application-code: 1643ms)
+✓ Compiled in 340ms
+ GET /dashboard/finance/lookups 200 in 2.3s (next.js: 78ms, proxy.ts: 617ms, application-code: 1585ms)
+ GET /dashboard/finance/lookups 200 in 4.1s (next.js: 749ms, proxy.ts: 140ms, application-code: 3.2s)
+✓ Compiled in 805ms
+ GET /dashboard/finance/lookups 200 in 3.8s (next.js: 665ms, proxy.ts: 409ms, application-code: 2.8s)
+ GET /dashboard/finance/lookups 200 in 1732ms (next.js: 55ms, proxy.ts: 601ms, application-code: 1075ms)
+✓ Compiled in 8.6s
+✓ Compiled in 861ms
+ GET /dashboard/finance/lookups 200 in 24.5s (next.js: 2.2s, proxy.ts: 6.9s, application-code: 15.4s)
+ GET /dashboard/finance/lookups 200 in 13.8s (next.js: 116ms, proxy.ts: 2.6s, application-code: 11.1s)
+ GET /dashboard/finance/lookups 200 in 10.2s (next.js: 1708ms, proxy.ts: 1343ms, application-code: 7.2s)
+ GET /dashboard/finance/lookups 200 in 10.3s (next.js: 672ms, proxy.ts: 1242ms, application-code: 8.4s)
+ GET /dashboard/finance/lookups 200 in 10.2s (next.js: 1805ms, proxy.ts: 1432ms, application-code: 7.0s)
+ GET /dashboard/finance/lookups 200 in 10.2s (next.js: 1873ms, proxy.ts: 1526ms, application-code: 6.8s)
+ GET /dashboard/finance/lookups 200 in 4.5s (next.js: 664ms, proxy.ts: 211ms, application-code: 3.6s)
+ GET /dashboard/finance/lookups 200 in 4.4s (next.js: 1159ms, proxy.ts: 130ms, application-code: 3.1s)
+ GET /dashboard/finance/lookups 200 in 4.3s (next.js: 341ms, proxy.ts: 1521ms, application-code: 2.4s)
+ GET /dashboard/finance/lookups 200 in 4.3s (next.js: 187ms, proxy.ts: 1512ms, application-code: 2.6s)
+✓ Compiled in 721ms
+ GET /dashboard/finance/lookups 200 in 1827ms (next.js: 608ms, proxy.ts: 101ms, application-code: 1118ms)
+ POST /dashboard/finance/lookups 200 in 4.1s (next.js: 35ms, proxy.ts: 74ms, application-code: 4.0s)
+  └─ ƒ upsertProjectRole({"description":"Tests software applications and ensures product quality.","id":"proj-role-qa","isActive":false,"...":"1 item not stringified"}) in 1289ms src/actions/admin.ts
+ GET /dashboard/finance/lookups 200 in 1739ms (next.js: 26ms, proxy.ts: 319ms, application-code: 1393ms)
+ GET /dashboard/finance/allocations 200 in 6.5s (next.js: 1094ms, proxy.ts: 34ms, application-code: 5.4s)
+ GET /dashboard/finance/users 200 in 1295ms (next.js: 447ms, proxy.ts: 63ms, application-code: 785ms)
+ GET /dashboard/finance 200 in 2.4s (next.js: 667ms, proxy.ts: 37ms, application-code: 1680ms)
+ GET /dashboard/finance/billing 200 in 2.1s (next.js: 507ms, proxy.ts: 47ms, application-code: 1572ms)
+ GET /dashboard/finance/billing-rates 200 in 1852ms (next.js: 480ms, proxy.ts: 46ms, application-code: 1327ms)
+ GET /dashboard/finance/invoices 200 in 1379ms (next.js: 246ms, proxy.ts: 31ms, application-code: 1102ms)
+ GET /dashboard/finance/allocations 200 in 2.2s (next.js: 29ms, proxy.ts: 53ms, application-code: 2.1s)
+✓ Compiled in 2.7s
+✓ Compiled in 242ms
+✓ Compiled in 2.7s
+✓ Compiled in 961ms
+ GET /dashboard/finance/allocations 200 in 7.0s (next.js: 1126ms, proxy.ts: 646ms, application-code: 5.3s)
+ GET /dashboard/finance/users 200 in 1400ms (next.js: 356ms, proxy.ts: 201ms, application-code: 843ms)
+ GET /dashboard/finance/reports 200 in 4.2s (next.js: 470ms, proxy.ts: 67ms, application-code: 3.6s)
+ GET /dashboard/finance/users 200 in 421ms (next.js: 21ms, proxy.ts: 40ms, application-code: 360ms)
+✓ Compiled in 9.9s
+✓ Compiled in 75ms
+✓ Compiled in 157ms
+ GET /dashboard/finance/users 200 in 36.3s (next.js: 5.2s, proxy.ts: 1109ms, application-code: 30.0s)
+ GET /dashboard/finance/users 200 in 36.2s (next.js: 5.4s, proxy.ts: 1069ms, application-code: 29.8s)
+ GET /dashboard/finance/users 200 in 36.1s (next.js: 6.0s, proxy.ts: 1026ms, application-code: 29.1s)
+ GET /dashboard/finance/users 200 in 36.4s (next.js: 4.9s, proxy.ts: 1135ms, application-code: 30.3s)
+ GET /dashboard/finance/users 200 in 36.5s (next.js: 1432ms, proxy.ts: 1192ms, application-code: 33.8s)
+ GET /dashboard/finance/users 200 in 36.3s (next.js: 5.8s, proxy.ts: 1047ms, application-code: 29.4s)
+ GET /dashboard/finance/users 200 in 3.1s (next.js: 1163ms, proxy.ts: 106ms, application-code: 1810ms)
+ GET /dashboard/finance/users 200 in 3.2s (next.js: 529ms, proxy.ts: 158ms, application-code: 2.5s)
+ GET /dashboard/finance/users 200 in 3.1s (next.js: 1285ms, proxy.ts: 108ms, application-code: 1686ms)
+ GET /dashboard/finance/users 200 in 3.2s (next.js: 830ms, proxy.ts: 165ms, application-code: 2.2s)
+ GET /dashboard/finance/users 200 in 3.1s (next.js: 1047ms, proxy.ts: 104ms, application-code: 1963ms)
+ GET /dashboard/finance/users 200 in 3.2s (next.js: 954ms, proxy.ts: 163ms, application-code: 2.1s)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 131ms, proxy.ts: 82ms, application-code: 2.2s)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 39ms, proxy.ts: 76ms, application-code: 2.3s)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 350ms, proxy.ts: 82ms, application-code: 1931ms)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 210ms, proxy.ts: 84ms, application-code: 2.1s)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 441ms, proxy.ts: 259ms, application-code: 1682ms)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 395ms, proxy.ts: 578ms, application-code: 1411ms)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 47ms, proxy.ts: 82ms, application-code: 2.2s)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 291ms, proxy.ts: 85ms, application-code: 1978ms)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 369ms, proxy.ts: 88ms, application-code: 1896ms)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 141ms, proxy.ts: 84ms, application-code: 2.1s)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 348ms, proxy.ts: 563ms, application-code: 1454ms)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 473ms, proxy.ts: 623ms, application-code: 1266ms)
+ GET /dashboard/finance/users 200 in 2.2s (next.js: 51ms, proxy.ts: 105ms, application-code: 2.1s)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 139ms, proxy.ts: 96ms, application-code: 2.1s)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 267ms, proxy.ts: 95ms, application-code: 1924ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 409ms, proxy.ts: 96ms, application-code: 1785ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 483ms, proxy.ts: 646ms, application-code: 1158ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 480ms, proxy.ts: 735ms, application-code: 1069ms)
+ GET /dashboard/finance/users 200 in 1915ms (next.js: 28ms, proxy.ts: 80ms, application-code: 1807ms)
+ GET /dashboard/finance/users 200 in 2.0s (next.js: 279ms, proxy.ts: 74ms, application-code: 1673ms)
+ GET /dashboard/finance/users 200 in 2.0s (next.js: 201ms, proxy.ts: 74ms, application-code: 1755ms)
+ GET /dashboard/finance/users 200 in 2.0s (next.js: 384ms, proxy.ts: 69ms, application-code: 1565ms)
+ GET /dashboard/finance/users 200 in 2.0s (next.js: 369ms, proxy.ts: 635ms, application-code: 1017ms)
+ GET /dashboard/finance/users 200 in 2.0s (next.js: 365ms, proxy.ts: 718ms, application-code: 935ms)
+ GET /dashboard/finance/users 200 in 1763ms (next.js: 35ms, proxy.ts: 124ms, application-code: 1604ms)
+ GET /dashboard/finance/users 200 in 1743ms (next.js: 187ms, proxy.ts: 69ms, application-code: 1487ms)
+ GET /dashboard/finance/users 200 in 1831ms (next.js: 263ms, proxy.ts: 211ms, application-code: 1357ms)
+ GET /dashboard/finance/users 200 in 1840ms (next.js: 309ms, proxy.ts: 70ms, application-code: 1461ms)
+ GET /dashboard/finance/users 200 in 1863ms (next.js: 267ms, proxy.ts: 671ms, application-code: 924ms)
+ GET /dashboard/finance/users 200 in 1863ms (next.js: 332ms, proxy.ts: 741ms, application-code: 789ms)
+ GET /dashboard/finance/users 200 in 1973ms (next.js: 40ms, proxy.ts: 235ms, application-code: 1698ms)
+ GET /dashboard/finance/users 200 in 1835ms (next.js: 179ms, proxy.ts: 100ms, application-code: 1555ms)
+ GET /dashboard/finance/users 200 in 1924ms (next.js: 276ms, proxy.ts: 100ms, application-code: 1548ms)
+ GET /dashboard/finance/users 200 in 1921ms (next.js: 249ms, proxy.ts: 206ms, application-code: 1467ms)
+ GET /dashboard/finance/users 200 in 1941ms (next.js: 191ms, proxy.ts: 738ms, application-code: 1012ms)
+ GET /dashboard/finance/users 200 in 1946ms (next.js: 129ms, proxy.ts: 890ms, application-code: 927ms)
+ GET /dashboard/finance/users 200 in 1927ms (next.js: 43ms, proxy.ts: 196ms, application-code: 1688ms)
+ GET /dashboard/finance/users 200 in 1886ms (next.js: 128ms, proxy.ts: 160ms, application-code: 1598ms)
+ GET /dashboard/finance/users 200 in 1863ms (next.js: 250ms, proxy.ts: 92ms, application-code: 1521ms)
+ GET /dashboard/finance/users 200 in 1860ms (next.js: 361ms, proxy.ts: 92ms, application-code: 1407ms)
+ GET /dashboard/finance/users 200 in 1897ms (next.js: 102ms, proxy.ts: 835ms, application-code: 960ms)
+ GET /dashboard/finance/users 200 in 1892ms (next.js: 167ms, proxy.ts: 882ms, application-code: 843ms)
+ GET /dashboard/finance/users 200 in 1893ms (next.js: 90ms, proxy.ts: 143ms, application-code: 1661ms)
+ GET /dashboard/finance/users 200 in 1903ms (next.js: 25ms, proxy.ts: 149ms, application-code: 1728ms)
+ GET /dashboard/finance/users 200 in 1857ms (next.js: 298ms, proxy.ts: 98ms, application-code: 1462ms)
+ GET /dashboard/finance/users 200 in 1860ms (next.js: 195ms, proxy.ts: 97ms, application-code: 1568ms)
+ GET /dashboard/finance/users 200 in 1969ms (next.js: 129ms, proxy.ts: 823ms, application-code: 1017ms)
+ GET /dashboard/finance/users 200 in 1971ms (next.js: 163ms, proxy.ts: 910ms, application-code: 898ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 47ms, proxy.ts: 220ms, application-code: 1996ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 184ms, proxy.ts: 229ms, application-code: 1852ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 346ms, proxy.ts: 181ms, application-code: 1735ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 419ms, proxy.ts: 185ms, application-code: 1657ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 273ms, proxy.ts: 785ms, application-code: 1204ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 262ms, proxy.ts: 975ms, application-code: 1062ms)
+ GET /dashboard/finance/users 200 in 3.3s (next.js: 189ms, proxy.ts: 222ms, application-code: 2.9s)
+ GET /dashboard/finance/users 200 in 3.2s (next.js: 246ms, proxy.ts: 121ms, application-code: 2.8s)
+ GET /dashboard/finance/users 200 in 3.1s (next.js: 433ms, proxy.ts: 64ms, application-code: 2.6s)
+ GET /dashboard/finance/users 200 in 3.4s (next.js: 397ms, proxy.ts: 282ms, application-code: 2.7s)
+ GET /dashboard/finance/users 200 in 3.4s (next.js: 127ms, proxy.ts: 283ms, application-code: 3.0s)
+ GET /dashboard/finance/users 200 in 3.3s (next.js: 558ms, proxy.ts: 222ms, application-code: 2.5s)
+ GET /dashboard/finance/users 200 in 1739ms (next.js: 32ms, proxy.ts: 77ms, application-code: 1630ms)
+ GET /dashboard/finance/users 200 in 1741ms (next.js: 258ms, proxy.ts: 77ms, application-code: 1406ms)
+ GET /dashboard/finance/users 200 in 1754ms (next.js: 177ms, proxy.ts: 77ms, application-code: 1500ms)
+ GET /dashboard/finance/users 200 in 1752ms (next.js: 436ms, proxy.ts: 77ms, application-code: 1239ms)
+ GET /dashboard/finance/users 200 in 1766ms (next.js: 103ms, proxy.ts: 77ms, application-code: 1585ms)
+ GET /dashboard/finance/users 200 in 1759ms (next.js: 341ms, proxy.ts: 77ms, application-code: 1341ms)
+ GET /dashboard/finance/users 200 in 1806ms (next.js: 241ms, proxy.ts: 137ms, application-code: 1428ms)
+ GET /dashboard/finance/users 200 in 1813ms (next.js: 155ms, proxy.ts: 135ms, application-code: 1523ms)
+ GET /dashboard/finance/users 200 in 1785ms (next.js: 488ms, proxy.ts: 130ms, application-code: 1166ms)
+ GET /dashboard/finance/users 200 in 1821ms (next.js: 71ms, proxy.ts: 134ms, application-code: 1616ms)
+ GET /dashboard/finance/users 200 in 1790ms (next.js: 415ms, proxy.ts: 126ms, application-code: 1249ms)
+ GET /dashboard/finance/users 200 in 1800ms (next.js: 323ms, proxy.ts: 130ms, application-code: 1348ms)
+ GET /dashboard/finance/users 200 in 1866ms (next.js: 45ms, proxy.ts: 64ms, application-code: 1758ms)
+ GET /dashboard/finance/users 200 in 1861ms (next.js: 219ms, proxy.ts: 68ms, application-code: 1573ms)
+ GET /dashboard/finance/users 200 in 1866ms (next.js: 113ms, proxy.ts: 66ms, application-code: 1687ms)
+ GET /dashboard/finance/users 200 in 1861ms (next.js: 322ms, proxy.ts: 72ms, application-code: 1468ms)
+ GET /dashboard/finance/users 200 in 1862ms (next.js: 413ms, proxy.ts: 75ms, application-code: 1374ms)
+ GET /dashboard/finance/users 200 in 1861ms (next.js: 508ms, proxy.ts: 77ms, application-code: 1277ms)
+ GET /dashboard/finance/users 200 in 2.1s (next.js: 165ms, proxy.ts: 56ms, application-code: 1829ms)
+ GET /dashboard/finance/users 200 in 2.1s (next.js: 91ms, proxy.ts: 55ms, application-code: 1908ms)
+ GET /dashboard/finance/users 200 in 2.1s (next.js: 35ms, proxy.ts: 55ms, application-code: 1969ms)
+ GET /dashboard/finance/users 200 in 2.1s (next.js: 445ms, proxy.ts: 52ms, application-code: 1556ms)
+ GET /dashboard/finance/users 200 in 2.1s (next.js: 552ms, proxy.ts: 53ms, application-code: 1446ms)
+ GET /dashboard/finance/users 200 in 2.1s (next.js: 275ms, proxy.ts: 57ms, application-code: 1730ms)
+ GET /dashboard/finance/users 200 in 1853ms (next.js: 133ms, proxy.ts: 45ms, application-code: 1675ms)
+ GET /dashboard/finance/users 200 in 1857ms (next.js: 23ms, proxy.ts: 46ms, application-code: 1789ms)
+ GET /dashboard/finance/users 200 in 1854ms (next.js: 260ms, proxy.ts: 46ms, application-code: 1549ms)
+ GET /dashboard/finance/users 200 in 1850ms (next.js: 581ms, proxy.ts: 40ms, application-code: 1229ms)
+ GET /dashboard/finance/users 200 in 1862ms (next.js: 402ms, proxy.ts: 39ms, application-code: 1422ms)
+ GET /dashboard/finance/users 200 in 1862ms (next.js: 468ms, proxy.ts: 39ms, application-code: 1355ms)
+ GET /dashboard/finance/users 200 in 1923ms (next.js: 45ms, proxy.ts: 68ms, application-code: 1810ms)
+ GET /dashboard/finance/users 200 in 1920ms (next.js: 100ms, proxy.ts: 70ms, application-code: 1750ms)
+ GET /dashboard/finance/users 200 in 1912ms (next.js: 210ms, proxy.ts: 69ms, application-code: 1633ms)
+ GET /dashboard/finance/users 200 in 1907ms (next.js: 282ms, proxy.ts: 69ms, application-code: 1555ms)
+ GET /dashboard/finance/users 200 in 1903ms (next.js: 407ms, proxy.ts: 71ms, application-code: 1425ms)
+ GET /dashboard/finance/users 200 in 1915ms (next.js: 509ms, proxy.ts: 73ms, application-code: 1333ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 52ms, proxy.ts: 61ms, application-code: 2.2s)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 124ms, proxy.ts: 60ms, application-code: 2.1s)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 309ms, proxy.ts: 60ms, application-code: 1923ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 219ms, proxy.ts: 62ms, application-code: 2.0s)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 432ms, proxy.ts: 62ms, application-code: 1810ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 524ms, proxy.ts: 248ms, application-code: 1556ms)
+ GET /dashboard/finance/users 200 in 1826ms (next.js: 344ms, proxy.ts: 87ms, application-code: 1395ms)
+ GET /dashboard/finance/users 200 in 1832ms (next.js: 212ms, proxy.ts: 85ms, application-code: 1534ms)
+ GET /dashboard/finance/users 200 in 1839ms (next.js: 39ms, proxy.ts: 85ms, application-code: 1715ms)
+ GET /dashboard/finance/users 200 in 1837ms (next.js: 127ms, proxy.ts: 85ms, application-code: 1626ms)
+ GET /dashboard/finance/users 200 in 1876ms (next.js: 487ms, proxy.ts: 77ms, application-code: 1313ms)
+ GET /dashboard/finance/users 200 in 1878ms (next.js: 418ms, proxy.ts: 667ms, application-code: 793ms)
+ GET /dashboard/finance/users 200 in 3.9s (next.js: 120ms, proxy.ts: 85ms, application-code: 3.7s)
+ GET /dashboard/finance/users 200 in 3.9s (next.js: 207ms, proxy.ts: 87ms, application-code: 3.6s)
+ GET /dashboard/finance/users 200 in 3.9s (next.js: 43ms, proxy.ts: 84ms, application-code: 3.7s)
+ GET /dashboard/finance/users 200 in 3.9s (next.js: 295ms, proxy.ts: 91ms, application-code: 3.5s)
+ GET /dashboard/finance/users 200 in 3.9s (next.js: 488ms, proxy.ts: 82ms, application-code: 3.4s)
+ GET /dashboard/finance/users 200 in 4.0s (next.js: 470ms, proxy.ts: 897ms, application-code: 2.6s)
+ GET /dashboard/finance/users 200 in 3.9s (next.js: 409ms, proxy.ts: 217ms, application-code: 3.3s)
+ GET /dashboard/finance/users 200 in 3.9s (next.js: 219ms, proxy.ts: 215ms, application-code: 3.5s)
+ GET /dashboard/finance/users 200 in 4.0s (next.js: 66ms, proxy.ts: 211ms, application-code: 3.7s)
+ GET /dashboard/finance/users 200 in 4.0s (next.js: 606ms, proxy.ts: 222ms, application-code: 3.2s)
+ GET /dashboard/finance/users 200 in 4.0s (next.js: 951ms, proxy.ts: 195ms, application-code: 2.9s)
+ GET /dashboard/finance/users 200 in 4.0s (next.js: 362ms, proxy.ts: 2.0s, application-code: 1600ms)
+ GET /dashboard/finance/users 200 in 2.6s (next.js: 178ms, proxy.ts: 136ms, application-code: 2.3s)
+ GET /dashboard/finance/users 200 in 2.6s (next.js: 49ms, proxy.ts: 135ms, application-code: 2.4s)
+ GET /dashboard/finance/users 200 in 2.6s (next.js: 285ms, proxy.ts: 118ms, application-code: 2.2s)
+ GET /dashboard/finance/users 200 in 2.6s (next.js: 490ms, proxy.ts: 110ms, application-code: 1976ms)
+ GET /dashboard/finance/users 200 in 2.6s (next.js: 660ms, proxy.ts: 109ms, application-code: 1856ms)
+ GET /dashboard/finance/users 200 in 2.6s (next.js: 102ms, proxy.ts: 1603ms, application-code: 906ms)
+ GET /dashboard/finance/users 200 in 2.7s (next.js: 32ms, proxy.ts: 133ms, application-code: 2.5s)
+ GET /dashboard/finance/users 200 in 2.7s (next.js: 137ms, proxy.ts: 134ms, application-code: 2.4s)
+ GET /dashboard/finance/users 200 in 2.7s (next.js: 289ms, proxy.ts: 132ms, application-code: 2.3s)
+ GET /dashboard/finance/users 200 in 2.8s (next.js: 456ms, proxy.ts: 193ms, application-code: 2.1s)
+ GET /dashboard/finance/users 200 in 2.7s (next.js: 698ms, proxy.ts: 546ms, application-code: 1500ms)
+ GET /dashboard/finance/users 200 in 2.8s (next.js: 205ms, proxy.ts: 1558ms, application-code: 990ms)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 33ms, proxy.ts: 191ms, application-code: 2.1s)
+ GET /dashboard/finance/users 200 in 2.3s (next.js: 148ms, proxy.ts: 179ms, application-code: 2.0s)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 295ms, proxy.ts: 176ms, application-code: 1881ms)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 382ms, proxy.ts: 333ms, application-code: 1641ms)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 461ms, proxy.ts: 562ms, application-code: 1330ms)
+ GET /dashboard/finance/users 200 in 2.4s (next.js: 263ms, proxy.ts: 1145ms, application-code: 948ms)
+ GET /dashboard/finance/users 200 in 7.2s (next.js: 35ms, proxy.ts: 190ms, application-code: 7.0s)
+ GET /dashboard/finance/users 200 in 7.2s (next.js: 204ms, proxy.ts: 178ms, application-code: 6.8s)
+ GET /dashboard/finance/users 200 in 7.3s (next.js: 307ms, proxy.ts: 290ms, application-code: 6.7s)
+ GET /dashboard/finance/users 200 in 7.3s (next.js: 1248ms, proxy.ts: 479ms, application-code: 5.6s)
+ GET /dashboard/finance/users 200 in 7.3s (next.js: 1128ms, proxy.ts: 946ms, application-code: 5.2s)
+ GET /dashboard/finance/users 200 in 7.3s (next.js: 256ms, proxy.ts: 2.4s, application-code: 4.7s)
+ GET /dashboard/finance/users 200 in 2.6s (next.js: 54ms, proxy.ts: 253ms, application-code: 2.3s)
+ GET /dashboard/finance/users 200 in 2.5s (next.js: 186ms, proxy.ts: 202ms, application-code: 2.2s)
+ GET /dashboard/finance/users 200 in 2.6s (next.js: 233ms, proxy.ts: 513ms, application-code: 1846ms)
+ GET /dashboard/finance/users 200 in 2.5s (next.js: 418ms, proxy.ts: 486ms, application-code: 1612ms)
+ GET /dashboard/finance/users 200 in 2.6s (next.js: 308ms, proxy.ts: 864ms, application-code: 1416ms)
+ GET /dashboard/finance/users 200 in 2.6s (next.js: 239ms, proxy.ts: 1380ms, application-code: 942ms)
+ GET /dashboard/finance/users 200 in 2.8s (next.js: 25ms, proxy.ts: 221ms, application-code: 2.6s)
+ GET /dashboard/finance/users 200 in 2.8s (next.js: 165ms, proxy.ts: 168ms, application-code: 2.4s)
+ GET /dashboard/finance/users 200 in 2.7s (next.js: 193ms, proxy.ts: 396ms, application-code: 2.2s)
+○ Compiling /dashboard/finance/users ...
+ GET /dashboard/finance/users 200 in 12.3s (next.js: 9.0s, proxy.ts: 181ms, application-code: 3.1s)
+ GET /dashboard/finance/users 200 in 4.8s (next.js: 78ms, proxy.ts: 185ms, application-code: 4.5s)
+ GET /dashboard/finance/users 200 in 6.0s (next.js: 673ms, proxy.ts: 451ms, application-code: 4.9s)
+ GET /dashboard/finance/users 200 in 6.0s (next.js: 275ms, proxy.ts: 450ms, application-code: 5.3s)
+ GET /dashboard/finance/users 200 in 6.0s (next.js: 875ms, proxy.ts: 451ms, application-code: 4.7s)
+ GET /dashboard/finance/users 200 in 6.0s (next.js: 462ms, proxy.ts: 450ms, application-code: 5.1s)
+ GET /dashboard/finance/users 200 in 3.8s (next.js: 169ms, proxy.ts: 2.1s, application-code: 1562ms)
+✓ Compiled in 2.3s
+ GET /dashboard/finance/users 200 in 6.4s (next.js: 22ms, proxy.ts: 225ms, application-code: 6.2s)
+ GET /dashboard/finance/users 200 in 9.8s (next.js: 3.0s, proxy.ts: 38ms, application-code: 6.8s)
+ GET /dashboard/finance/users 200 in 6.0s (next.js: 224ms, proxy.ts: 306ms, application-code: 5.5s)
+ GET /dashboard/finance/users 200 in 6.0s (next.js: 1867ms, proxy.ts: 302ms, application-code: 3.8s)
+ GET /dashboard/finance/users 200 in 6.0s (next.js: 1086ms, proxy.ts: 307ms, application-code: 4.6s)
+ GET /dashboard/finance/users 200 in 6.0s (next.js: 2.2s, proxy.ts: 355ms, application-code: 3.4s)
+✓ Finished filesystem cache database compaction in 26.1s
+✓ Finished filesystem cache database compaction in 12.9s
+✓ Compiled in 5s
+✓ Compiled in 2.2s
+ POST /dashboard/finance/users 200 in 30.5s (next.js: 585ms, proxy.ts: 354ms, application-code: 29.5s)
+  └─ ƒ bulkUpdateReportingManagers(["user-c-us9110","user-c-us9137","user-c-us9146","... 359 items not stringified"], "user-e-in1621") in 25449ms src/actions/admin.ts
+ GET /dashboard/finance/users 200 in 58s (next.js: 7.7s, proxy.ts: 213ms, application-code: 50s)
+ GET /dashboard/finance/users 200 in 32.2s (next.js: 1477ms, proxy.ts: 353ms, application-code: 30.4s)
+ GET /dashboard/finance/users 200 in 32.3s (next.js: 919ms, proxy.ts: 352ms, application-code: 31.0s)
+ GET /dashboard/finance/users 200 in 32.4s (next.js: 2.5s, proxy.ts: 383ms, application-code: 29.6s)
+ GET /dashboard/finance/users 200 in 32.7s (next.js: 1672ms, proxy.ts: 387ms, application-code: 30.7s)
+ GET /dashboard/finance/users 200 in 7.4s (next.js: 77ms, proxy.ts: 412ms, application-code: 6.9s)
+ GET /dashboard/finance/users 200 in 7.5s (next.js: 1611ms, proxy.ts: 1093ms, application-code: 4.8s)
+ GET /dashboard/finance/users 200 in 7.9s (next.js: 116ms, proxy.ts: 3.5s, application-code: 4.3s)
+ GET /dashboard/finance/users 200 in 7.9s (next.js: 286ms, proxy.ts: 3.5s, application-code: 4.1s)
+ GET /dashboard/finance/users 200 in 5.7s (next.js: 960ms, proxy.ts: 967ms, application-code: 3.8s)
+ GET /dashboard/finance/users 200 in 5.6s (next.js: 232ms, proxy.ts: 252ms, application-code: 5.1s)
+ GET /dashboard/finance/users 200 in 5.7s (next.js: 339ms, proxy.ts: 670ms, application-code: 4.7s)
+ GET /dashboard/finance/users 200 in 5.5s (next.js: 564ms, proxy.ts: 627ms, application-code: 4.3s)
+ GET /dashboard/finance/users 200 in 5.5s (next.js: 91ms, proxy.ts: 1502ms, application-code: 3.9s)
+ GET /dashboard/finance/users 200 in 5.5s (next.js: 328ms, proxy.ts: 1540ms, application-code: 3.6s)
+ GET /dashboard/finance/users 200 in 5.1s (next.js: 597ms, proxy.ts: 834ms, application-code: 3.6s)
+ GET /dashboard/finance/users 200 in 4.9s (next.js: 188ms, proxy.ts: 419ms, application-code: 4.3s)
+ GET /dashboard/finance/users 200 in 5.1s (next.js: 251ms, proxy.ts: 782ms, application-code: 4.1s)
+ GET /dashboard/finance/users 200 in 4.9s (next.js: 335ms, proxy.ts: 886ms, application-code: 3.7s)
+ GET /dashboard/finance/users 200 in 4.9s (next.js: 182ms, proxy.ts: 1497ms, application-code: 3.2s)
+ GET /dashboard/finance/users 200 in 4.9s (next.js: 254ms, proxy.ts: 1617ms, application-code: 3.0s)
+ GET /dashboard/finance/users 200 in 4.1s (next.js: 495ms, proxy.ts: 470ms, application-code: 3.2s)
+ GET /dashboard/finance/users 200 in 6.9s (next.js: 215ms, proxy.ts: 476ms, application-code: 6.2s)
+ GET /dashboard/finance/users 200 in 6.8s (next.js: 103ms, proxy.ts: 778ms, application-code: 6.0s)
+ GET /dashboard/finance/users 200 in 7.0s (next.js: 278ms, proxy.ts: 592ms, application-code: 6.2s)
+ GET /dashboard/finance/users 200 in 7.0s (next.js: 298ms, proxy.ts: 1093ms, application-code: 5.6s)
+ GET /dashboard/finance/users 200 in 7.1s (next.js: 1088ms, proxy.ts: 1239ms, application-code: 4.7s)
+ GET /dashboard/finance/users 200 in 7.3s (next.js: 684ms, proxy.ts: 1909ms, application-code: 4.7s)
+ GET /dashboard/finance/users 200 in 6.8s (next.js: 309ms, proxy.ts: 440ms, application-code: 6.1s)
+ GET /dashboard/finance/users 200 in 7.0s (next.js: 586ms, proxy.ts: 415ms, application-code: 6.0s)
+ GET /dashboard/finance/users 200 in 6.6s (next.js: 459ms, proxy.ts: 838ms, application-code: 5.3s)
+ GET /dashboard/finance/users 200 in 6.5s (next.js: 278ms, proxy.ts: 1984ms, application-code: 4.3s)
+ GET /dashboard/finance/users 200 in 6.5s (next.js: 324ms, proxy.ts: 2.1s, application-code: 4.1s)
+ GET /dashboard/finance/users 200 in 5.1s (next.js: 756ms, proxy.ts: 745ms, application-code: 3.6s)
+ GET /dashboard/finance/users 200 in 1927ms (next.js: 63ms, proxy.ts: 308ms, application-code: 1556ms)
+ GET /dashboard/finance/users 200 in 1832ms (next.js: 358ms, proxy.ts: 262ms, application-code: 1212ms)
+ GET /dashboard/finance/users 200 in 4.0s (next.js: 7ms, proxy.ts: 13ms, application-code: 4.0s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 2.4s (next.js: 789ms, application-code: 1571ms)
+ POST /dashboard/finance/users 200 in 1507ms (next.js: 13ms, proxy.ts: 58ms, application-code: 1436ms)
+  └─ ƒ upsertUser({"countryId":"country-in","departmentId":"dept-practices-l-d","designationId":"desig-trainee","...":"13 items not stringified"}) in 553ms src/actions/admin.ts
+ GET /dashboard/finance/users 200 in 896ms (next.js: 36ms, proxy.ts: 41ms, application-code: 819ms)
+ GET /dashboard/finance/users 200 in 1918ms (next.js: 8ms, proxy.ts: 13ms, application-code: 1897ms)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 4.3s (next.js: 317ms, application-code: 4.0s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 5.2s (next.js: 357ms, application-code: 4.9s)
+ GET /dashboard/employee 200 in 10.4s (next.js: 2.3s, proxy.ts: 331ms, application-code: 7.7s)
+ GET /dashboard/employee 200 in 14.8s (next.js: 229ms, proxy.ts: 623ms, application-code: 14.0s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 4.7s (next.js: 56ms, application-code: 4.6s)
+ GET /dashboard/finance/users 200 in 19.8s (next.js: 1858ms, proxy.ts: 3.7s, application-code: 14.3s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 1925ms (next.js: 51ms, application-code: 1874ms)
+ GET /dashboard/admin/users 200 in 7.9s (next.js: 3.2s, proxy.ts: 314ms, application-code: 4.4s)
+✓ Compiled in 6.7s
+✓ Compiled in 2.6s
+ GET /dashboard/finance/users 200 in 8.6s (next.js: 2.1s, proxy.ts: 507ms, application-code: 6.0s)
+ GET /dashboard/finance/users 200 in 10.5s (next.js: 42ms, proxy.ts: 53ms, application-code: 10.4s)
+✓ Compiled in 1021ms
+ GET /dashboard/finance/users 200 in 3.5s (next.js: 893ms, proxy.ts: 300ms, application-code: 2.3s)
+ GET /dashboard/finance/users 200 in 2.2s (next.js: 25ms, proxy.ts: 294ms, application-code: 1844ms)
+ GET /dashboard/finance/users 200 in 5.7s (next.js: 18ms, proxy.ts: 24ms, application-code: 5.7s)
+✓ Compiled in 4.2s
+✓ Compiled in 1351ms
+ GET /dashboard/finance/users 200 in 17.4s (next.js: 1367ms, proxy.ts: 152ms, application-code: 15.9s)
+ GET /dashboard/finance/users 200 in 9.5s (next.js: 1464ms, proxy.ts: 1778ms, application-code: 6.3s)
+ GET /dashboard/finance/users 200 in 9.5s (next.js: 615ms, proxy.ts: 1649ms, application-code: 7.3s)
+ GET /dashboard/finance/users 200 in 11.8s (next.js: 1369ms, proxy.ts: 336ms, application-code: 10.1s)
+ GET /dashboard/finance/users 200 in 9.5s (next.js: 1522ms, proxy.ts: 1900ms, application-code: 6.1s)
+ GET /dashboard/finance/users 200 in 9.5s (next.js: 1637ms, proxy.ts: 2.0s, application-code: 5.9s)
+ GET /dashboard/finance/users 200 in 2.8s (next.js: 63ms, proxy.ts: 300ms, application-code: 2.4s)
+ GET /dashboard/finance/users 200 in 3.2s (next.js: 18ms, proxy.ts: 22ms, application-code: 3.2s)
+ GET /login 200 in 2.9s (next.js: 778ms, proxy.ts: 7ms, application-code: 2.1s)
+✓ Compiled in 8.1s
+ GET /login 200 in 1127ms (next.js: 589ms, proxy.ts: 205ms, application-code: 333ms)
+ GET /dashboard/finance/users 200 in 9.8s (next.js: 897ms, proxy.ts: 1079ms, application-code: 7.8s)
+ GET /dashboard/finance/users 200 in 6.2s (next.js: 85ms, proxy.ts: 449ms, application-code: 5.6s)
+ GET /dashboard/finance/users 200 in 6.2s (next.js: 309ms, proxy.ts: 439ms, application-code: 5.4s)
+ GET /dashboard/finance/users 200 in 7.0s (next.js: 66ms, proxy.ts: 409ms, application-code: 6.6s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 12.7s (next.js: 2.4s, application-code: 10.3s)
+ GET /dashboard/finance/users 200 in 16.3s (next.js: 123ms, proxy.ts: 293ms, application-code: 15.9s)
+✓ Compiled in 4.5s
+ GET /dashboard/finance/users 200 in 5.2s (next.js: 92ms, proxy.ts: 541ms, application-code: 4.5s)
+ GET /dashboard/finance/users 200 in 10.0s (next.js: 2.2s, proxy.ts: 1191ms, application-code: 6.6s)
+ GET /dashboard/finance/users 200 in 4.1s (next.js: 93ms, proxy.ts: 369ms, application-code: 3.6s)
+ GET /dashboard/finance/users 200 in 4.0s (next.js: 317ms, proxy.ts: 364ms, application-code: 3.4s)
+ POST /dashboard/finance/users 200 in 2.4s (next.js: 68ms, proxy.ts: 115ms, application-code: 2.2s)
+  └─ ƒ upsertUser({"countryId":"country-in","departmentId":"dept-practices-l-d","designationId":"desig-trainee","...":"13 items not stringified"}) in 732ms src/actions/admin.ts
+ GET /dashboard/finance/users 200 in 983ms (next.js: 19ms, proxy.ts: 81ms, application-code: 883ms)
+✓ Compiled in 877ms
+ GET /dashboard/finance/users 200 in 2.5s (next.js: 801ms, proxy.ts: 146ms, application-code: 1601ms)
+ POST /dashboard/finance/users 200 in 4.4s (next.js: 75ms, proxy.ts: 26ms, application-code: 4.3s)
+  └─ ƒ upsertUser({"countryId":"country-in","departmentId":"dept-practices-data-engineering","designationId":"desig-consultant","...":"13 items not stringified"}) in 777ms src/actions/admin.ts
+ GET /dashboard/finance/users 200 in 2.1s (next.js: 470ms, proxy.ts: 116ms, application-code: 1506ms)
+✓ Compiled in 3.8s
+ GET /dashboard/finance/users 200 in 25.2s (next.js: 783ms, proxy.ts: 1153ms, application-code: 23.2s)
+ GET /dashboard/finance/users 200 in 22.2s (next.js: 514ms, proxy.ts: 1020ms, application-code: 20.7s)
+ GET /dashboard/finance/users 200 in 22.2s (next.js: 5.9s, proxy.ts: 1024ms, application-code: 15.2s)
+ GET /dashboard/finance/users 200 in 22.8s (next.js: 27ms, proxy.ts: 152ms, application-code: 22.6s)
+ GET /dashboard/finance/users 200 in 22.2s (next.js: 6.9s, proxy.ts: 1019ms, application-code: 14.3s)
+ GET /dashboard/finance/users 200 in 22.2s (next.js: 2.0s, proxy.ts: 1006ms, application-code: 19.2s)
+ POST /dashboard/finance/users 200 in 1847ms (next.js: 31ms, proxy.ts: 76ms, application-code: 1740ms)
+  └─ ƒ upsertUser({"countryId":"country-in","departmentId":"dept-customer-oriented-migration-engineering","designationId":"desig-trainee","...":"13 items not stringified"}) in 524ms src/actions/admin.ts
+ GET /dashboard/finance/users 200 in 925ms (next.js: 49ms, proxy.ts: 81ms, application-code: 794ms)
+ GET /dashboard/finance/tasks 200 in 1633ms (next.js: 480ms, proxy.ts: 10ms, application-code: 1143ms)
+ POST /dashboard/finance/tasks 200 in 2.1s (next.js: 26ms, proxy.ts: 48ms, application-code: 2.0s)
+  └─ ƒ upsertTask({"billingType":"BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 651ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 1254ms (next.js: 98ms, proxy.ts: 31ms, application-code: 1125ms)
+ POST /dashboard/finance/tasks 200 in 1448ms (next.js: 20ms, proxy.ts: 11ms, application-code: 1417ms)
+  └─ ƒ deleteTaskOrDeactivate("cmw0h8cwr000234volr7h0y97") in 549ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 1008ms (next.js: 32ms, proxy.ts: 78ms, application-code: 897ms)
+ POST /dashboard/finance/tasks 200 in 1350ms (next.js: 20ms, proxy.ts: 15ms, application-code: 1316ms)
+  └─ ƒ deleteTaskOrDeactivate("cmw0h8cxf000434vo7hnbf3w5") in 508ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 1045ms (next.js: 32ms, proxy.ts: 86ms, application-code: 927ms)
+ POST /dashboard/finance/tasks 200 in 1908ms (next.js: 8ms, proxy.ts: 30ms, application-code: 1870ms)
+  └─ ƒ toggleTaskActive("cmw0h8cvi000034vogzek8gno") in 886ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 925ms (next.js: 10ms, proxy.ts: 14ms, application-code: 902ms)
+ POST /dashboard/finance/tasks 200 in 1583ms (next.js: 19ms, proxy.ts: 20ms, application-code: 1544ms)
+  └─ ƒ upsertTask({"billingType":"BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 605ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 1227ms (next.js: 11ms, proxy.ts: 14ms, application-code: 1202ms)
+ POST /dashboard/finance/tasks 200 in 1610ms (next.js: 20ms, proxy.ts: 19ms, application-code: 1570ms)
+  └─ ƒ upsertTask({"billingType":"BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 529ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 1092ms (next.js: 18ms, proxy.ts: 38ms, application-code: 1036ms)
+ POST /dashboard/finance/tasks 200 in 1843ms (next.js: 17ms, proxy.ts: 17ms, application-code: 1809ms)
+  └─ ƒ upsertTask({"billingType":"BILLABLE","description":"","id":"cmw0h8cwr000234volr7h0y97","...":"3 items not stringified"}) in 648ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 1158ms (next.js: 70ms, proxy.ts: 47ms, application-code: 1042ms)
+ GET /dashboard/finance/tasks 200 in 2.7s (next.js: 51ms, proxy.ts: 104ms, application-code: 2.5s)
+ POST /dashboard/finance/tasks 200 in 3.8s (next.js: 95ms, proxy.ts: 40ms, application-code: 3.6s)
+  └─ ƒ upsertTask({"billingType":"BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 550ms src/actions/tasks.ts
+ POST /dashboard/finance/tasks 200 in 1429ms (next.js: 17ms, proxy.ts: 19ms, application-code: 1393ms)
+  └─ ƒ upsertTask({"billingType":"BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 474ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 878ms (next.js: 12ms, proxy.ts: 12ms, application-code: 854ms)
+ POST /dashboard/finance/tasks 200 in 1386ms (next.js: 16ms, proxy.ts: 19ms, application-code: 1351ms)
+  └─ ƒ upsertTask({"billingType":"BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 584ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 710ms (next.js: 28ms, proxy.ts: 9ms, application-code: 672ms)
+ POST /dashboard/finance/tasks 200 in 1328ms (next.js: 13ms, proxy.ts: 86ms, application-code: 1229ms)
+  └─ ƒ upsertTask({"billingType":"BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 516ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 729ms (next.js: 7ms, proxy.ts: 8ms, application-code: 714ms)
+ GET /dashboard/finance/tasks 200 in 727ms (next.js: 8ms, proxy.ts: 9ms, application-code: 710ms)
+ POST /dashboard/finance/tasks 200 in 1638ms (next.js: 14ms, proxy.ts: 11ms, application-code: 1612ms)
+  └─ ƒ upsertTask({"billingType":"BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 487ms src/actions/tasks.ts
+ POST /dashboard/finance/tasks 200 in 1316ms (next.js: 13ms, proxy.ts: 18ms, application-code: 1285ms)
+  └─ ƒ upsertTask({"billingType":"NON_BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 490ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 799ms (next.js: 19ms, proxy.ts: 29ms, application-code: 750ms)
+ POST /dashboard/finance/tasks 200 in 1343ms (next.js: 15ms, proxy.ts: 17ms, application-code: 1311ms)
+  └─ ƒ upsertTask({"billingType":"NON_BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 521ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 863ms (next.js: 23ms, proxy.ts: 15ms, application-code: 825ms)
+ POST /dashboard/finance/tasks 200 in 1674ms (next.js: 13ms, proxy.ts: 13ms, application-code: 1649ms)
+  └─ ƒ upsertTask({"billingType":"NON_BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 445ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 953ms (next.js: 9ms, proxy.ts: 11ms, application-code: 933ms)
+ POST /dashboard/finance/tasks 200 in 1234ms (next.js: 15ms, proxy.ts: 17ms, application-code: 1202ms)
+  └─ ƒ upsertTask({"billingType":"NON_BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 464ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 619ms (next.js: 8ms, proxy.ts: 10ms, application-code: 601ms)
+ POST /dashboard/finance/tasks 200 in 1771ms (next.js: 11ms, proxy.ts: 13ms, application-code: 1747ms)
+  └─ ƒ upsertTask({"billingType":"NON_BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 524ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 961ms (next.js: 9ms, proxy.ts: 11ms, application-code: 940ms)
+ POST /dashboard/finance/tasks 200 in 1893ms (next.js: 15ms, proxy.ts: 19ms, application-code: 1858ms)
+  └─ ƒ upsertTask({"billingType":"NON_BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 689ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 814ms (next.js: 15ms, proxy.ts: 17ms, application-code: 783ms)
+ POST /dashboard/finance/tasks 200 in 1238ms (next.js: 9ms, proxy.ts: 12ms, application-code: 1217ms)
+  └─ ƒ upsertTask({"billingType":"NON_BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 491ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 730ms (next.js: 9ms, proxy.ts: 11ms, application-code: 710ms)
+ POST /dashboard/finance/tasks 200 in 1730ms (next.js: 18ms, proxy.ts: 12ms, application-code: 1699ms)
+  └─ ƒ upsertTask({"billingType":"NON_BILLABLE","description":"","isActive":true,"...":"2 items not stringified"}) in 456ms src/actions/tasks.ts
+ GET /dashboard/finance/tasks 200 in 954ms (next.js: 62ms, proxy.ts: 25ms, application-code: 867ms)
+ GET /dashboard/finance/clients 200 in 1342ms (next.js: 439ms, proxy.ts: 11ms, application-code: 892ms)
+ GET /dashboard/finance/projects 200 in 2.7s (next.js: 400ms, proxy.ts: 73ms, application-code: 2.2s)
+ POST /dashboard/finance/projects 200 in 647ms (next.js: 16ms, proxy.ts: 17ms, application-code: 614ms)
+  └─ ƒ upsertProject({"approvalWorkflowId":"cmw1yghou0000y8vo77e13e6h","billingModel":"TIME_AND_MATERIAL","clientId":"cmw0v8mhi00005ovotvr9p3dx","...":"10 items not stringified"}) in 551ms src/actions/admin.ts
+ POST /dashboard/finance/projects 200 in 1574ms (next.js: 16ms, proxy.ts: 15ms, application-code: 1544ms)
+  └─ ƒ upsertProject({"approvalWorkflowId":"cmw1yghou0000y8vo77e13e6h","billingModel":"TIME_AND_MATERIAL","clientId":"cmw0v8mhi00005ovotvr9p3dx","...":"10 items not stringified"}) in 670ms src/actions/admin.ts
+ GET /dashboard/finance/projects 200 in 804ms (next.js: 21ms, proxy.ts: 26ms, application-code: 757ms)
+ GET /dashboard/finance/allocations 200 in 1252ms (next.js: 382ms, proxy.ts: 8ms, application-code: 862ms)
+ POST /dashboard/finance/allocations 200 in 1334ms (next.js: 8ms, proxy.ts: 18ms, application-code: 1308ms)
+  └─ ƒ addProjectMember({"allocationPercentage":50,"approvalWorkflowId":null,"projectId":"cmwaihcmp001a5ovouf2zw8dq","...":"3 items not stringified"}) in 424ms src/actions/finance-project-allocations.ts
+ GET /dashboard/finance/allocations 200 in 839ms (next.js: 12ms, proxy.ts: 33ms, application-code: 794ms)
+ GET /dashboard/employee 200 in 2.7s (next.js: 608ms, proxy.ts: 26ms, application-code: 2.0s)
+ GET /dashboard/employee/timesheets 200 in 3.2s (next.js: 141ms, proxy.ts: 7ms, application-code: 3.0s)
+ GET /dashboard/finance/allocations 200 in 801ms (next.js: 31ms, proxy.ts: 8ms, application-code: 763ms)
+ GET /dashboard/employee/projects 200 in 1208ms (next.js: 131ms, proxy.ts: 46ms, application-code: 1031ms)
+ GET /dashboard/employee/timesheets 200 in 3.6s (next.js: 8ms, proxy.ts: 9ms, application-code: 3.5s)
+ GET /dashboard/finance/tasks 200 in 857ms (next.js: 49ms, proxy.ts: 23ms, application-code: 786ms)
+ GET /dashboard/finance/allocations 200 in 718ms (next.js: 15ms, proxy.ts: 17ms, application-code: 686ms)
+ GET /dashboard/finance/projects 200 in 664ms (next.js: 24ms, proxy.ts: 11ms, application-code: 629ms)
+ GET /dashboard/employee/timesheets 200 in 2.5s (next.js: 10ms, proxy.ts: 10ms, application-code: 2.5s)
+ GET /dashboard/employee/projects 200 in 1124ms (next.js: 10ms, proxy.ts: 12ms, application-code: 1103ms)
+ GET /dashboard/employee 200 in 1620ms (next.js: 10ms, proxy.ts: 13ms, application-code: 1597ms)
+✓ Compiled in 627ms
+✓ Compiled in 5.6s
+ GET /dashboard/employee 200 in 35.5s (next.js: 76ms, proxy.ts: 461ms, application-code: 35.0s)
+ GET /dashboard/employee 200 in 41s (next.js: 703ms, proxy.ts: 500ms, application-code: 40.0s)
+ GET /dashboard/employee 200 in 29.0s (next.js: 1220ms, proxy.ts: 177ms, application-code: 27.6s)
+ GET /dashboard/employee 200 in 25.4s (next.js: 40ms, proxy.ts: 438ms, application-code: 25.0s)
+ GET /dashboard/employee 200 in 24.8s (next.js: 2.3s, proxy.ts: 540ms, application-code: 22.0s)
+ GET /dashboard/employee 200 in 24.8s (next.js: 4.6s, proxy.ts: 1299ms, application-code: 18.9s)
+ GET /dashboard/employee 200 in 24.8s (next.js: 3.6s, proxy.ts: 539ms, application-code: 20.7s)
+ GET /dashboard/employee 200 in 26.1s (next.js: 1393ms, proxy.ts: 544ms, application-code: 24.2s)
+ GET /dashboard/employee 200 in 12.4s (next.js: 66ms, proxy.ts: 869ms, application-code: 11.5s)
+ GET /dashboard/employee 200 in 11.6s (next.js: 254ms, proxy.ts: 107ms, application-code: 11.3s)
+ GET /dashboard/employee 200 in 11.6s (next.js: 226ms, proxy.ts: 250ms, application-code: 11.1s)
+ GET /dashboard/employee 200 in 11.6s (next.js: 277ms, proxy.ts: 429ms, application-code: 10.9s)
+ GET /dashboard/employee 200 in 11.6s (next.js: 192ms, proxy.ts: 429ms, application-code: 11.0s)
+ GET /dashboard/employee 200 in 13.2s (next.js: 110ms, proxy.ts: 724ms, application-code: 12.4s)
+ GET /dashboard/employee 200 in 8.3s (next.js: 43ms, proxy.ts: 989ms, application-code: 7.2s)
+ GET /dashboard/employee 200 in 8.2s (next.js: 176ms, proxy.ts: 988ms, application-code: 7.1s)
+ GET /dashboard/employee 200 in 8.2s (next.js: 190ms, proxy.ts: 1115ms, application-code: 6.9s)
+ GET /dashboard/employee 200 in 8.2s (next.js: 235ms, proxy.ts: 1197ms, application-code: 6.8s)
+ GET /dashboard/employee 200 in 7.4s (next.js: 264ms, proxy.ts: 551ms, application-code: 6.6s)
+ GET /dashboard/employee 200 in 8.2s (next.js: 136ms, proxy.ts: 405ms, application-code: 7.7s)
+ GET /dashboard/employee 200 in 6.7s (next.js: 73ms, proxy.ts: 147ms, application-code: 6.5s)
+ GET /dashboard/employee 200 in 6.7s (next.js: 182ms, proxy.ts: 155ms, application-code: 6.4s)
+ GET /dashboard/employee 200 in 6.7s (next.js: 235ms, proxy.ts: 282ms, application-code: 6.2s)
+ GET /dashboard/employee 200 in 6.7s (next.js: 828ms, proxy.ts: 435ms, application-code: 5.5s)
+ GET /dashboard/employee 200 in 6.7s (next.js: 951ms, proxy.ts: 440ms, application-code: 5.3s)
+ GET /dashboard/employee 200 in 7.3s (next.js: 1151ms, proxy.ts: 490ms, application-code: 5.7s)
+ GET /dashboard/employee 200 in 6.6s (next.js: 57ms, proxy.ts: 139ms, application-code: 6.4s)
+ GET /dashboard/employee 200 in 6.6s (next.js: 261ms, proxy.ts: 139ms, application-code: 6.2s)
+ GET /dashboard/employee 200 in 6.6s (next.js: 161ms, proxy.ts: 332ms, application-code: 6.1s)
+ GET /dashboard/employee 200 in 6.6s (next.js: 153ms, proxy.ts: 441ms, application-code: 6.0s)
+ GET /dashboard/employee 200 in 6.6s (next.js: 290ms, proxy.ts: 439ms, application-code: 5.9s)
+ GET /dashboard/employee 200 in 4.8s (next.js: 24ms, proxy.ts: 2.7s, application-code: 2.2s)
+ GET /dashboard/employee 200 in 3.1s (next.js: 33ms, proxy.ts: 93ms, application-code: 3.0s)
+ GET /dashboard/employee 200 in 3.1s (next.js: 125ms, proxy.ts: 90ms, application-code: 2.9s)
+ GET /dashboard/employee/projects 200 in 5.5s (next.js: 2.8s, proxy.ts: 486ms, application-code: 2.1s)
+ GET /dashboard/employee/timesheets 200 in 9.4s (next.js: 943ms, proxy.ts: 55ms, application-code: 8.4s)
+ GET /dashboard/employee/timesheets 200 in 3.3s (next.js: 12ms, proxy.ts: 8ms, application-code: 3.3s)
+ GET /dashboard/employee/projects 200 in 1181ms (next.js: 13ms, proxy.ts: 26ms, application-code: 1141ms)
+ GET /dashboard/approvals 200 in 2.2s (next.js: 283ms, proxy.ts: 13ms, application-code: 1934ms)
+ GET /dashboard/approval-workspace/projects 200 in 2.9s (next.js: 444ms, proxy.ts: 17ms, application-code: 2.4s)
+ GET /dashboard/approvals 200 in 1919ms (next.js: 20ms, proxy.ts: 11ms, application-code: 1889ms)
+✓ Compiled in 640ms
+ GET /dashboard/approvals 200 in 13.8s (next.js: 224ms, proxy.ts: 178ms, application-code: 13.4s)
+ GET /dashboard/approvals 200 in 13.8s (next.js: 30ms, proxy.ts: 179ms, application-code: 13.6s)
+ GET /dashboard/approvals 200 in 13.8s (next.js: 136ms, proxy.ts: 179ms, application-code: 13.4s)
+ GET /dashboard/approvals 200 in 19.5s (next.js: 705ms, proxy.ts: 259ms, application-code: 18.6s)
+ GET /dashboard/approvals 200 in 16.1s (next.js: 691ms, proxy.ts: 135ms, application-code: 15.3s)
+ GET /dashboard/approvals 200 in 15.0s (next.js: 83ms, proxy.ts: 180ms, application-code: 14.8s)
+ GET /dashboard/approvals 200 in 9.4s (next.js: 251ms, proxy.ts: 1218ms, application-code: 7.9s)
+ GET /dashboard/approvals 200 in 9.4s (next.js: 49ms, proxy.ts: 1224ms, application-code: 8.2s)
+ GET /dashboard/approvals 200 in 9.4s (next.js: 388ms, proxy.ts: 1221ms, application-code: 7.8s)
+ GET /dashboard/approvals 200 in 9.5s (next.js: 342ms, proxy.ts: 565ms, application-code: 8.6s)
+ GET /dashboard/approvals 200 in 10.1s (next.js: 154ms, proxy.ts: 813ms, application-code: 9.1s)
+ GET /dashboard/approvals 200 in 10.2s (next.js: 413ms, proxy.ts: 1034ms, application-code: 8.8s)
+ GET /dashboard/approvals 200 in 8.1s (next.js: 75ms, proxy.ts: 1877ms, application-code: 6.2s)
+ GET /dashboard/approvals 200 in 8.1s (next.js: 154ms, proxy.ts: 1878ms, application-code: 6.1s)
+ GET /dashboard/approvals 200 in 8.2s (next.js: 216ms, proxy.ts: 1902ms, application-code: 6.1s)
+ GET /dashboard/approvals 200 in 7.2s (next.js: 151ms, proxy.ts: 1097ms, application-code: 6.0s)
+ GET /dashboard/approvals 200 in 7.6s (next.js: 143ms, proxy.ts: 592ms, application-code: 6.9s)
+ GET /dashboard/approvals 200 in 8.5s (next.js: 293ms, proxy.ts: 713ms, application-code: 7.5s)
+ GET /dashboard/approvals 200 in 8.1s (next.js: 43ms, proxy.ts: 1074ms, application-code: 7.0s)
+ GET /dashboard/approvals 200 in 8.1s (next.js: 140ms, proxy.ts: 1074ms, application-code: 6.9s)
+ GET /dashboard/approvals 200 in 8.5s (next.js: 921ms, proxy.ts: 1262ms, application-code: 6.3s)
+ GET /dashboard/approvals 200 in 9.7s (next.js: 212ms, proxy.ts: 2.1s, application-code: 7.3s)
+ GET /dashboard/approvals 200 in 8.5s (next.js: 337ms, proxy.ts: 1505ms, application-code: 6.7s)
+ GET /dashboard/approvals 200 in 8.3s (next.js: 123ms, proxy.ts: 870ms, application-code: 7.3s)
+ GET /dashboard/approvals 200 in 10.9s (next.js: 1002ms, proxy.ts: 1715ms, application-code: 8.2s)
+ GET /dashboard/approvals 200 in 10.4s (next.js: 859ms, proxy.ts: 1241ms, application-code: 8.3s)
+ GET /dashboard/finance/allocations 200 in 1426ms (next.js: 309ms, proxy.ts: 36ms, application-code: 1080ms)
+ GET /dashboard/approvals 200 in 2.7s (next.js: 13ms, proxy.ts: 10ms, application-code: 2.7s)
+ GET /dashboard/finance/projects 200 in 1444ms (next.js: 488ms, proxy.ts: 9ms, application-code: 947ms)
+ GET /dashboard/finance/lookups 200 in 2.5s (next.js: 679ms, proxy.ts: 14ms, application-code: 1766ms)
+ GET /dashboard/employee/leave 200 in 2.4s (next.js: 238ms, proxy.ts: 28ms, application-code: 2.1s)
+ GET /dashboard/employee 200 in 2.3s (next.js: 691ms, proxy.ts: 15ms, application-code: 1597ms)
+ GET /dashboard/admin/audit-logs 200 in 666ms (next.js: 116ms, proxy.ts: 11ms, application-code: 539ms)
+ GET /dashboard/admin/configuration 200 in 214ms (next.js: 151ms, proxy.ts: 7ms, application-code: 56ms)
+ GET /dashboard/employee 200 in 1415ms (next.js: 9ms, proxy.ts: 14ms, application-code: 1391ms)
+✓ Compiled in 1304ms
+ GET /dashboard/employee 200 in 18.6s (next.js: 536ms, proxy.ts: 112ms, application-code: 17.9s)
+ GET /dashboard/employee 200 in 18.1s (next.js: 37ms, proxy.ts: 496ms, application-code: 17.6s)
+ GET /dashboard/employee 200 in 17.2s (next.js: 401ms, proxy.ts: 759ms, application-code: 16.1s)
+ GET /dashboard/employee 200 in 17.3s (next.js: 400ms, proxy.ts: 629ms, application-code: 16.2s)
+ GET /dashboard/employee 200 in 17.3s (next.js: 299ms, proxy.ts: 626ms, application-code: 16.4s)
+ GET /dashboard/employee 200 in 17.6s (next.js: 197ms, proxy.ts: 642ms, application-code: 16.8s)
+✓ Compiled in 5.5s
+ GET /dashboard/employee 200 in 44s (next.js: 8.0s, proxy.ts: 142ms, application-code: 35.8s)
+ GET /dashboard/employee 200 in 44s (next.js: 7.1s, proxy.ts: 201ms, application-code: 37.0s)
+ GET /dashboard/employee 200 in 44s (next.js: 7.0s, proxy.ts: 196ms, application-code: 37.2s)
+ GET /dashboard/employee 200 in 44s (next.js: 7.3s, proxy.ts: 241ms, application-code: 36.9s)
+ GET /dashboard/employee 200 in 44s (next.js: 7.6s, proxy.ts: 252ms, application-code: 36.5s)
+ GET /dashboard/employee 200 in 45s (next.js: 6.7s, proxy.ts: 1109ms, application-code: 37.6s)
+✓ Compiled in 360ms
+ GET /dashboard/employee 200 in 15.8s (next.js: 1988ms, proxy.ts: 152ms, application-code: 13.7s)
+ GET /dashboard/employee 200 in 15.8s (next.js: 1892ms, proxy.ts: 158ms, application-code: 13.8s)
+ GET /dashboard/employee 200 in 15.8s (next.js: 1790ms, proxy.ts: 157ms, application-code: 13.9s)
+ GET /dashboard/employee 200 in 16.0s (next.js: 1233ms, proxy.ts: 267ms, application-code: 14.5s)
+ GET /dashboard/employee 200 in 18.1s (next.js: 1398ms, proxy.ts: 575ms, application-code: 16.2s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 2.6s (next.js: 915ms, application-code: 1691ms)
+ GET /dashboard/employee/projects 200 in 10.6s (next.js: 1108ms, proxy.ts: 1486ms, application-code: 8.0s)
+ GET /dashboard/employee/timesheets 200 in 32.6s (next.js: 8.6s, proxy.ts: 1125ms, application-code: 22.8s)
+ GET /dashboard/employee/projects 200 in 9.5s (next.js: 22ms, proxy.ts: 29ms, application-code: 9.4s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 2.4s (next.js: 58ms, application-code: 2.4s)
+ GET /dashboard/finance/users 200 in 2.9s (next.js: 836ms, proxy.ts: 22ms, application-code: 2.0s)
+ POST /dashboard/finance/users 200 in 3.2s (next.js: 25ms, proxy.ts: 31ms, application-code: 3.1s)
+  └─ ƒ upsertUser({"countryId":"country-in","departmentId":"dept-practices-business-analytics","designationId":"desig-consultant","...":"13 items not stringified"}) in 849ms src/actions/admin.ts
+ GET /dashboard/finance/users 200 in 1739ms (next.js: 21ms, proxy.ts: 41ms, application-code: 1677ms)
+ GET /dashboard/employee/timesheets 200 in 7.9s (next.js: 23ms, proxy.ts: 35ms, application-code: 7.8s)
+ GET /dashboard/employee/projects 200 in 1900ms (next.js: 16ms, proxy.ts: 16ms, application-code: 1869ms)
+ GET /dashboard/employee 200 in 3.2s (next.js: 29ms, proxy.ts: 15ms, application-code: 3.2s)
+ GET /dashboard/employee/timesheets 200 in 32.7s (next.js: 312ms, proxy.ts: 718ms, application-code: 31.6s)
+ GET /dashboard/finance 200 in 38.6s (next.js: 4.9s, proxy.ts: 1906ms, application-code: 31.9s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] No accessToken in session.
+ GET /api/user/photo 204 in 23.3s (next.js: 280ms, application-code: 23.0s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] No accessToken in session.
+ GET /api/user/photo 204 in 21.1s (next.js: 13ms, application-code: 21.1s)
+ GET /dashboard/finance/billing 200 in 15.1s (next.js: 1392ms, proxy.ts: 140ms, application-code: 13.6s)
+ GET /dashboard/finance/billing-rates 200 in 52s (next.js: 8.9s, proxy.ts: 97ms, application-code: 43s)
+ GET /dashboard/finance 200 in 5.3s (next.js: 130ms, proxy.ts: 394ms, application-code: 4.8s)
+ GET /dashboard/finance/billing 200 in 1129ms (next.js: 52ms, proxy.ts: 30ms, application-code: 1047ms)
+ GET /dashboard/finance/billing-rates 200 in 1059ms (next.js: 46ms, proxy.ts: 19ms, application-code: 995ms)
+ GET /dashboard/finance/invoices 200 in 4.2s (next.js: 876ms, proxy.ts: 19ms, application-code: 3.3s)
+ GET /dashboard/finance/expenses 200 in 7.1s (next.js: 4.6s, proxy.ts: 87ms, application-code: 2.5s)
+ GET /dashboard/finance/clients 200 in 1569ms (next.js: 129ms, proxy.ts: 71ms, application-code: 1369ms)
+ GET /dashboard/finance/projects 200 in 1765ms (next.js: 378ms, proxy.ts: 67ms, application-code: 1320ms)
+ GET /dashboard/employee 200 in 8.6s (next.js: 162ms, proxy.ts: 346ms, application-code: 8.1s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 502
+[PHOTO ROUTE] Photo fetch failed. Error response: {"error":{"code":"UnknownError","message":"","innerError":{"date":"2026-11-13T13:04:49","request-id":"99ee4b57-df69-4d36-8e7f-4316e5d7ed5e","client-request-id":"99ee4b57-df69-4d36-8e7f-4316e5d7ed5e"}}}
+ GET /api/user/photo 204 in 22.5s (next.js: 56ms, application-code: 22.4s)
+[PHOTO ROUTE] Microsoft Graph photo response status: 502
+[PHOTO ROUTE] Photo fetch failed. Error response: {"error":{"code":"UnknownError","message":"","innerError":{"date":"2026-11-13T13:05:09","request-id":"6568c5c4-479a-47b4-9708-599e0cfa455d","client-request-id":"6568c5c4-479a-47b4-9708-599e0cfa455d"}}}
+ GET /api/user/photo 204 in 22.2s (next.js: 14ms, application-code: 22.2s)
+ GET /dashboard/employee/timesheets 200 in 22.2s (next.js: 298ms, proxy.ts: 762ms, application-code: 21.2s)
+ GET /dashboard/employee 200 in 2.6s (next.js: 64ms, proxy.ts: 115ms, application-code: 2.4s)
+ GET /dashboard/employee/projects 200 in 2.4s (next.js: 44ms, proxy.ts: 802ms, application-code: 1507ms)
+ GET /dashboard/employee/leave 200 in 3.6s (next.js: 1645ms, proxy.ts: 16ms, application-code: 1941ms)
+ GET /dashboard/employee/expenses 200 in 4.0s (next.js: 543ms, proxy.ts: 31ms, application-code: 3.4s)
+ GET /dashboard/employee 200 in 1672ms (next.js: 13ms, proxy.ts: 20ms, application-code: 1639ms)
+ GET /dashboard/employee/timesheets 200 in 11.6s (next.js: 47ms, proxy.ts: 65ms, application-code: 11.5s)
+ GET /dashboard/employee 200 in 3.8s (next.js: 19ms, proxy.ts: 23ms, application-code: 3.7s)
+ GET /dashboard/finance/workflows 200 in 50s (next.js: 22.5s, proxy.ts: 3.2s, application-code: 24.3s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 4.1s (next.js: 108ms, application-code: 4.0s)
+ GET /dashboard/employee 200 in 210ms (next.js: 48ms, proxy.ts: 85ms, application-code: 77ms)
+ GET /dashboard/employee 200 in 9.3s (next.js: 41ms, proxy.ts: 70ms, application-code: 9.2s)
+ GET /dashboard/employee 200 in 10.4s (next.js: 96ms, proxy.ts: 173ms, application-code: 10.1s)
+ GET /dashboard/finance/users 200 in 3.8s (next.js: 141ms, proxy.ts: 58ms, application-code: 3.6s)
+ GET /dashboard/finance/projects 200 in 3.4s (next.js: 117ms, proxy.ts: 38ms, application-code: 3.2s)
+ GET /dashboard/finance/allocations 200 in 3.0s (next.js: 504ms, proxy.ts: 31ms, application-code: 2.5s)
+ GET /dashboard/finance/workflows 200 in 2.1s (next.js: 66ms, proxy.ts: 30ms, application-code: 2.0s)
+ GET /dashboard/finance/allocations 200 in 4.6s (next.js: 259ms, proxy.ts: 42ms, application-code: 4.3s)
+ GET /dashboard/finance/workflows 200 in 1858ms (next.js: 92ms, proxy.ts: 173ms, application-code: 1593ms)
+ GET /dashboard/finance/lookups 200 in 4.7s (next.js: 445ms, proxy.ts: 188ms, application-code: 4.1s)
+ GET /dashboard/admin/countries 200 in 5.2s (next.js: 1507ms, proxy.ts: 128ms, application-code: 3.5s)
+ GET /dashboard/finance/users 200 in 9.4s (next.js: 159ms, proxy.ts: 30ms, application-code: 9.2s)
+ GET /dashboard/finance/tasks 200 in 7.7s (next.js: 694ms, proxy.ts: 505ms, application-code: 6.5s)
+ GET /dashboard/finance/workflows 200 in 5.0s (next.js: 244ms, proxy.ts: 393ms, application-code: 4.4s)
+ GET /dashboard/finance/workflows 200 in 14.1s (next.js: 223ms, proxy.ts: 669ms, application-code: 13.2s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 2.7s (next.js: 126ms, application-code: 2.6s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 4.5s (next.js: 493ms, application-code: 4.0s)
+✓ Compiled in 2.6s
+ GET /dashboard/finance/workflows 200 in 27.1s (next.js: 37ms, proxy.ts: 592ms, application-code: 26.5s)
+ GET /dashboard/finance/workflows 200 in 34.3s (next.js: 1507ms, proxy.ts: 806ms, application-code: 32.0s)
+ GET /dashboard/finance/workflows 200 in 29.1s (next.js: 871ms, proxy.ts: 480ms, application-code: 27.8s)
+ GET /dashboard/finance/workflows 200 in 29.2s (next.js: 370ms, proxy.ts: 490ms, application-code: 28.3s)
+ GET /dashboard/finance/workflows 200 in 29.2s (next.js: 606ms, proxy.ts: 478ms, application-code: 28.1s)
+ GET /dashboard/finance/workflows 200 in 33.4s (next.js: 117ms, proxy.ts: 488ms, application-code: 32.8s)
+ GET /dashboard/finance/workflows 200 in 11.7s (next.js: 562ms, proxy.ts: 3.4s, application-code: 7.8s)
+ GET /dashboard/finance/workflows 200 in 9.9s (next.js: 2.9s, proxy.ts: 1921ms, application-code: 5.1s)
+ GET /dashboard/finance/workflows 200 in 8.7s (next.js: 208ms, proxy.ts: 4.2s, application-code: 4.2s)
+ GET /dashboard/finance/workflows 200 in 8.6s (next.js: 613ms, proxy.ts: 4.2s, application-code: 3.8s)
+ GET /dashboard/finance/workflows 200 in 8.6s (next.js: 891ms, proxy.ts: 4.2s, application-code: 3.5s)
+ GET /dashboard/finance/workflows 200 in 4.9s (next.js: 348ms, proxy.ts: 1617ms, application-code: 2.9s)
+ GET /dashboard/finance/workflows 200 in 5.0s (next.js: 64ms, proxy.ts: 80ms, application-code: 4.9s)
+ GET /dashboard/finance/workflows 200 in 5.0s (next.js: 97ms, proxy.ts: 322ms, application-code: 4.6s)
+ GET /dashboard/finance/workflows 200 in 5.0s (next.js: 109ms, proxy.ts: 648ms, application-code: 4.3s)
+ GET /dashboard/finance/workflows 200 in 5.0s (next.js: 283ms, proxy.ts: 652ms, application-code: 4.1s)
+ GET /dashboard/finance/workflows 200 in 5.0s (next.js: 480ms, proxy.ts: 653ms, application-code: 3.9s)
+ GET /dashboard/finance/workflows 200 in 5.3s (next.js: 456ms, proxy.ts: 1507ms, application-code: 3.4s)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 71ms, proxy.ts: 64ms, application-code: 4.0s)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 220ms, proxy.ts: 388ms, application-code: 3.6s)
+✓ Compiled in 9.1s
+ GET /dashboard/finance/workflows 200 in 31.8s (next.js: 10.9s, proxy.ts: 972ms, application-code: 19.9s)
+ GET /dashboard/finance/workflows 200 in 31.8s (next.js: 12.6s, proxy.ts: 1010ms, application-code: 18.2s)
+ GET /dashboard/finance/workflows 200 in 31.8s (next.js: 13.2s, proxy.ts: 1016ms, application-code: 17.5s)
+ GET /dashboard/finance/workflows 200 in 31.0s (next.js: 12.2s, proxy.ts: 1601ms, application-code: 17.2s)
+ GET /dashboard/finance/workflows 200 in 27.8s (next.js: 11.6s, proxy.ts: 47ms, application-code: 16.2s)
+ GET /dashboard/finance/workflows 200 in 27.8s (next.js: 12.0s, proxy.ts: 164ms, application-code: 15.6s)
+ GET /dashboard/finance/workflows 200 in 4.6s (next.js: 1049ms, proxy.ts: 172ms, application-code: 3.4s)
+ GET /dashboard/finance/workflows 200 in 4.6s (next.js: 618ms, proxy.ts: 175ms, application-code: 3.8s)
+ GET /dashboard/finance/workflows 200 in 4.6s (next.js: 408ms, proxy.ts: 763ms, application-code: 3.4s)
+ GET /dashboard/finance/workflows 200 in 3.9s (next.js: 201ms, proxy.ts: 479ms, application-code: 3.2s)
+ GET /dashboard/finance/workflows 200 in 3.9s (next.js: 410ms, proxy.ts: 478ms, application-code: 3.0s)
+ GET /dashboard/finance/workflows 200 in 4.0s (next.js: 569ms, proxy.ts: 479ms, application-code: 3.0s)
+ GET /dashboard/finance/workflows 200 in 4.3s (next.js: 26ms, proxy.ts: 1266ms, application-code: 3.0s)
+ GET /dashboard/finance/workflows 200 in 4.3s (next.js: 186ms, proxy.ts: 1265ms, application-code: 2.9s)
+ GET /dashboard/finance/workflows 200 in 3.6s (next.js: 408ms, proxy.ts: 315ms, application-code: 2.9s)
+ GET /dashboard/finance/workflows 200 in 2.7s (next.js: 367ms, proxy.ts: 482ms, application-code: 1880ms)
+ GET /dashboard/finance/workflows 200 in 2.7s (next.js: 128ms, proxy.ts: 483ms, application-code: 2.1s)
+ GET /dashboard/finance/workflows 200 in 2.6s (next.js: 650ms, proxy.ts: 341ms, application-code: 1569ms)
+✓ Compiled in 460ms
+ GET /dashboard/finance/workflows 200 in 9.2s (next.js: 1079ms, proxy.ts: 141ms, application-code: 8.0s)
+ GET /dashboard/finance/workflows 200 in 6.5s (next.js: 332ms, proxy.ts: 1324ms, application-code: 4.9s)
+ GET /dashboard/finance/workflows 200 in 4.6s (next.js: 367ms, proxy.ts: 674ms, application-code: 3.5s)
+✓ Compiled in 1390ms
+ GET /dashboard/finance/workflows 200 in 5.2s (next.js: 1849ms, proxy.ts: 135ms, application-code: 3.2s)
+✓ Compiled in 12.9s
+✓ Finished filesystem cache database compaction in 11.7s
+✓ Finished filesystem cache database compaction in 11.9s
+✓ Compiled in 348ms
+ GET /dashboard/finance/projects 200 in 5.7s (next.js: 1040ms, proxy.ts: 298ms, application-code: 4.4s)
+ GET /dashboard/finance/projects 200 in 7.1s (next.js: 111ms, proxy.ts: 143ms, application-code: 6.9s)
+ GET /dashboard/finance/workflows 200 in 2.7s (next.js: 929ms, proxy.ts: 127ms, application-code: 1684ms)
+ GET /dashboard/finance/workflows 200 in 4.9s (next.js: 69ms, proxy.ts: 189ms, application-code: 4.7s)
+✓ Compiled in 1995ms
+ GET /dashboard/finance/workflows 200 in 6.8s (next.js: 2.3s, proxy.ts: 657ms, application-code: 3.9s)
+ GET /dashboard/finance/workflows 200 in 6.9s (next.js: 42ms, proxy.ts: 37ms, application-code: 6.8s)
+✓ Compiled in 6.8s
+✓ Finished filesystem cache database compaction in 15.9s
+ GET /dashboard/finance/workflows 200 in 33.8s (next.js: 3.8s, proxy.ts: 603ms, application-code: 29.4s)
+ GET /dashboard/finance/workflows 200 in 24.2s (next.js: 451ms, proxy.ts: 2.7s, application-code: 21.0s)
+ GET /dashboard/finance/workflows 200 in 24.2s (next.js: 1360ms, proxy.ts: 2.7s, application-code: 20.2s)
+ GET /dashboard/finance/workflows 200 in 24.3s (next.js: 910ms, proxy.ts: 2.7s, application-code: 20.7s)
+ GET /dashboard/finance/workflows 200 in 21.2s (next.js: 1555ms, proxy.ts: 1784ms, application-code: 17.9s)
+ GET /dashboard/finance/workflows 200 in 23.3s (next.js: 2.3s, proxy.ts: 1814ms, application-code: 19.2s)
+ GET /dashboard/finance/workflows 200 in 14.1s (next.js: 1919ms, proxy.ts: 694ms, application-code: 11.5s)
+ GET /dashboard/finance/workflows 200 in 14.0s (next.js: 5.1s, proxy.ts: 873ms, application-code: 8.0s)
+ GET /dashboard/finance/workflows 200 in 14.0s (next.js: 4.2s, proxy.ts: 787ms, application-code: 9.1s)
+ GET /dashboard/finance/workflows 200 in 14.6s (next.js: 619ms, proxy.ts: 659ms, application-code: 13.3s)
+✓ Compiled in 4.9s
+ GET /dashboard/finance/workflows 200 in 11.0s (next.js: 2.4s, proxy.ts: 539ms, application-code: 8.0s)
+ GET /dashboard/finance/workflows 200 in 6.2s (next.js: 442ms, proxy.ts: 409ms, application-code: 5.4s)
+ GET /dashboard/finance/workflows 200 in 6.2s (next.js: 782ms, proxy.ts: 387ms, application-code: 5.0s)
+ GET /dashboard/finance/workflows 200 in 6.2s (next.js: 913ms, proxy.ts: 374ms, application-code: 4.9s)
+ GET /dashboard/finance/workflows 200 in 6.2s (next.js: 90ms, proxy.ts: 422ms, application-code: 5.7s)
+ GET /dashboard/finance/workflows 200 in 7.3s (next.js: 22ms, proxy.ts: 280ms, application-code: 7.0s)
+ GET /login 200 in 5.3s (next.js: 1494ms, proxy.ts: 20ms, application-code: 3.8s)
+✓ Compiled in 1990ms
+ GET /dashboard/finance/workflows 200 in 16.4s (next.js: 4.0s, proxy.ts: 1341ms, application-code: 11.0s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 3.1s (next.js: 1603ms, application-code: 1525ms)
+✓ Compiled in 7s
+✓ Compiled in 1649ms
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 6.6s (next.js: 2.4s, application-code: 4.2s)
+ POST /dashboard/finance/workflows 200 in 30.2s (next.js: 2.0s, proxy.ts: 1134ms, application-code: 27.0s)
+  └─ ƒ publishApprovalWorkflow({"description":"India: either manager. Other countries: Project Manager only.","expectedVersion":1,"id":"cmw1yghou0000y8vo77e13e6h","...":"2 items not stringified"}) in 6027ms src/actions/workflows.ts
+ GET /dashboard/finance/workflows 200 in 8.0s (next.js: 686ms, proxy.ts: 649ms, application-code: 6.6s)
+ GET /dashboard/finance/workflows 200 in 4.1s (next.js: 92ms, proxy.ts: 118ms, application-code: 3.9s)
+ POST /dashboard/finance/workflows 200 in 12.5s (next.js: 194ms, proxy.ts: 1096ms, application-code: 11.2s)
+  └─ ƒ publishApprovalWorkflow({"description":"India: either manager. Other countries: Project Manager only.","expectedVersion":2,"id":"cmw1yghou0000y8vo77e13e6h","...":"2 items not stringified"}) in 2145ms src/actions/workflows.ts
+ GET /dashboard/finance/workflows 200 in 4.1s (next.js: 70ms, proxy.ts: 187ms, application-code: 3.8s)
+ POST /dashboard/finance/workflows 200 in 4.3s (next.js: 36ms, proxy.ts: 45ms, application-code: 4.2s)
+  └─ ƒ publishApprovalWorkflow({"description":"India: either manager. Other countries: Project Manager only.","expectedVersion":3,"id":"cmw1yghou0000y8vo77e13e6h","...":"2 items not stringified"}) in 681ms src/actions/workflows.ts
+ GET /dashboard/finance/workflows 200 in 2.6s (next.js: 53ms, proxy.ts: 500ms, application-code: 2.1s)
+✓ Compiled in 5.9s
+ GET /dashboard/finance/workflows 200 in 13.7s (next.js: 2.2s, proxy.ts: 669ms, application-code: 10.9s)
+ GET /dashboard/finance/workflows 200 in 10.0s (next.js: 49ms, proxy.ts: 741ms, application-code: 9.2s)
+ GET /dashboard/finance/workflows 200 in 8.2s (next.js: 417ms, proxy.ts: 491ms, application-code: 7.2s)
+ GET /dashboard/finance/workflows 200 in 8.2s (next.js: 898ms, proxy.ts: 494ms, application-code: 6.8s)
+ GET /dashboard/finance/workflows 200 in 8.2s (next.js: 1287ms, proxy.ts: 524ms, application-code: 6.3s)
+ GET /dashboard/finance/workflows 200 in 9.0s (next.js: 100ms, proxy.ts: 492ms, application-code: 8.4s)
+ GET /dashboard/finance/workflows 200 in 7.2s (next.js: 78ms, proxy.ts: 714ms, application-code: 6.4s)
+ GET /dashboard/finance/workflows 200 in 7.2s (next.js: 431ms, proxy.ts: 702ms, application-code: 6.1s)
+ GET /dashboard/finance/workflows 200 in 6.6s (next.js: 454ms, proxy.ts: 1095ms, application-code: 5.0s)
+ GET /dashboard/finance/workflows 200 in 6.6s (next.js: 659ms, proxy.ts: 1095ms, application-code: 4.8s)
+ GET /dashboard/finance/workflows 200 in 6.6s (next.js: 1103ms, proxy.ts: 1130ms, application-code: 4.4s)
+ GET /dashboard/finance/workflows 200 in 6.3s (next.js: 563ms, proxy.ts: 2.1s, application-code: 3.6s)
+ GET /dashboard/finance/workflows 200 in 4.6s (next.js: 268ms, proxy.ts: 84ms, application-code: 4.2s)
+ GET /dashboard/finance/workflows 200 in 4.6s (next.js: 68ms, proxy.ts: 98ms, application-code: 4.4s)
+ GET /dashboard/finance/workflows 200 in 4.6s (next.js: 187ms, proxy.ts: 816ms, application-code: 3.6s)
+ GET /dashboard/finance/workflows 200 in 4.6s (next.js: 338ms, proxy.ts: 818ms, application-code: 3.4s)
+ GET /dashboard/finance/workflows 200 in 4.6s (next.js: 566ms, proxy.ts: 906ms, application-code: 3.1s)
+ GET /dashboard/finance/workflows 200 in 4.3s (next.js: 455ms, proxy.ts: 1287ms, application-code: 2.6s)
+ GET /dashboard/finance/workflows 200 in 12.8s (next.js: 50ms, proxy.ts: 76ms, application-code: 12.7s)
+ GET /dashboard/finance/workflows 200 in 12.8s (next.js: 203ms, proxy.ts: 76ms, application-code: 12.5s)
+ GET /dashboard/finance/workflows 200 in 13.2s (next.js: 306ms, proxy.ts: 747ms, application-code: 12.2s)
+ GET /dashboard/finance/workflows 200 in 13.3s (next.js: 127ms, proxy.ts: 747ms, application-code: 12.4s)
+ GET /dashboard/finance/workflows 200 in 14.0s (next.js: 829ms, proxy.ts: 812ms, application-code: 12.3s)
+ GET /dashboard/finance/workflows 200 in 22.3s (next.js: 688ms, proxy.ts: 1491ms, application-code: 20.1s)
+ GET /dashboard/finance/workflows 200 in 30.7s (next.js: 5.3s, proxy.ts: 757ms, application-code: 24.6s)
+ GET /dashboard/finance/workflows 200 in 29.9s (next.js: 1282ms, proxy.ts: 10.5s, application-code: 18.1s)
+ GET /dashboard/finance/workflows 200 in 29.7s (next.js: 4.2s, proxy.ts: 10.7s, application-code: 14.8s)
+ GET /dashboard/finance/workflows 200 in 30.8s (next.js: 1079ms, proxy.ts: 564ms, application-code: 29.1s)
+ GET /dashboard/finance/workflows 200 in 29.4s (next.js: 2.6s, proxy.ts: 14.0s, application-code: 12.8s)
+ GET /dashboard/finance/workflows 200 in 20.6s (next.js: 2.9s, proxy.ts: 7.5s, application-code: 10.2s)
+ GET /dashboard/finance/workflows 200 in 3.7s (next.js: 138ms, proxy.ts: 118ms, application-code: 3.4s)
+ GET /dashboard/finance/workflows 200 in 3.6s (next.js: 294ms, proxy.ts: 192ms, application-code: 3.2s)
+ GET /dashboard/finance/workflows 200 in 3.7s (next.js: 494ms, proxy.ts: 189ms, application-code: 3.0s)
+ GET /dashboard/finance/workflows 200 in 3.6s (next.js: 437ms, proxy.ts: 412ms, application-code: 2.8s)
+ GET /dashboard/finance/workflows 200 in 3.6s (next.js: 605ms, proxy.ts: 422ms, application-code: 2.6s)
+ GET /dashboard/finance/workflows 200 in 3.7s (next.js: 236ms, proxy.ts: 957ms, application-code: 2.5s)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 109ms, proxy.ts: 171ms, application-code: 3.9s)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 213ms, proxy.ts: 228ms, application-code: 3.7s)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 395ms, proxy.ts: 390ms, application-code: 3.4s)
+ GET /dashboard/finance/workflows 200 in 4.2s (next.js: 707ms, proxy.ts: 391ms, application-code: 3.1s)
+ GET /dashboard/finance/workflows 200 in 4.1s (next.js: 715ms, proxy.ts: 695ms, application-code: 2.7s)
+ GET /dashboard/finance/workflows 200 in 4.1s (next.js: 274ms, proxy.ts: 1329ms, application-code: 2.5s)
+ GET /dashboard/finance/workflows 200 in 2.3s (next.js: 33ms, proxy.ts: 58ms, application-code: 2.2s)
+ GET /dashboard/finance/workflows 200 in 2.3s (next.js: 271ms, proxy.ts: 56ms, application-code: 1930ms)
+ GET /dashboard/finance/workflows 200 in 2.2s (next.js: 369ms, proxy.ts: 243ms, application-code: 1637ms)
+ GET /dashboard/finance/workflows 200 in 3.6s (next.js: 38ms, proxy.ts: 30ms, application-code: 3.5s)
+ POST /dashboard/finance/workflows 200 in 2.8s (next.js: 19ms, proxy.ts: 28ms, application-code: 2.8s)
+  └─ ƒ publishApprovalWorkflow({"description":"India: either manager. Other countries: Project Manager only.","expectedVersion":4,"id":"cmw1yghou0000y8vo77e13e6h","...":"2 items not stringified"}) in 652ms src/actions/workflows.ts
+ GET /dashboard/finance/workflows 200 in 1603ms (next.js: 43ms, proxy.ts: 27ms, application-code: 1534ms)
+ GET /dashboard/employee 200 in 6.2s (next.js: 1325ms, proxy.ts: 18ms, application-code: 4.9s)
+ GET /dashboard/employee 200 in 10.4s (next.js: 105ms, proxy.ts: 370ms, application-code: 9.9s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 5.2s (next.js: 1668ms, application-code: 3.5s)
+ GET /dashboard/employee 200 in 10.5s (next.js: 1747ms, proxy.ts: 567ms, application-code: 8.2s)
+[PHOTO ROUTE] Current user: {
+  id: 'user-e-in1621',
+  email: 'gowthamr@systechusa.com',
+  entraObjectId: 'dd80a32b-6ca0-4e08-90f9-9ba30f43940b'
+}
+[PHOTO ROUTE] Fetching photo from Microsoft Graph using delegated accessToken...
+[PHOTO ROUTE] Microsoft Graph photo response status: 200
+[PHOTO ROUTE] Photo fetch succeeded! Content-Type: image/jpeg Length: 229945
+ GET /api/user/photo 200 in 5.7s (next.js: 451ms, application-code: 5.2s)
+✓ Compiled in 2ms
+✓ Compiled in 695ms
+ GET /dashboard/employee 200 in 65s (next.js: 6.1s, proxy.ts: 907ms, application-code: 58s)
+ GET /dashboard/employee 200 in 65s (next.js: 5.3s, proxy.ts: 958ms, application-code: 58s)
+ GET /dashboard/employee 200 in 65s (next.js: 2.2s, proxy.ts: 1042ms, application-code: 62s)
+ GET /dashboard/employee 200 in 65s (next.js: 5.6s, proxy.ts: 936ms, application-code: 58s)
+ GET /dashboard/employee 200 in 65s (next.js: 5.8s, proxy.ts: 925ms, application-code: 58s)
+ GET /dashboard/employee 200 in 65s (next.js: 6.3s, proxy.ts: 889ms, application-code: 57s)
+✓ Compiled in 8.2s
+✓ Compiled in 2.6s
+ GET /dashboard/employee 200 in 84s (next.js: 4.7s, proxy.ts: 153ms, application-code: 79s)
+ GET /dashboard/employee 200 in 84s (next.js: 4.1s, proxy.ts: 285ms, application-code: 80s)
+ GET /dashboard/employee 200 in 84s (next.js: 2.7s, proxy.ts: 287ms, application-code: 81s)
+✓ Finished filesystem cache database compaction in 29.0s
+ GET /dashboard/employee 200 in 85s (next.js: 6.2s, proxy.ts: 5.8s, application-code: 73s)
+ GET /dashboard/employee 200 in 86s (next.js: 10.2s, proxy.ts: 149ms, application-code: 75s)
+ GET /dashboard/employee 200 in 89s (next.js: 11.5s, proxy.ts: 151ms, application-code: 78s)
+ GET /dashboard/employee 200 in 18.3s (next.js: 206ms, proxy.ts: 2.6s, application-code: 15.6s)
+ GET /dashboard/employee 200 in 19.7s (next.js: 1402ms, proxy.ts: 1339ms, application-code: 17.0s)
+ GET /dashboard/employee 200 in 18.4s (next.js: 373ms, proxy.ts: 2.6s, application-code: 15.5s)
+ GET /dashboard/employee 200 in 19.6s (next.js: 1817ms, proxy.ts: 1180ms, application-code: 16.6s)
+ GET /dashboard/employee 200 in 19.6s (next.js: 2.1s, proxy.ts: 1188ms, application-code: 16.4s)
+ GET /dashboard/employee 200 in 19.7s (next.js: 190ms, proxy.ts: 909ms, application-code: 18.6s)
+ GET /dashboard/employee 200 in 15.0s (next.js: 494ms, proxy.ts: 1775ms, application-code: 12.7s)
+ GET /dashboard/employee 200 in 15.0s (next.js: 523ms, proxy.ts: 2.5s, application-code: 11.9s)
+ GET /dashboard/employee 200 in 15.1s (next.js: 241ms, proxy.ts: 1627ms, application-code: 13.2s)
+ GET /dashboard/employee 200 in 15.1s (next.js: 67ms, proxy.ts: 1650ms, application-code: 13.4s)
+ GET /dashboard/employee 200 in 15.2s (next.js: 591ms, proxy.ts: 2.2s, application-code: 12.5s)
+ GET /dashboard/employee 200 in 13.1s (next.js: 165ms, proxy.ts: 1640ms, application-code: 11.3s)
+ GET /dashboard/employee 200 in 38.1s (next.js: 66ms, proxy.ts: 183ms, application-code: 37.8s)
+ GET /dashboard/employee 200 in 38.1s (next.js: 286ms, proxy.ts: 1239ms, application-code: 36.6s)
+ GET /dashboard/employee 200 in 38.1s (next.js: 73ms, proxy.ts: 1280ms, application-code: 36.7s)
+ GET /dashboard/employee 200 in 38.1s (next.js: 289ms, proxy.ts: 1280ms, application-code: 36.5s)
+ GET /dashboard/employee 200 in 38.1s (next.js: 166ms, proxy.ts: 1612ms, application-code: 36.3s)
+ GET /dashboard/employee 200 in 44s (next.js: 188ms, proxy.ts: 559ms, application-code: 44s)
+ GET /dashboard/employee 200 in 9.9s (next.js: 275ms, proxy.ts: 541ms, application-code: 9.1s)
+ GET /dashboard/employee 200 in 9.9s (next.js: 394ms, proxy.ts: 238ms, application-code: 9.3s)
+ GET /dashboard/employee 200 in 9.9s (next.js: 307ms, proxy.ts: 730ms, application-code: 8.8s)
+ GET /dashboard/employee 200 in 10.1s (next.js: 143ms, proxy.ts: 230ms, application-code: 9.7s)
+ GET /dashboard/employee 200 in 10.0s (next.js: 205ms, proxy.ts: 1113ms, application-code: 8.6s)
+ GET /dashboard/employee 200 in 20.3s (next.js: 30ms, proxy.ts: 43ms, application-code: 20.2s)
+ GET /dashboard/employee 200 in 20.2s (next.js: 122ms, proxy.ts: 325ms, application-code: 19.7s)
+ GET /dashboard/employee 200 in 20.9s (next.js: 207ms, proxy.ts: 400ms, application-code: 20.3s)
+ GET /dashboard/employee 200 in 21.0s (next.js: 264ms, proxy.ts: 555ms, application-code: 20.1s)
+ GET /dashboard/employee 200 in 21.8s (next.js: 133ms, proxy.ts: 860ms, application-code: 20.8s)
+ GET /dashboard/employee 200 in 23.3s (next.js: 278ms, proxy.ts: 752ms, application-code: 22.3s)
+ GET /dashboard/employee 200 in 17.2s (next.js: 63ms, proxy.ts: 55ms, application-code: 17.1s)
+ GET /dashboard/employee 200 in 15.1s (next.js: 214ms, proxy.ts: 3.1s, application-code: 11.7s)
+ GET /dashboard/employee 200 in 16.8s (next.js: 1745ms, proxy.ts: 1666ms, application-code: 13.4s)
+ GET /dashboard/employee 200 in 13.7s (next.js: 692ms, proxy.ts: 1969ms, application-code: 11.1s)
+ GET /dashboard/employee 200 in 16.4s (next.js: 1100ms, proxy.ts: 2.7s, application-code: 12.6s)
+ GET /dashboard/employee 200 in 16.5s (next.js: 1438ms, proxy.ts: 2.8s, application-code: 12.3s)
+ GET /dashboard/employee 200 in 7.8s (next.js: 53ms, proxy.ts: 49ms, application-code: 7.7s)
+ GET /dashboard/employee 200 in 7.8s (next.js: 123ms, proxy.ts: 397ms, application-code: 7.3s)
+ GET /dashboard/employee 200 in 7.8s (next.js: 401ms, proxy.ts: 411ms, application-code: 7.0s)
+ GET /dashboard/employee 200 in 7.8s (next.js: 579ms, proxy.ts: 461ms, application-code: 6.8s)
+ GET /dashboard/employee 200 in 7.7s (next.js: 501ms, proxy.ts: 573ms, application-code: 6.6s)
+ GET /dashboard/employee 200 in 7.6s (next.js: 501ms, proxy.ts: 718ms, application-code: 6.4s)
+ GET /dashboard/employee 200 in 7.2s (next.js: 40ms, proxy.ts: 61ms, application-code: 7.1s)
+ GET /dashboard/employee 200 in 7.2s (next.js: 52ms, proxy.ts: 207ms, application-code: 6.9s)
+ GET /dashboard/employee 200 in 7.2s (next.js: 172ms, proxy.ts: 204ms, application-code: 6.8s)
+ GET /dashboard/employee 200 in 7.2s (next.js: 329ms, proxy.ts: 315ms, application-code: 6.5s)
+ GET /dashboard/employee 200 in 7.2s (next.js: 312ms, proxy.ts: 218ms, application-code: 6.6s)
+ GET /dashboard/employee 200 in 7.2s (next.js: 391ms, proxy.ts: 437ms, application-code: 6.3s)
+ GET /dashboard/employee 200 in 8.9s (next.js: 30ms, proxy.ts: 66ms, application-code: 8.8s)
+ GET /dashboard/employee 200 in 8.9s (next.js: 59ms, proxy.ts: 209ms, application-code: 8.7s)
+ GET /dashboard/employee 200 in 8.9s (next.js: 147ms, proxy.ts: 213ms, application-code: 8.6s)
+ GET /dashboard/employee 200 in 8.9s (next.js: 254ms, proxy.ts: 211ms, application-code: 8.5s)
+ GET /dashboard/employee 200 in 8.9s (next.js: 282ms, proxy.ts: 308ms, application-code: 8.3s)
+ GET /dashboard/employee 200 in 8.9s (next.js: 277ms, proxy.ts: 413ms, application-code: 8.2s)
+ GET /dashboard/employee 200 in 5.8s (next.js: 29ms, proxy.ts: 80ms, application-code: 5.7s)
+ GET /dashboard/employee 200 in 5.7s (next.js: 212ms, proxy.ts: 181ms, application-code: 5.4s)
+ GET /dashboard/employee 200 in 5.8s (next.js: 218ms, proxy.ts: 246ms, application-code: 5.3s)
+ GET /dashboard/employee 200 in 5.8s (next.js: 120ms, proxy.ts: 180ms, application-code: 5.5s)
+ GET /dashboard/employee 200 in 5.8s (next.js: 29ms, proxy.ts: 182ms, application-code: 5.6s)
+ GET /dashboard/employee 200 in 5.8s (next.js: 290ms, proxy.ts: 251ms, application-code: 5.2s)
+ GET /dashboard/employee 200 in 9.0s (next.js: 61ms, proxy.ts: 116ms, application-code: 8.8s)
+ GET /dashboard/employee 200 in 9.0s (next.js: 150ms, proxy.ts: 117ms, application-code: 8.7s)
+ GET /dashboard/employee 200 in 9.0s (next.js: 270ms, proxy.ts: 115ms, application-code: 8.6s)
+ GET /dashboard/employee 200 in 9.0s (next.js: 376ms, proxy.ts: 118ms, application-code: 8.5s)
+ GET /dashboard/employee 200 in 9.0s (next.js: 489ms, proxy.ts: 122ms, application-code: 8.4s)
+ GET /dashboard/employee 200 in 9.0s (next.js: 425ms, proxy.ts: 328ms, application-code: 8.2s)
+ GET /dashboard/employee 200 in 9.8s (next.js: 66ms, proxy.ts: 136ms, application-code: 9.6s)
+ GET /dashboard/employee 200 in 9.8s (next.js: 167ms, proxy.ts: 150ms, application-code: 9.5s)
+ GET /dashboard/employee 200 in 9.8s (next.js: 383ms, proxy.ts: 152ms, application-code: 9.3s)
+ GET /dashboard/employee 200 in 9.8s (next.js: 399ms, proxy.ts: 259ms, application-code: 9.2s)
+ GET /dashboard/employee 200 in 9.8s (next.js: 614ms, proxy.ts: 262ms, application-code: 9.0s)
+ GET /dashboard/employee 200 in 9.8s (next.js: 656ms, proxy.ts: 458ms, application-code: 8.7s)
+ GET /dashboard/employee 200 in 9.9s (next.js: 57ms, proxy.ts: 97ms, application-code: 9.8s)
+ GET /dashboard/employee 200 in 9.9s (next.js: 210ms, proxy.ts: 103ms, application-code: 9.6s)
+ GET /dashboard/employee 200 in 9.9s (next.js: 419ms, proxy.ts: 100ms, application-code: 9.4s)
+ GET /dashboard/employee 200 in 9.9s (next.js: 789ms, proxy.ts: 99ms, application-code: 9.1s)
+ GET /dashboard/employee 200 in 9.9s (next.js: 1171ms, proxy.ts: 410ms, application-code: 8.3s)
+ GET /dashboard/employee 200 in 10.0s (next.js: 798ms, proxy.ts: 385ms, application-code: 8.8s)
+ GET /dashboard/employee 200 in 24.2s (next.js: 205ms, proxy.ts: 122ms, application-code: 23.9s)
+ GET /dashboard/employee 200 in 24.3s (next.js: 53ms, proxy.ts: 121ms, application-code: 24.1s)
+ GET /dashboard/employee 200 in 24.3s (next.js: 493ms, proxy.ts: 128ms, application-code: 23.6s)
+ GET /dashboard/employee 200 in 24.4s (next.js: 752ms, proxy.ts: 118ms, application-code: 23.6s)
+ GET /dashboard/employee 200 in 24.5s (next.js: 1035ms, proxy.ts: 253ms, application-code: 23.2s)
+ GET /dashboard/employee 200 in 24.4s (next.js: 550ms, proxy.ts: 1031ms, application-code: 22.9s)
+ GET /dashboard/employee 200 in 10.5s (next.js: 2.4s, proxy.ts: 166ms, application-code: 7.9s)
+ GET /dashboard/employee 200 in 10.7s (next.js: 2.3s, proxy.ts: 326ms, application-code: 8.1s)
+ GET /dashboard/employee 200 in 10.5s (next.js: 277ms, proxy.ts: 2.7s, application-code: 7.5s)
+ GET /dashboard/employee 200 in 10.5s (next.js: 219ms, proxy.ts: 2.9s, application-code: 7.4s)
+ GET /dashboard/employee 200 in 10.5s (next.js: 312ms, proxy.ts: 2.9s, application-code: 7.3s)
+ GET /dashboard/employee 200 in 10.8s (next.js: 1860ms, proxy.ts: 327ms, application-code: 8.6s)
+ GET /dashboard/employee 200 in 6.0s (next.js: 40ms, proxy.ts: 78ms, application-code: 5.9s)
+ GET /dashboard/employee 200 in 6.0s (next.js: 53ms, proxy.ts: 181ms, application-code: 5.8s)
+ GET /dashboard/employee 200 in 6.1s (next.js: 157ms, proxy.ts: 293ms, application-code: 5.6s)
+ GET /dashboard/employee 200 in 6.1s (next.js: 221ms, proxy.ts: 292ms, application-code: 5.6s)
+ GET /dashboard/employee 200 in 6.1s (next.js: 56ms, proxy.ts: 285ms, application-code: 5.7s)
+ GET /dashboard/employee 200 in 6.2s (next.js: 118ms, proxy.ts: 579ms, application-code: 5.5s)
+ GET /dashboard/employee 200 in 6.2s (next.js: 59ms, proxy.ts: 99ms, application-code: 6.0s)
+ GET /dashboard/employee 200 in 6.1s (next.js: 134ms, proxy.ts: 62ms, application-code: 5.9s)
+ GET /dashboard/employee 200 in 6.5s (next.js: 126ms, proxy.ts: 266ms, application-code: 6.1s)
+ GET /dashboard/employee 200 in 6.5s (next.js: 54ms, proxy.ts: 260ms, application-code: 6.2s)
+ GET /dashboard/employee 200 in 6.5s (next.js: 223ms, proxy.ts: 268ms, application-code: 6.0s)
+ GET /dashboard/employee 200 in 7.2s (next.js: 299ms, proxy.ts: 527ms, application-code: 6.4s)
+ GET /dashboard/employee 200 in 4.4s (next.js: 17ms, proxy.ts: 434ms, application-code: 4.0s)
+ GET /dashboard/employee 200 in 4.5s (next.js: 78ms, proxy.ts: 432ms, application-code: 4.0s)
+ GET /dashboard/employee 200 in 4.1s (next.js: 68ms, proxy.ts: 163ms, application-code: 3.9s)
+ GET /dashboard/employee 200 in 4.1s (next.js: 165ms, proxy.ts: 164ms, application-code: 3.8s)
+ GET /dashboard/employee 200 in 4.1s (next.js: 25ms, proxy.ts: 164ms, application-code: 3.9s)
+ GET /dashboard/employee 200 in 5.1s (next.js: 78ms, proxy.ts: 399ms, application-code: 4.7s)
+ GET /dashboard/employee 200 in 4.7s (next.js: 50ms, proxy.ts: 136ms, application-code: 4.5s)
+ GET /dashboard/employee 200 in 4.7s (next.js: 170ms, proxy.ts: 133ms, application-code: 4.4s)
+ GET /dashboard/employee 200 in 4.7s (next.js: 251ms, proxy.ts: 612ms, application-code: 3.8s)
+ GET /dashboard/employee 200 in 4.7s (next.js: 562ms, proxy.ts: 247ms, application-code: 3.9s)
+ GET /dashboard/employee 200 in 4.7s (next.js: 167ms, proxy.ts: 756ms, application-code: 3.7s)
+ GET /dashboard/employee 200 in 4.7s (next.js: 427ms, proxy.ts: 314ms, application-code: 4.0s)
+ GET /dashboard/employee 200 in 4.2s (next.js: 36ms, proxy.ts: 81ms, application-code: 4.1s)
+ GET /dashboard/employee 200 in 4.2s (next.js: 106ms, proxy.ts: 73ms, application-code: 4.0s)
+ GET /dashboard/employee 200 in 4.2s (next.js: 168ms, proxy.ts: 75ms, application-code: 3.9s)
+ GET /dashboard/employee 200 in 4.2s (next.js: 172ms, proxy.ts: 138ms, application-code: 3.9s)
+ GET /dashboard/employee 200 in 4.2s (next.js: 167ms, proxy.ts: 207ms, application-code: 3.8s)
+ GET /dashboard/employee 200 in 4.4s (next.js: 13ms, proxy.ts: 1900ms, application-code: 2.5s)
+ GET /dashboard/employee 200 in 4.5s (next.js: 35ms, proxy.ts: 108ms, application-code: 4.4s)
+ GET /dashboard/employee 200 in 4.5s (next.js: 180ms, proxy.ts: 107ms, application-code: 4.2s)
+ GET /dashboard/employee 200 in 4.5s (next.js: 94ms, proxy.ts: 112ms, application-code: 4.3s)
+ GET /dashboard/employee 200 in 4.5s (next.js: 233ms, proxy.ts: 107ms, application-code: 4.2s)
+ GET /dashboard/employee 200 in 4.6s (next.js: 66ms, proxy.ts: 397ms, application-code: 4.1s)
+ GET /dashboard/employee 200 in 8.5s (next.js: 14ms, proxy.ts: 1729ms, application-code: 6.8s)
+ GET /dashboard/employee 200 in 7.3s (next.js: 47ms, proxy.ts: 137ms, application-code: 7.1s)
+ GET /dashboard/employee 200 in 7.3s (next.js: 131ms, proxy.ts: 145ms, application-code: 7.0s)
+ GET /dashboard/employee 200 in 7.4s (next.js: 84ms, proxy.ts: 146ms, application-code: 7.1s)
+ GET /dashboard/employee 200 in 7.4s (next.js: 200ms, proxy.ts: 147ms, application-code: 7.1s)
+ GET /dashboard/employee 200 in 7.4s (next.js: 62ms, proxy.ts: 375ms, application-code: 6.9s)
+ GET /dashboard/employee 200 in 4.8s (next.js: 16ms, proxy.ts: 545ms, application-code: 4.2s)
+ GET /dashboard/employee 200 in 4.0s (next.js: 38ms, proxy.ts: 167ms, application-code: 3.8s)
+ GET /dashboard/employee 200 in 4.0s (next.js: 101ms, proxy.ts: 158ms, application-code: 3.8s)
+ GET /dashboard/employee 200 in 3.9s (next.js: 238ms, proxy.ts: 81ms, application-code: 3.6s)
+ GET /dashboard/employee 200 in 3.9s (next.js: 167ms, proxy.ts: 223ms, application-code: 3.5s)
+ GET /dashboard/finance/projects 200 in 30.0s (next.js: 5.0s, proxy.ts: 774ms, application-code: 24.2s)

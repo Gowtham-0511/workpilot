@@ -797,7 +797,7 @@ export default function WeeklyTimesheetClient({
           approverMap.set(proj.deliveryManagerName, {
             id: proj.id,
             name: proj.deliveryManagerName,
-            role: proj.projectCode === "BENCH" ? "Reporting Manager" : `Delivery Manager (${proj.projectCode})`,
+            role: `Workflow approvers (${proj.projectCode})`,
           });
         }
       }
@@ -813,7 +813,7 @@ export default function WeeklyTimesheetClient({
         approverMap.set(firstProj.deliveryManagerName, {
           id: firstProj.id,
           name: firstProj.deliveryManagerName,
-          role: firstProj.projectCode === "BENCH" ? "Reporting Manager" : `Delivery Manager (${firstProj.projectCode})`,
+          role: `Workflow approvers (${firstProj.projectCode})`,
         });
       }
     }

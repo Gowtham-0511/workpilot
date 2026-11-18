@@ -17,6 +17,7 @@ export default async function AdminUsersPage() {
         employeeReporting: {
           where: {
             isActive: true,
+            reportingType: "ORGANIZATION",
           },
         },
       },

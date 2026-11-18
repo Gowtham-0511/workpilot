@@ -98,6 +98,10 @@ export function getNavGroupsForUser(userRoles: { role: { name: string } }[]): Na
     hasRole("tmg") ||
     hasRole("approver");
 
+  if (!isApprover && !hasRole("admin")) {
+    groups.push({ label: "Approvals", items: [{ name: "Pending Approvals", href: "/dashboard/approvals", icon: ClipboardList }] });
+  }
+
   if (isApprover) {
     groups.push({
       label: "Approvals & Delivery",
@@ -154,6 +158,8 @@ export function getNavGroupsForUser(userRoles: { role: { name: string } }[]): Na
           icon: FolderKanban,
         },
         { name: "Task catalog", href: "/dashboard/finance/tasks", icon: ListChecks },
+        { name: "Approval Workflows", href: "/dashboard/finance/workflows", icon: ClipboardList },
+        { name: "Master Data", href: "/dashboard/finance/lookups", icon: ListChecks },
         {
           name: "Allocations",
           href: "/dashboard/finance/allocations",
@@ -440,6 +446,8 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
             icon: FolderKanban,
           },
         { name: "Task catalog", href: "/dashboard/finance/tasks", icon: ListChecks },
+        { name: "Approval Workflows", href: "/dashboard/finance/workflows", icon: ClipboardList },
+        { name: "Master Data", href: "/dashboard/finance/lookups", icon: ListChecks },
           {
             name: "Allocations",
             href: "/dashboard/finance/allocations",
@@ -459,11 +467,6 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
             name: "Exchange Rates",
             href: "/dashboard/finance/exchange-rates",
             icon: Globe,
-          },
-          {
-            name: "System Lookups",
-            href: "/dashboard/finance/lookups",
-            icon: ListChecks,
           },
           {
             name: "Reports",

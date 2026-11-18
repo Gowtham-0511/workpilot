@@ -1,0 +1,145 @@
+import type { Prisma } from "../../generated/prisma";
+import type { CustomFieldsForm } from "../custom-fields";
+import { prisma } from "../prisma";
+
+export function activeProjectLeadershipScope(employeeId: string): Prisma.ProjectWhereInput {
+  return {
+    isActive: true,
+    OR: [{ projectManagerId: employeeId }, { deliveryManagerId: employeeId }],
+  };
+}
+
+export async function findActiveProjectsLedBy(employeeId: string) {
+  return prisma.project.findMany({
+    where: activeProjectLeadershipScope(employeeId),
+    include: { client: true, deliveryManager: true },
+  });
+}
+
+export async function findProjectsWithFullRelations() {
+  return prisma.project.findMany({
+    include: {
+      client: {
+        select: {
+          id: true,
+          name: true,
+          clientCode: true,
+          currency: true,
+        },
+      },
+      projectManager: { select: { id: true, displayName: true, email: true } },
+      deliveryManager: {
+        select: {
+          id: true,
+          displayName: true,
+          email: true,
+        },
+      },
+      projectActivities: {
+        where: { isActive: true },
+        include: {
+          task: {
+            select: {
+              id: true,
+              name: true,
+              billingType: true,
+              isDefault: true,
+            },
+          },
+        },
+      },
+      members: {
+        where: { isActive: true },
+        include: {
+          user: {
+            select: {
+              id: true,
+              displayName: true,
+              email: true,
+            },
+          },
+          projectRole: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+        },
+      },
+      _count: {
+        select: {
+          members: true,
+          projectActivities: true,
+          timesheetEntries: true,
+          invoices: true,
+        },
+      },
+    },
+    orderBy: {
+      projectCode: "asc",
+    },
+  });
+}
+
+export async function findActiveClientsForProjects() {
+  return prisma.client.findMany({
+    where: { isActive: true },
+    select: {
+      id: true,
+      name: true,
+      clientCode: true,
+      currency: true,
+    },
+    orderBy: { name: "asc" },
+  });
+}
+
+export async function findPotentialDeliveryManagers() {
+  return prisma.user.findMany({
+    where: { isActive: true, status: { notIn: ["INACTIVE", "TERMINATED"] } },
+    select: {
+      id: true,
+      displayName: true,
+      email: true,
+    },
+    orderBy: { displayName: "asc" },
+  });
+}
+
+
+export async function replaceProjectCustomFields(tx: Prisma.TransactionClient, projectId: string, fields: CustomFieldsForm["customFields"], userId: string) {
+  const old = await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { customFields: true } });
+  await tx.project.update({ where: { id: projectId }, data: { customFields: fields } });
+  await tx.auditLog.create({ data: { userId, entity: "ProjectCustomFields", entityId: projectId, action: "UPDATE", oldValue: { customFields: old.customFields }, newValue: { customFields: fields } } });
+}
+
+type ProjectLeads = { offshoreLeadId: string | null; onsiteLeadId: string | null };
+
+export async function auditProjectLeadChanges(
+  tx: Prisma.TransactionClient,
+  actorId: string,
+  project: ProjectLeads & { id: string },
+  previous: ProjectLeads | null,
+) {
+  const oldValue = { offshoreLeadId: previous?.offshoreLeadId ?? null, onsiteLeadId: previous?.onsiteLeadId ?? null };
+  const newValue = { offshoreLeadId: project.offshoreLeadId, onsiteLeadId: project.onsiteLeadId };
+  if (oldValue.offshoreLeadId === newValue.offshoreLeadId && oldValue.onsiteLeadId === newValue.onsiteLeadId) return;
+  await tx.auditLog.create({
+    data: { userId: actorId, entity: "Project", entityId: project.id, action: "UPDATE_PROJECT_LEADS", oldValue, newValue },
+  });
+}
+
+export async function validateProjectLeads(...leadIds: (string | null | undefined)[]) {
+  const ids = [...new Set(leadIds.filter((id): id is string => Boolean(id)))];
+  if (!ids.length) return;
+  const count = await prisma.user.count({
+    where: { id: { in: ids }, isActive: true, status: { notIn: ["INACTIVE", "TERMINATED"] } },
+  });
+  if (count !== ids.length) throw new Error("Select active users for the project leads.");
+}
+
+export async function validateProjectManagers(projectManagerId: string | null, deliveryManagerId: string | null) {
+  const ids = [...new Set([projectManagerId, deliveryManagerId].filter((id): id is string => !!id))];
+  const users = await prisma.user.findMany({ where: { id: { in: ids }, isActive: true }, select: { id: true } });
+  if (users.length !== ids.length) throw new Error("Select active users for the Project Manager and Delivery Manager.");
+}

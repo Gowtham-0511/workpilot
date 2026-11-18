@@ -51,3 +51,6 @@ graphify-out/
 skills-lock.json
 
 .gemini/*
+.taste-skill/*
+
+.playwright-mcp/

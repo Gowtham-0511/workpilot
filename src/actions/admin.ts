@@ -1,7 +1,10 @@
 "use server";
 
+import { projectLeadFields } from "@/lib/projects/rules";
+import { auditProjectLeadChanges, validateProjectLeads } from "@/lib/projects/service";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
+import { setOrganizationReportingManager } from "../lib/users/service";
 import { revalidatePath } from "next/cache";
 import { prisma } from "../lib/prisma";
 import {
@@ -89,6 +92,7 @@ const ClientValidation = z.object({
   currency: z.string().length(3, "Currency code must be exactly 3 characters").toUpperCase(),
   billingModel: z.enum(["TIME_AND_MATERIAL", "FIXED_PRICE", "INTERNAL"]),
   isActive: z.boolean(),
+  customFields: z.unknown().optional(),
 });
 
 const ProjectMemberValidation = z.object({
@@ -105,6 +109,7 @@ const ProjectMemberValidation = z.object({
 });
 
 const ProjectValidation = z.object({
+  ...projectLeadFields,
   projectCode: z.string().min(2, "Project code must be at least 2 characters").toUpperCase(),
   name: z.string().min(2, "Project name must be at least 2 characters"),
   description: z.string().optional().nullable(),
@@ -145,7 +150,7 @@ export async function upsertUser(data: {
   managerId?: string; // reporting manager ID
 }) {
   try {
-    await requireActionAccess("admin");
+    const actor = await requireActionAccess("finance");
 
     const userData = {
       employeeCode: data.employeeCode,
@@ -164,77 +169,30 @@ export async function upsertUser(data: {
       designationId: data.designationId,
     };
 
-    let user;
+    const user = await prisma.$transaction(async (tx) => {
+      const roles = data.roleIds.map((roleId) => ({ roleId, isActive: true }));
+      const user = data.id
+        ? await tx.user.update({
+            where: { id: data.id },
+            data: { ...userData, userRoles: { deleteMany: {}, create: roles } },
+          })
+        : await tx.user.create({
+            data: { ...userData, userRoles: { create: roles } },
+          });
 
-    if (data.id) {
-      // Update User
-      user = await prisma.user.update({
-        where: { id: data.id },
-        data: {
-          ...userData,
-          // Update Roles: delete existing and create new ones
-          userRoles: {
-            deleteMany: {},
-            create: data.roleIds.map(roleId => ({
-              roleId,
-              isActive: true,
-            })),
-          },
-        },
-      });
-
-      // Update reporting relation if managerId is provided
-      if (data.managerId) {
-        // Deactivate old active reporting relationships
-        await prisma.employeeReporting.updateMany({
-          where: { employeeId: user.id, isActive: true },
-          data: { isActive: false, effectiveTo: new Date() },
-        });
-
-        // Add new reporting relationship
-        await prisma.employeeReporting.create({
-          data: {
-            employeeId: user.id,
-            managerId: data.managerId,
-            reportingType: "ORGANIZATION",
-            effectiveFrom: new Date(),
-            isActive: true,
-          },
-        });
+      if (data.managerId !== undefined) {
+        await setOrganizationReportingManager(tx, actor.id, user.id, data.managerId || null);
       }
-    } else {
-      // Create User
-      user = await prisma.user.create({
-        data: {
-          ...userData,
-          userRoles: {
-            create: data.roleIds.map(roleId => ({
-              roleId,
-              isActive: true,
-            })),
-          },
-        },
-      });
+      return user;
+    });
 
-      if (data.managerId) {
-        await prisma.employeeReporting.create({
-          data: {
-            employeeId: user.id,
-            managerId: data.managerId,
-            reportingType: "ORGANIZATION",
-            effectiveFrom: new Date(),
-            isActive: true,
-          },
-        });
-      }
-    }
-
+    revalidatePath("/dashboard/employee");
     revalidatePath("/dashboard/admin/users");
     revalidatePath("/dashboard/finance/users");
     return { success: true, user };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("upsertUser error:", error);
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
@@ -248,7 +206,7 @@ export async function setUserActiveStatus(data: {
   exitDate?: string | null;
 }) {
   try {
-    await requireActionAccess("admin");
+    await requireActionAccess("finance");
 
     const status = data.status || (data.isActive ? EmployeeStatus.ACTIVE : EmployeeStatus.INACTIVE);
     const exitDate = data.exitDate ? new Date(data.exitDate) : !data.isActive ? new Date() : null;
@@ -893,12 +851,13 @@ export async function upsertClient(data: {
   id?: string;
   clientCode: string;
   name: string;
-  legalName?: string;
+  legalName?: string | null;
   countryId: string;
   currency: string;
   billingModel: string;
   isActive: boolean;
   contacts: any[];
+  customFields?: unknown;
 }) {
   try {
     await requireActionAccess("finance");
@@ -1033,6 +992,10 @@ export async function upsertProject(data: {
   description?: string;
   clientId: string;
   deliveryManagerId?: string | null;
+  offshoreLeadId?: string | null;
+  onsiteLeadId?: string | null;
+  projectManagerId?: string | null;
+  approvalWorkflowId?: string | null;
   billingModel: string;
   startDate: string;
   endDate?: string;
@@ -1041,11 +1004,13 @@ export async function upsertProject(data: {
   members?: unknown[];
   taskIds?: string[];
   includeDefaultTasks?: boolean;
+  customFields?: unknown;
 }) {
   try {
     const actor = await requireActionAccess("finance");
 
     const validatedProject = ProjectValidation.parse(data);
+    await validateProjectLeads(validatedProject.offshoreLeadId, validatedProject.onsiteLeadId);
     const currentProject = data.id ? await prisma.project.findUniqueOrThrow({ where: { id: data.id } }) : null;
     const dmId = data.deliveryManagerId === undefined ? currentProject?.deliveryManagerId ?? null : validatedProject.deliveryManagerId || null;
     // Members are staffed from the Allocations page and require a DM to act as
@@ -1073,7 +1038,7 @@ export async function upsertProject(data: {
       project = await prisma.$transaction(async (tx) => {
         const oldProject = await tx.project.findUnique({
           where: { id: data.id },
-          select: { deliveryManagerId: true },
+          select: { deliveryManagerId: true, offshoreLeadId: true, onsiteLeadId: true },
         });
 
         if (oldProject && dmId && oldProject.deliveryManagerId !== dmId) {
@@ -1112,11 +1077,16 @@ export async function upsertProject(data: {
             description: validatedProject.description || null,
             clientId: validatedProject.clientId,
             deliveryManagerId: dmId,
+            offshoreLeadId: validatedProject.offshoreLeadId,
+            onsiteLeadId: validatedProject.onsiteLeadId,
+            projectManagerId: data.projectManagerId !== undefined ? data.projectManagerId : undefined,
+            approvalWorkflowId: data.approvalWorkflowId !== undefined ? data.approvalWorkflowId : undefined,
             billingModel: validatedProject.billingModel,
             startDate: new Date(validatedProject.startDate),
             endDate: validatedProject.endDate ? new Date(validatedProject.endDate) : null,
             status: validatedProject.status,
             isActive: validatedProject.isActive,
+            customFields: data.customFields !== undefined ? (data.customFields as any) : undefined,
           },
         });
 
@@ -1251,6 +1221,7 @@ export async function upsertProject(data: {
         }
 
         }
+        await auditProjectLeadChanges(tx, actor.id, updatedProject, oldProject);
         return updatedProject;
       });
     } else {
@@ -1262,11 +1233,16 @@ export async function upsertProject(data: {
             description: validatedProject.description || null,
             clientId: validatedProject.clientId,
             deliveryManagerId: dmId,
+            offshoreLeadId: validatedProject.offshoreLeadId,
+            onsiteLeadId: validatedProject.onsiteLeadId,
+            projectManagerId: data.projectManagerId || null,
+            approvalWorkflowId: data.approvalWorkflowId || null,
             billingModel: validatedProject.billingModel,
             startDate: new Date(validatedProject.startDate),
             endDate: validatedProject.endDate ? new Date(validatedProject.endDate) : null,
             status: validatedProject.status,
             isActive: validatedProject.isActive,
+            customFields: data.customFields ? (data.customFields as any) : undefined,
           },
         });
 
@@ -1319,6 +1295,7 @@ export async function upsertProject(data: {
           }
         }
 
+        await auditProjectLeadChanges(tx, actor.id, createdProject, null);
         return createdProject;
       });
     }
@@ -1366,37 +1343,23 @@ export async function updateSystemSettings(settings: { key: string; value: strin
 
 export async function bulkUpdateReportingManagers(employeeIds: string[], managerId: string | null) {
   try {
-    await requireActionAccess("admin");
+    const actor = await requireActionAccess("finance");
 
     await prisma.$transaction(async (tx) => {
-      for (const empId of employeeIds) {
-        // 1. Deactivate old active reporting relationships
-        await tx.employeeReporting.updateMany({
-          where: { employeeId: empId, isActive: true },
-          data: { isActive: false, effectiveTo: new Date() },
-        });
-
-        // 2. If a manager is selected, create new reporting relationship
-        if (managerId && managerId !== "") {
-          await tx.employeeReporting.create({
-            data: {
-              employeeId: empId,
-              managerId: managerId,
-              reportingType: "ORGANIZATION",
-              effectiveFrom: new Date(),
-              isActive: true,
-            },
-          });
-        }
+      for (const employeeId of [...new Set(employeeIds)].sort()) {
+        // Serialize reporting changes with individual user edits.
+        await tx.user.update({ where: { id: employeeId }, data: { updatedAt: new Date() } });
+        await setOrganizationReportingManager(tx, actor.id, employeeId, managerId || null);
       }
     });
 
+    revalidatePath("/dashboard/employee");
     revalidatePath("/dashboard/finance/users");
     revalidatePath("/dashboard/admin/users");
     return { success: true };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("bulkUpdateReportingManagers error:", error);
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 

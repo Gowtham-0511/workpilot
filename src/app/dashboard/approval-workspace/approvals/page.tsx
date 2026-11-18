@@ -1,6 +1,7 @@
 import React from "react";
 import { getCurrentUser } from "@/lib/auth";
 import { getPendingApprovals, getDMOverdueTimesheets } from "@/actions/dm";
+import { activeProjectLeadershipScope } from "@/lib/projects/repository";
 import { prisma } from "@/lib/prisma";
 import DMApprovalsClient from "@/components/DMApprovalsClient";
 
@@ -20,8 +21,7 @@ export default async function DMApprovalsPage() {
   // 2. Fetch list of projects managed by this DM for filters
   const projects = await prisma.project.findMany({
     where: {
-      deliveryManagerId: user.id,
-      isActive: true,
+      ...activeProjectLeadershipScope(user.id),
     },
     select: {
       id: true,

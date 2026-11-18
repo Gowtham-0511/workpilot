@@ -14,12 +14,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const isDMOrAdmin = user.userRoles.some(
-    ur => ur.role.name.toLowerCase() === "delivery manager" || ur.role.name.toLowerCase() === "admin"
-  );
-  if (!isDMOrAdmin) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+
 
   const { id } = await params;
   try {

@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { getCurrentUser } from "@/lib/auth";
+import { loadReportingManagerHistory } from "@/lib/users/service";
 import { getEmployeeDashboard } from "@/actions/employee";
 import {
   Clock,
@@ -412,7 +413,17 @@ export default async function EmployeeDashboardPage() {
   const user = await getCurrentUser();
   if (!user) return null;
 
-  const result = await getEmployeeDashboard(user.id);
+  const [result, reportingHistory] = await Promise.all([
+    getEmployeeDashboard(user.id),
+    loadReportingManagerHistory(user.id).catch((error: unknown) => {
+      console.error("Unable to load reporting manager history", error);
+      return null;
+    }),
+  ]);
+  const reportingDate = new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeZone: "Asia/Kolkata",
+  });
   const data: DashboardData =
     result.success && result.data
       ? result.data
@@ -760,6 +771,39 @@ export default async function EmployeeDashboardPage() {
             hint="Manage claims"
           />
         </div>
+      </section>
+
+      <section className="rounded-3xl border border-border bg-card p-6" aria-labelledby="reporting-history">
+        <h2 id="reporting-history" className="text-base font-semibold text-foreground">
+          Reporting manager history
+        </h2>
+        {reportingHistory === null ? (
+          <p className="mt-2 text-sm text-muted-foreground">Reporting manager history is temporarily unavailable.</p>
+        ) : reportingHistory.length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">No reporting manager assignments are on record.</p>
+        ) : (
+          <>
+            {!reportingHistory.some((assignment) => assignment.isActive) && (
+              <p className="mt-2 text-sm text-muted-foreground">No current reporting manager assigned.</p>
+            )}
+            <ul className="mt-2 divide-y divide-border">
+              {reportingHistory.map(({ id, manager, effectiveFrom, effectiveTo, isActive }) => (
+                <li key={id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+                  <span className="text-sm font-medium text-foreground">
+                    {manager.displayName || manager.employeeCode}
+                    {isActive && <span className="ml-2 text-xs font-normal text-primary">Current</span>}
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    <time dateTime={effectiveFrom.toISOString()}>{reportingDate.format(effectiveFrom)}</time>
+                    {effectiveTo ? (
+                      <> to <time dateTime={effectiveTo.toISOString()}>{reportingDate.format(effectiveTo)}</time></>
+                    ) : isActive ? " to present" : " (end date unavailable)"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
 
       {/* Upcoming holidays */}

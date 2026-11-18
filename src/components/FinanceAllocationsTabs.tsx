@@ -4,20 +4,28 @@ import React, { useState, useMemo } from "react";
 import { type FinanceProjectRow } from "../actions/finance-project-allocations";
 import { type FinanceEmployeeAllocations } from "../actions/finance-allocations";
 import FinanceProjectAllocationsClient from "./FinanceProjectAllocationsClient";
-import FinanceAllocationsClient from "./FinanceAllocationsClient";
 import {
   FolderKanban,
-  Users,
   Search,
   CheckCircle2,
   AlertTriangle,
   Briefcase,
   Layers,
   Sparkles,
+  Download,
+  LayoutGrid,
+  Table as TableIcon,
+  X,
+  Users,
 } from "lucide-react";
+import { Button } from "./ui/button";
 
-type Tab = "project" | "employee";
-type FilterOption = "all" | "needs-dm" | "bench-available" | "fully-allocated" | "multi-project" | "over-capacity";
+type ProjectFilterOption =
+  | "all"
+  | "needs-dm"
+  | "multi-project"
+  | "staffed"
+  | "unstaffed";
 
 interface UserOption {
   id: string;
@@ -39,17 +47,36 @@ interface Props {
   projectRoles: ProjectRoleOption[];
 }
 
+/** RFC 4180 CSV cell formatter with formula injection defense */
+function csvCell(val: unknown): string {
+  if (val === null || val === undefined) return '""';
+  let str = String(val);
+  if (/^[=\+\-\@\t\r]/.test(str)) {
+    str = "'" + str;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
 export default function FinanceAllocationsTabs({
   initialProjects,
   initialEmployees,
   users,
   projectRoles,
 }: Props) {
-  const [activeTab, setActiveTab] = useState<Tab>("project");
   const [searchQuery, setSearchQuery] = useState("");
-  const [filter, setFilter] = useState<FilterOption>("all");
+  const [filter, setFilter] = useState<ProjectFilterOption>("all");
+  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
 
-  // Create an employee lookup map by employee ID
+  // Filter out any internal Bench project from the list
+  const clientProjects = useMemo(() => {
+    return initialProjects.filter(
+      (p) =>
+        p.projectCode.toUpperCase() !== "BENCH" &&
+        p.name.toLowerCase() !== "bench"
+    );
+  }, [initialProjects]);
+
+  // Create an employee lookup map by employee ID for cross-project detection
   const employeesMap = useMemo(() => {
     const map: Record<string, FinanceEmployeeAllocations> = {};
     for (const emp of initialEmployees) {
@@ -58,28 +85,9 @@ export default function FinanceAllocationsTabs({
     return map;
   }, [initialEmployees]);
 
-  // Executive Metric Calculations
-  const metrics = useMemo(() => {
-    const totalProjects = initialProjects.length;
-    const totalEmployees = initialEmployees.length;
-    const fullBenchCount = initialEmployees.filter((e) => e.lines.length === 0 || e.total === 0).length;
-    const balancedCount = initialEmployees.filter((e) => e.total === 100).length;
-    const overCapacityCount = initialEmployees.filter((e) => e.total > 100).length;
-    const unassignedDmProjects = initialProjects.filter((p) => !p.deliveryManagerId).length;
-
-    return {
-      totalProjects,
-      totalEmployees,
-      fullBenchCount,
-      balancedCount,
-      overCapacityCount,
-      unassignedDmProjects,
-    };
-  }, [initialProjects, initialEmployees]);
-
-  // Filtered Projects for "By Project" View
+  // Filtered Projects for Project View
   const filteredProjects = useMemo(() => {
-    return initialProjects.filter((p) => {
+    return clientProjects.filter((p) => {
       // Search matching
       const matchesSearch =
         searchQuery === "" ||
@@ -88,164 +96,104 @@ export default function FinanceAllocationsTabs({
         p.clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (p.deliveryManagerName &&
           p.deliveryManagerName.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        p.members.some((m) => m.name.toLowerCase().includes(searchQuery.toLowerCase()));
+        p.members.some((m) =>
+          m.name.toLowerCase().includes(searchQuery.toLowerCase())
+        );
 
       if (!matchesSearch) return false;
 
       // Filter matching
       if (filter === "needs-dm") return !p.deliveryManagerId;
-      if (filter === "multi-project") return p.members.some((m) => (employeesMap[m.userId]?.lines.length ?? 0) > 1);
+      if (filter === "multi-project")
+        return p.members.some(
+          (m) => (employeesMap[m.userId]?.lines.length ?? 0) > 1
+        );
+      if (filter === "staffed") return p.members.length > 0;
+      if (filter === "unstaffed") return p.members.length === 0;
 
       return true;
     });
-  }, [initialProjects, searchQuery, filter, employeesMap]);
+  }, [clientProjects, searchQuery, filter, employeesMap]);
 
-  // Filtered Employees for "By Employee / Bench Pool" View
-  const filteredEmployees = useMemo(() => {
-    return initialEmployees.filter((emp) => {
-      // Search matching
-      const matchesSearch =
-        searchQuery === "" ||
-        emp.employeeName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        emp.employeeCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        emp.lines.some((l) => l.projectName.toLowerCase().includes(searchQuery.toLowerCase()));
+  // Export to CSV
+  const handleExportCsv = () => {
+    const headers = [
+      "Project Code",
+      "Project Name",
+      "Client",
+      "Approver / Delivery Manager",
+      "Staffed Members Count",
+      "Total Staffed %",
+      "Members Breakdown",
+    ];
+    const rows = filteredProjects.map((p) => [
+      csvCell(p.projectCode),
+      csvCell(p.name),
+      csvCell(p.clientName),
+      csvCell(p.deliveryManagerName || "Unassigned"),
+      csvCell(p.members.length),
+      csvCell(p.totalAllocated),
+      csvCell(p.members.map((m) => `${m.name} (${m.allocationPercentage}%)`).join("; ")),
+    ]);
+    const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `workpilot_project_allocations_${new Date().toISOString().split("T")[0]}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
-      if (!matchesSearch) return false;
-
-      // Filter matching
-      if (filter === "bench-available") return emp.total < 100;
-      if (filter === "fully-allocated") return emp.total === 100;
-      if (filter === "over-capacity") return emp.total > 100;
-      if (filter === "multi-project") return emp.lines.length > 1;
-
-      return true;
-    });
-  }, [initialEmployees, searchQuery, filter]);
+  const needsDmCount = clientProjects.filter((p) => !p.deliveryManagerId).length;
+  const multiProjectCount = clientProjects.filter((p) =>
+    p.members.some((m) => (employeesMap[m.userId]?.lines.length ?? 0) > 1)
+  ).length;
 
   return (
     <div className="space-y-6">
-      {/* Metric Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <Briefcase className="size-4 text-primary" />
-            <span className="text-[11px] font-bold uppercase tracking-wider">Active Projects</span>
-          </div>
-          <p className="mt-2 font-clock text-2xl font-bold text-foreground">
-            {metrics.totalProjects}
-          </p>
-          {metrics.unassignedDmProjects > 0 ? (
-            <p className="mt-0.5 text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
-              {metrics.unassignedDmProjects} need Approver
-            </p>
-          ) : (
-            <p className="mt-0.5 text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
-              All have Approvers
-            </p>
-          )}
-        </div>
-
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <Users className="size-4 text-primary" />
-            <span className="text-[11px] font-bold uppercase tracking-wider">Workforce Pool</span>
-          </div>
-          <p className="mt-2 font-clock text-2xl font-bold text-foreground">
-            {metrics.totalEmployees}
-          </p>
-          <p className="mt-0.5 text-[10px] text-muted-foreground">
-            Total active employees
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <Sparkles className="size-4 text-slate-500" />
-            <span className="text-[11px] font-bold uppercase tracking-wider">Full Bench</span>
-          </div>
-          <p className="mt-2 font-clock text-2xl font-bold text-foreground">
-            {metrics.fullBenchCount}
-          </p>
-          <p className="mt-0.5 text-[10px] text-muted-foreground">
-            100% available capacity
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <CheckCircle2 className="size-4 text-emerald-500" />
-            <span className="text-[11px] font-bold uppercase tracking-wider">100% Booked</span>
-          </div>
-          <p className="mt-2 font-clock text-2xl font-bold text-foreground">
-            {metrics.balancedCount}
-          </p>
-          <p className="mt-0.5 text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
-            Fully balanced
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-border bg-card p-4 shadow-2xs col-span-2 sm:col-span-1">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <AlertTriangle className="size-4 text-rose-500" />
-            <span className="text-[11px] font-bold uppercase tracking-wider">Over-Allocated</span>
-          </div>
-          <p className="mt-2 font-clock text-2xl font-bold text-foreground">
-            {metrics.overCapacityCount}
-          </p>
-          <p className="mt-0.5 text-[10px] text-rose-600 dark:text-rose-400 font-semibold">
-            {metrics.overCapacityCount > 0 ? "Requires rebalancing" : "Zero conflicts"}
-          </p>
-        </div>
-      </div>
-
-      {/* Control Bar: View Switcher, Search, and Filter Chips */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
-        {/* Modern Tab Selector */}
-        <div className="inline-flex rounded-xl border border-border bg-muted/40 p-1">
-          <button
-            onClick={() => setActiveTab("project")}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
-              activeTab === "project"
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
+      {/* ─── Control Bar: Search, Filters, View Switcher & Export ─── */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs lg:flex-row lg:items-center lg:justify-between">
+        {/* Left: Section Indicator */}
+        <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
             <FolderKanban className="size-4" />
-            By Project ({initialProjects.length})
-          </button>
-          <button
-            onClick={() => setActiveTab("employee")}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
-              activeTab === "employee"
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Users className="size-4" />
-            Workforce & Bench Pool ({initialEmployees.length})
-          </button>
+          </div>
+          <div>
+            <span className="text-foreground">Project Staffing Roster</span>
+            <span className="ml-2 font-mono text-[10px] text-muted-foreground">
+              ({clientProjects.length} active projects)
+            </span>
+          </div>
         </div>
 
-        {/* Search Input & Quick Filters */}
-        <div className="flex flex-1 flex-wrap items-center gap-3 lg:justify-end">
+        {/* Right: Search, Filter Chips, View Toggle, and CSV Export */}
+        <div className="flex flex-1 flex-wrap items-center gap-2 lg:justify-end">
+          {/* Search Box */}
           <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground pointer-events-none" />
             <input
               type="text"
-              placeholder={
-                activeTab === "project"
-                  ? "Search projects, clients, DMs..."
-                  : "Search employees, codes, projects..."
-              }
+              placeholder="Search projects, clients, DMs, members..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background py-1.5 pl-9 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
+              className="w-full rounded-xl border border-input bg-background py-1.5 pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
           </div>
 
           {/* Quick Filter Pills */}
           <div className="flex flex-wrap items-center gap-1.5">
             <button
+              type="button"
               onClick={() => setFilter("all")}
               className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                 filter === "all"
@@ -253,55 +201,21 @@ export default function FinanceAllocationsTabs({
                   : "bg-muted text-muted-foreground hover:text-foreground"
               }`}
             >
-              All
+              All Projects ({clientProjects.length})
             </button>
-            {activeTab === "project" && (
-              <button
-                onClick={() => setFilter("needs-dm")}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                  filter === "needs-dm"
-                    ? "bg-amber-500 text-white font-semibold"
-                    : "bg-muted text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                Needs Approver
-              </button>
-            )}
-            {activeTab === "employee" && (
-              <>
-                <button
-                  onClick={() => setFilter("bench-available")}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                    filter === "bench-available"
-                      ? "bg-primary text-primary-foreground font-semibold"
-                      : "bg-muted text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  On Bench (Available)
-                </button>
-                <button
-                  onClick={() => setFilter("fully-allocated")}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                    filter === "fully-allocated"
-                      ? "bg-emerald-600 text-white font-semibold"
-                      : "bg-muted text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  100% Booked
-                </button>
-                <button
-                  onClick={() => setFilter("over-capacity")}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                    filter === "over-capacity"
-                      ? "bg-rose-600 text-white font-semibold"
-                      : "bg-muted text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Over Capacity
-                </button>
-              </>
-            )}
             <button
+              type="button"
+              onClick={() => setFilter("needs-dm")}
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                filter === "needs-dm"
+                  ? "bg-amber-500 text-white font-semibold"
+                  : "bg-muted text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Needs Approver ({needsDmCount})
+            </button>
+            <button
+              type="button"
               onClick={() => setFilter("multi-project")}
               className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                 filter === "multi-project"
@@ -310,23 +224,92 @@ export default function FinanceAllocationsTabs({
               }`}
             >
               <Layers className="size-3" />
-              Multi-Project
+              <span>Multi-Project ({multiProjectCount})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter("staffed")}
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                filter === "staffed"
+                  ? "bg-emerald-600 text-white font-semibold"
+                  : "bg-muted text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Staffed
             </button>
           </div>
+
+          {/* View Mode Switcher */}
+          <div className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5 ml-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("cards")}
+              className={`rounded-lg p-1.5 transition ${
+                viewMode === "cards"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title="Cards view"
+              aria-label="Cards view"
+            >
+              <LayoutGrid className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`rounded-lg p-1.5 transition ${
+                viewMode === "table"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title="Table view"
+              aria-label="Table view"
+            >
+              <TableIcon className="size-4" />
+            </button>
+          </div>
+
+          {/* Export CSV */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportCsv}
+            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground ml-1"
+          >
+            <Download className="size-3.5" />
+            <span>Export CSV</span>
+          </Button>
         </div>
       </div>
 
-      {/* Tab Panels */}
-      {activeTab === "project" ? (
-        <FinanceProjectAllocationsClient
-          initialProjects={filteredProjects}
-          users={users}
-          projectRoles={projectRoles}
-          employeesMap={employeesMap}
-        />
-      ) : (
-        <FinanceAllocationsClient initialEmployees={filteredEmployees} />
-      )}
+      {/* ─── Results Summary ─── */}
+      <div className="flex items-center justify-between px-1 text-xs text-muted-foreground">
+        <span>
+          Showing{" "}
+          <strong className="font-mono text-foreground">
+            {filteredProjects.length}
+          </strong>{" "}
+          {filteredProjects.length === 1 ? "project" : "projects"}
+        </span>
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery("")}
+            className="text-primary hover:underline"
+          >
+            Clear search filter
+          </button>
+        )}
+      </div>
+
+      {/* ─── Project Allocations Component ─── */}
+      <FinanceProjectAllocationsClient
+        initialProjects={filteredProjects}
+        users={users}
+        projectRoles={projectRoles}
+        employeesMap={employeesMap}
+        viewMode={viewMode}
+      />
     </div>
   );
 }

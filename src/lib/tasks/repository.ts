@@ -1,9 +1,185 @@
 import { prisma } from "../prisma";
 import type { Prisma } from "../../generated/prisma";
-import { taskNameKey, type TaskInput } from "./rules";
+import { taskNameKey, type TaskInput, type TaskCatalogMetrics } from "./rules";
 
 export function readTaskCatalog(activeOnly = false) {
   return prisma.task.findMany({ where: activeOnly ? { isActive: true } : {}, orderBy: { name: "asc" } });
+}
+
+export function readEnrichedTaskCatalog(activeOnly = false) {
+  return prisma.task.findMany({
+    where: activeOnly ? { isActive: true } : {},
+    include: {
+      _count: {
+        select: {
+          projectActivities: true,
+        },
+      },
+      projectActivities: {
+        where: { isActive: true },
+        select: {
+          id: true,
+          projectId: true,
+          project: {
+            select: {
+              id: true,
+              name: true,
+              projectCode: true,
+              status: true,
+            },
+          },
+        },
+        take: 20,
+      },
+    },
+    orderBy: { name: "asc" },
+  });
+}
+
+export async function readTaskCatalogMetrics(): Promise<TaskCatalogMetrics> {
+  const [
+    totalTasks,
+    activeTasks,
+    billableTasks,
+    defaultTasks,
+    totalProjectAssignments,
+    activeProjectsCount,
+    projectsWithTasksCount,
+    loggedHoursAgg,
+    billableHoursAgg,
+    auditEventsCount,
+  ] = await Promise.all([
+    prisma.task.count(),
+    prisma.task.count({ where: { isActive: true } }),
+    prisma.task.count({ where: { billingType: "BILLABLE" } }),
+    prisma.task.count({ where: { isDefault: true } }),
+    prisma.projectActivity.count({ where: { isActive: true, taskId: { not: null } } }),
+    prisma.project.count({ where: { isActive: true } }),
+    prisma.project.count({
+      where: {
+        isActive: true,
+        projectActivities: { some: { taskId: { not: null }, isActive: true } },
+      },
+    }),
+    prisma.timesheetEntry.aggregate({
+      where: { projectActivity: { taskId: { not: null } }, isActive: true },
+      _sum: { hours: true },
+    }),
+    prisma.timesheetEntry.aggregate({
+      where: {
+        projectActivity: { taskId: { not: null } },
+        billingType: "BILLABLE",
+        isActive: true,
+      },
+      _sum: { hours: true },
+    }),
+    prisma.auditLog.count({ where: { entity: "Task" } }),
+  ]);
+
+  const totalHours = loggedHoursAgg._sum.hours ? Number(loggedHoursAgg._sum.hours) : 0;
+  const billableHours = billableHoursAgg._sum.hours ? Number(billableHoursAgg._sum.hours) : 0;
+  const nonBillableHours = Math.max(0, totalHours - billableHours);
+
+  return {
+    totalTasks,
+    activeTasks,
+    inactiveTasks: Math.max(0, totalTasks - activeTasks),
+    billableTasks,
+    nonBillableTasks: Math.max(0, totalTasks - billableTasks),
+    defaultTasks,
+    totalProjectAssignments,
+    activeProjectsCount,
+    projectsWithTasksCount,
+    totalLoggedHours: totalHours,
+    billableLoggedHours: billableHours,
+    nonBillableLoggedHours: nonBillableHours,
+    auditEventsCount,
+  };
+}
+
+export async function toggleTaskActiveRecord(taskId: string, userId: string) {
+  return prisma.$transaction(async (tx) => {
+    const old = await tx.task.findUniqueOrThrow({ where: { id: taskId } });
+    const task = await tx.task.update({
+      where: { id: taskId },
+      data: { isActive: !old.isActive },
+    });
+    await tx.auditLog.create({
+      data: {
+        userId,
+        entity: "Task",
+        entityId: task.id,
+        action: "UPDATE",
+        oldValue: { isActive: old.isActive },
+        newValue: { isActive: task.isActive },
+      },
+    });
+    return task;
+  });
+}
+
+export async function toggleTaskDefaultRecord(taskId: string, userId: string) {
+  return prisma.$transaction(async (tx) => {
+    const old = await tx.task.findUniqueOrThrow({ where: { id: taskId } });
+    const task = await tx.task.update({
+      where: { id: taskId },
+      data: { isDefault: !old.isDefault },
+    });
+    await tx.auditLog.create({
+      data: {
+        userId,
+        entity: "Task",
+        entityId: task.id,
+        action: "UPDATE",
+        oldValue: { isDefault: old.isDefault },
+        newValue: { isDefault: task.isDefault },
+      },
+    });
+    return task;
+  });
+}
+
+export async function deleteTaskOrDeactivateRecord(taskId: string, userId: string) {
+  return prisma.$transaction(async (tx) => {
+    const old = await tx.task.findUniqueOrThrow({
+      where: { id: taskId },
+      include: {
+        _count: {
+          select: { projectActivities: true },
+        },
+      },
+    });
+
+    if (old._count.projectActivities > 0) {
+      const task = await tx.task.update({
+        where: { id: taskId },
+        data: { isActive: false },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId,
+          entity: "Task",
+          entityId: task.id,
+          action: "UPDATE",
+          oldValue: { isActive: old.isActive },
+          newValue: { isActive: false, reason: "Deactivated due to existing project assignments" },
+        },
+      });
+      return { action: "DEACTIVATED" as const, task };
+    }
+
+    await tx.task.delete({ where: { id: taskId } });
+    await tx.auditLog.create({
+      data: {
+        userId,
+        entity: "Task",
+        entityId: taskId,
+        action: "DELETE",
+        oldValue: { name: old.name, billingType: old.billingType },
+      },
+    });
+    return { action: "DELETED" as const, task: old };
+  });
 }
 
 export async function saveTaskRecord(value: TaskInput, userId: string) {
