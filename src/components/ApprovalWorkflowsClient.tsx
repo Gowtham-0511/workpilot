@@ -500,32 +500,6 @@ export default function ApprovalWorkflowsClient({
   };
 
   return (
-        <span className="inline-flex flex-wrap items-center justify-end gap-1 text-xs font-medium text-foreground">
-          {rule.levels.map((level, i) => (
-            <React.Fragment key={`${level}-${i}`}>
-              {i > 0 && (
-                <ChevronRight
-                  className="size-3 shrink-0 text-muted-foreground"
-                  strokeWidth={2}
-                />
-              )}
-              <span className="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">
-                {levelLabel(level)}
-              </span>
-            </React.Fragment>
-          ))}
-        </span>
-      );
-    }
-
-    return (
-      <span className="text-xs font-medium text-foreground">
-        {approverShortLabels[rule.approver]}
-      </span>
-    );
-  };
-
-  return (
     <div className="space-y-5">
       {/* ─── Feedback Alerts ─── */}
       {successMsg && (
