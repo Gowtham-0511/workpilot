@@ -36,6 +36,7 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import {
+  approverChoices,
   approvalLevelLabels,
   approverLabels,
   approverShortLabels,
