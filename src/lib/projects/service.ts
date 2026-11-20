@@ -2,6 +2,11 @@ import { loadWorkflowCatalog } from "../workflows/service";
 import { readCustomFields } from "../custom-fields";
 import { loadTaskCatalog } from "@/lib/tasks/service";
 import type { TaskOption } from "@/lib/tasks/rules";
+import { loadBillingModelOptions } from "../billing-models/service";
+import {
+  buildBillingModelBreakdown,
+  type BillingModelOption,
+} from "../billing-models/rules";
 import {
   findProjectsWithFullRelations,
   findActiveClientsForProjects,
@@ -15,7 +20,8 @@ import type {
 } from "./rules";
 
 export function computeProjectPortfolioMetrics(
-  projects: EnrichedProject[]
+  projects: EnrichedProject[],
+  billingModels: BillingModelOption[]
 ): ProjectPortfolioMetrics {
   const totalProjects = projects.length;
   const activeProjects = projects.filter((p) => p.isActive).length;
@@ -29,13 +35,7 @@ export function computeProjectPortfolioMetrics(
     cancelled: projects.filter((p) => p.status === "CANCELLED").length,
   };
 
-  const billingModelBreakdown = {
-    timeAndMaterial: projects.filter(
-      (p) => p.billingModel === "TIME_AND_MATERIAL"
-    ).length,
-    fixedPrice: projects.filter((p) => p.billingModel === "FIXED_PRICE").length,
-    internal: projects.filter((p) => p.billingModel === "INTERNAL").length,
-  };
+  const billingModelBreakdown = buildBillingModelBreakdown(billingModels, projects);
 
   const totalStaffedMembers = projects.reduce(
     (acc, p) => acc + (p.members?.length || 0),
@@ -63,12 +63,13 @@ export function computeProjectPortfolioMetrics(
 }
 
 export async function loadProjectsWorkspaceData() {
-  const [rawProjects, clients, tasks, deliveryManagers, workflowCatalog] = await Promise.all([
+  const [rawProjects, clients, tasks, deliveryManagers, workflowCatalog, billingModels] = await Promise.all([
     findProjectsWithFullRelations(),
     findActiveClientsForProjects(),
     loadTaskCatalog(),
     findPotentialDeliveryManagers(),
     loadWorkflowCatalog(),
+    loadBillingModelOptions(),
   ]);
 
   const serializedProjects: EnrichedProject[] = rawProjects.map((p) => ({
@@ -84,6 +85,7 @@ export async function loadProjectsWorkspaceData() {
     projectManagerId: p.projectManagerId,
     projectManager: p.projectManager,
     deliveryManagerId: p.deliveryManagerId,
+    billingModelId: p.billingModelId,
     billingModel: p.billingModel,
     startDate: p.startDate.toISOString(),
     endDate: p.endDate ? p.endDate.toISOString() : null,
@@ -140,11 +142,12 @@ export async function loadProjectsWorkspaceData() {
     },
   }));
 
-  const metrics = computeProjectPortfolioMetrics(serializedProjects);
+  const metrics = computeProjectPortfolioMetrics(serializedProjects, billingModels);
 
   return {
     projects: serializedProjects,
     workflowOptions: workflowCatalog.filter(workflow => workflow.isActive),
+    billingModels,
     clients: clients as EnrichedProjectClient[],
     tasks: tasks as TaskOption[],
     deliveryManagers: deliveryManagers as EnrichedProjectDM[],

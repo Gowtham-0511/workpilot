@@ -16,8 +16,10 @@ import type {
   EnrichedProjectDM,
   ProjectPortfolioMetrics,
   ProjectStatusType,
-  BillingModelType,
 } from "@/lib/projects/rules";
+import type { BillingModelOption } from "@/lib/billing-models/rules";
+import { selectableBillingModels } from "@/lib/billing-models/rules";
+import { billingModelBadgeClass, billingModelOptionLabel } from "./billingModelStyles";
 import { projectFormSchema, type ProjectFormInput } from "@/lib/projects/rules";
 import { upsertProject } from "@/actions/admin";
 import { csvCell } from "@/lib/reports/analytics";
@@ -79,22 +81,8 @@ interface ProjectManagementClientProps {
   deliveryManagers?: EnrichedProjectDM[];
   metrics?: ProjectPortfolioMetrics;
   workflowOptions?: WorkflowOption[];
+  billingModels: BillingModelOption[];
 }
-
-const BILLING_MODEL_LABELS: Record<string, string> = {
-  TIME_AND_MATERIAL: "Time & Material",
-  FIXED_PRICE: "Fixed Price",
-  INTERNAL: "Internal",
-};
-
-const BILLING_MODEL_BADGES: Record<string, string> = {
-  TIME_AND_MATERIAL:
-    "bg-sky-500/10 text-sky-600 ring-1 ring-inset ring-sky-500/20 dark:text-sky-400",
-  FIXED_PRICE:
-    "bg-amber-500/10 text-amber-600 ring-1 ring-inset ring-amber-500/20 dark:text-amber-400",
-  INTERNAL:
-    "bg-violet-500/10 text-violet-600 ring-1 ring-inset ring-violet-500/20 dark:text-violet-400",
-};
 
 const STATUS_BADGES: Record<string, { label: string; badgeClass: string; dotClass: string }> = {
   ACTIVE: {
@@ -146,8 +134,16 @@ export default function ProjectManagementClient({
   deliveryManagers = [],
   metrics,
   workflowOptions = [],
+  billingModels,
 }: ProjectManagementClientProps) {
   const router = useRouter();
+
+  /** New projects inherit the client's billing model when it is still active. */
+  const defaultBillingModelId = (clientId: string): string => {
+    const clientModelId = clients.find((c) => c.id === clientId)?.billingModelId;
+    const active = billingModels.filter((model) => model.isActive);
+    return active.find((model) => model.id === clientModelId)?.id ?? active[0]?.id ?? "";
+  };
   const [projects, setClientsProjects] = useState<EnrichedProject[]>(initialProjects);
 
   // Sync state if initialProjects updates
@@ -158,7 +154,7 @@ export default function ProjectManagementClient({
   // Filters & View State
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | ProjectStatusType>("ALL");
-  const [billingModelFilter, setBillingModelFilter] = useState<"ALL" | BillingModelType>("ALL");
+  const [billingModelFilter, setBillingModelFilter] = useState<string>("ALL");
   const [clientFilter, setClientFilter] = useState<string>("ALL");
   const [sortBy, setSortBy] = useState<
     "code-asc" | "name-asc" | "name-desc" | "start-desc" | "members-desc"
@@ -197,7 +193,7 @@ export default function ProjectManagementClient({
       onsiteLeadId: null,
       projectManagerId: null,
       deliveryManagerId: null,
-      billingModel: "TIME_AND_MATERIAL",
+      billingModelId: defaultBillingModelId(clients[0]?.id || ""),
       startDate: new Date().toISOString().split("T")[0],
       endDate: "",
       status: "ACTIVE",
@@ -212,6 +208,12 @@ export default function ProjectManagementClient({
   });
 
   const formData = useWatch({ control }) as ProjectFormInput;
+
+  // Active models, plus the edited project's current model even if finance has since deactivated it.
+  const billingModelChoices = selectableBillingModels(
+    billingModels,
+    projects.find((p) => p.id === editProjectId)?.billingModelId
+  );
 
   /* ------------------------------------------------------------------ */
   /*  Filter & Sort Logic                                               */
@@ -243,7 +245,7 @@ export default function ProjectManagementClient({
         }
 
         // Billing Model Filter
-        if (billingModelFilter !== "ALL" && proj.billingModel !== billingModelFilter) {
+        if (billingModelFilter !== "ALL" && proj.billingModelId !== billingModelFilter) {
           return false;
         }
 
@@ -289,7 +291,7 @@ export default function ProjectManagementClient({
       onsiteLeadId: null,
       projectManagerId: null,
       deliveryManagerId: null,
-      billingModel: "TIME_AND_MATERIAL",
+      billingModelId: defaultBillingModelId(clients[0]?.id || ""),
       startDate: new Date().toISOString().split("T")[0],
       endDate: "",
       status: "ACTIVE",
@@ -316,7 +318,7 @@ export default function ProjectManagementClient({
       onsiteLeadId: proj.onsiteLeadId ?? null,
       projectManagerId: proj.projectManagerId ?? null,
       deliveryManagerId: proj.deliveryManagerId,
-      billingModel: proj.billingModel,
+      billingModelId: proj.billingModelId,
       startDate: new Date(proj.startDate).toISOString().split("T")[0],
       endDate: proj.endDate
         ? new Date(proj.endDate).toISOString().split("T")[0]
@@ -356,7 +358,7 @@ export default function ProjectManagementClient({
           onsiteLeadId: values.onsiteLeadId || null,
           projectManagerId: values.projectManagerId || null,
           deliveryManagerId: values.deliveryManagerId || null,
-          billingModel: values.billingModel,
+          billingModelId: values.billingModelId,
           startDate: values.startDate,
           endDate: values.endDate || undefined,
           status: values.status,
@@ -405,7 +407,7 @@ export default function ProjectManagementClient({
           description: proj.description || undefined,
           clientId: proj.clientId,
           deliveryManagerId: proj.deliveryManagerId || undefined,
-          billingModel: proj.billingModel,
+          billingModelId: proj.billingModelId,
           startDate: proj.startDate,
           endDate: proj.endDate || undefined,
           status: proj.status,
@@ -453,7 +455,7 @@ export default function ProjectManagementClient({
       p.name,
       p.client?.name || "",
       p.deliveryManager?.displayName || "Unassigned",
-      BILLING_MODEL_LABELS[p.billingModel] || p.billingModel,
+      p.billingModel.name,
       p.status,
       p.isActive ? "ACTIVE" : "INACTIVE",
       new Date(p.startDate).toLocaleDateString(),
@@ -585,16 +587,16 @@ export default function ProjectManagementClient({
             {/* Billing Model Dropdown Filter */}
             <select
               value={billingModelFilter}
-              onChange={(e) =>
-                setBillingModelFilter(e.target.value as "ALL" | BillingModelType)
-              }
+              onChange={(e) => setBillingModelFilter(e.target.value)}
               aria-label="Filter by billing model"
               className="h-9 rounded-lg border border-input bg-background px-3 text-xs font-medium text-foreground outline-none transition hover:border-ring focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <option value="ALL">All Billing Models</option>
-              <option value="TIME_AND_MATERIAL">Time &amp; Material</option>
-              <option value="FIXED_PRICE">Fixed Price</option>
-              <option value="INTERNAL">Internal</option>
+              {billingModels.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {billingModelOptionLabel(model)}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -713,7 +715,7 @@ export default function ProjectManagementClient({
             )}
             {billingModelFilter !== "ALL" && (
               <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 font-medium text-foreground">
-                Model: {BILLING_MODEL_LABELS[billingModelFilter]}
+                Model: {billingModels.find((model) => model.id === billingModelFilter)?.name}
                 <button
                   type="button"
                   onClick={() => setBillingModelFilter("ALL")}
@@ -894,10 +896,10 @@ export default function ProjectManagementClient({
                   <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
                     <span
                       className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium ${
-                        BILLING_MODEL_BADGES[proj.billingModel] || "bg-muted text-foreground"
+                        billingModelBadgeClass(proj.billingModel.behavior)
                       }`}
                     >
-                      <span>{BILLING_MODEL_LABELS[proj.billingModel] || proj.billingModel}</span>
+                      <span>{proj.billingModel.name}</span>
                     </span>
 
                     <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/30 px-2.5 py-1 text-foreground">
@@ -1074,10 +1076,10 @@ export default function ProjectManagementClient({
                     <TableCell>
                       <span
                         className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${
-                          BILLING_MODEL_BADGES[proj.billingModel] || "bg-muted"
+                          billingModelBadgeClass(proj.billingModel.behavior)
                         }`}
                       >
-                        {BILLING_MODEL_LABELS[proj.billingModel] || proj.billingModel}
+                        {proj.billingModel.name}
                       </span>
                     </TableCell>
 
@@ -1227,7 +1229,7 @@ export default function ProjectManagementClient({
                     Billing Model
                   </span>
                   <span className="mt-1 block font-semibold text-foreground truncate">
-                    {BILLING_MODEL_LABELS[inspectProject.billingModel] || inspectProject.billingModel}
+                    {inspectProject.billingModel.name}
                   </span>
                 </div>
                 <div className="min-w-0">
@@ -1492,7 +1494,7 @@ export default function ProjectManagementClient({
                     <div className="flex items-center justify-between">
                       <span className="text-muted-foreground">Billing Model:</span>
                       <span className="font-medium text-foreground">
-                        {BILLING_MODEL_LABELS[statusConfirmProject.billingModel]}
+                        {statusConfirmProject.billingModel.name}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
@@ -1599,7 +1601,16 @@ export default function ProjectManagementClient({
 
               <div>
                 <label className={FIELD_LABEL}>Associated Client *</label>
-                <select {...register("clientId")} className={INPUT_CLASS}>
+                <select
+                  {...register("clientId", {
+                    onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
+                      if (!editProjectId) {
+                        setValue("billingModelId", defaultBillingModelId(event.target.value));
+                      }
+                    },
+                  })}
+                  className={INPUT_CLASS}
+                >
                   {clients.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -1609,11 +1620,30 @@ export default function ProjectManagementClient({
               </div>
 
               <div>
-                <label className={FIELD_LABEL}>Contractual Billing Mode *</label>
-                <select {...register("billingModel")} className={INPUT_CLASS}>
-                  <option value="TIME_AND_MATERIAL">Time &amp; Material</option>
-                  <option value="FIXED_PRICE">Fixed Price</option>
-                  <option value="INTERNAL">Internal</option>
+                <div className="flex items-baseline justify-between gap-2">
+                  <label htmlFor="project-billing-model" className={FIELD_LABEL}>
+                    Contractual Billing Mode *
+                  </label>
+                  <Link
+                    href="/dashboard/finance/lookups?section=billingModels"
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Manage
+                  </Link>
+                </div>
+                <select
+                  id="project-billing-model"
+                  {...register("billingModelId")}
+                  className={INPUT_CLASS}
+                >
+                  {billingModelChoices.length === 0 && (
+                    <option value="">No active billing models</option>
+                  )}
+                  {billingModelChoices.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {billingModelOptionLabel(model)}
+                    </option>
+                  ))}
                 </select>
               </div>
 

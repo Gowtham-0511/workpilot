@@ -4,6 +4,7 @@ import CustomFieldsEditor from "./CustomFieldsEditor";
 import React, { useMemo, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type {
   EnrichedClient,
@@ -11,6 +12,9 @@ import type {
   ClientInput,
   ClientPortfolioMetrics,
 } from "@/lib/clients/rules";
+import type { BillingModelOption } from "@/lib/billing-models/rules";
+import { selectableBillingModels } from "@/lib/billing-models/rules";
+import { billingModelBadgeClass, billingModelOptionLabel } from "./billingModelStyles";
 import {
   customFieldsFormSchema,
   readCustomFields,
@@ -75,22 +79,8 @@ interface ClientManagementClientProps {
   initialClients: EnrichedClient[];
   countries: EnrichedClientCountry[];
   metrics?: ClientPortfolioMetrics;
+  billingModels: BillingModelOption[];
 }
-
-const BILLING_MODEL_LABELS: Record<string, string> = {
-  TIME_AND_MATERIAL: "Time & Material",
-  FIXED_PRICE: "Fixed Price",
-  INTERNAL: "Internal",
-};
-
-const BILLING_MODEL_BADGES: Record<string, string> = {
-  TIME_AND_MATERIAL:
-    "bg-sky-500/10 text-sky-600 ring-1 ring-inset ring-sky-500/20 dark:text-sky-400",
-  FIXED_PRICE:
-    "bg-amber-500/10 text-amber-600 ring-1 ring-inset ring-amber-500/20 dark:text-amber-400",
-  INTERNAL:
-    "bg-violet-500/10 text-violet-600 ring-1 ring-inset ring-violet-500/20 dark:text-violet-400",
-};
 
 const INPUT_CLASS =
   "h-9 w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
@@ -106,8 +96,10 @@ export default function ClientManagementClient({
   initialClients,
   countries,
   metrics,
+  billingModels,
 }: ClientManagementClientProps) {
   const router = useRouter();
+  const defaultBillingModelId = billingModels.find((model) => model.isActive)?.id ?? "";
   const [clients, setClients] = useState<EnrichedClient[]>(initialClients);
 
   // Sync state if initialClients updates
@@ -145,7 +137,7 @@ export default function ClientManagementClient({
     legalName: "",
     countryId: countries[0]?.id || "",
     currency: countries[0]?.currency || "USD",
-    billingModel: "TIME_AND_MATERIAL",
+    billingModelId: defaultBillingModelId,
     isActive: true,
     contacts: [],
   });
@@ -196,7 +188,7 @@ export default function ClientManagementClient({
         if (statusFilter === "INACTIVE" && client.isActive) return false;
 
         // Billing model filter
-        if (billingModelFilter !== "ALL" && client.billingModel !== billingModelFilter) {
+        if (billingModelFilter !== "ALL" && client.billingModelId !== billingModelFilter) {
           return false;
         }
 
@@ -238,7 +230,7 @@ export default function ClientManagementClient({
       legalName: "",
       countryId: countries[0]?.id || "",
       currency: countries[0]?.currency || "USD",
-      billingModel: "TIME_AND_MATERIAL",
+      billingModelId: defaultBillingModelId,
       isActive: true,
       contacts: [
         {
@@ -265,7 +257,7 @@ export default function ClientManagementClient({
       legalName: client.legalName || "",
       countryId: client.countryId,
       currency: client.currency,
-      billingModel: client.billingModel,
+      billingModelId: client.billingModelId,
       isActive: client.isActive,
       contacts:
         client.contacts?.map((c) => ({
@@ -374,7 +366,7 @@ export default function ClientManagementClient({
         legalName: formData.legalName?.trim() || null,
         countryId: formData.countryId,
         currency: formData.currency.trim().toUpperCase(),
-        billingModel: formData.billingModel,
+        billingModelId: formData.billingModelId,
         isActive: formData.isActive,
         contacts: formData.contacts.map((c) => ({
           id: c.id,
@@ -424,7 +416,7 @@ export default function ClientManagementClient({
           legalName: client.legalName,
           countryId: client.countryId,
           currency: client.currency,
-          billingModel: client.billingModel,
+          billingModelId: client.billingModelId,
           isActive: !client.isActive,
           contacts: client.contacts.map((c) => ({
             id: c.id,
@@ -483,7 +475,7 @@ export default function ClientManagementClient({
         c.legalName || "",
         c.country?.name || "",
         c.currency,
-        BILLING_MODEL_LABELS[c.billingModel] || c.billingModel,
+        c.billingModel.name,
         c.isActive ? "ACTIVE" : "INACTIVE",
         c.projects?.length || 0,
         primaryContact?.name || "",
@@ -602,9 +594,11 @@ export default function ClientManagementClient({
               className="h-9 rounded-lg border border-input bg-background px-3 text-xs font-medium text-foreground outline-none transition hover:border-ring focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <option value="ALL">All Billing Models</option>
-              <option value="TIME_AND_MATERIAL">Time &amp; Material</option>
-              <option value="FIXED_PRICE">Fixed Price</option>
-              <option value="INTERNAL">Internal</option>
+              {billingModels.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {billingModelOptionLabel(model)}
+                </option>
+              ))}
             </select>
 
             {/* Country Dropdown Filter */}
@@ -738,7 +732,7 @@ export default function ClientManagementClient({
             )}
             {billingModelFilter !== "ALL" && (
               <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 font-medium text-foreground">
-                Model: {BILLING_MODEL_LABELS[billingModelFilter]}
+                Model: {billingModels.find((model) => model.id === billingModelFilter)?.name}
                 <button
                   type="button"
                   onClick={() => setBillingModelFilter("ALL")}
@@ -918,10 +912,10 @@ export default function ClientManagementClient({
 
                     <span
                       className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium ${
-                        BILLING_MODEL_BADGES[client.billingModel] || "bg-muted text-foreground"
+                        billingModelBadgeClass(client.billingModel.behavior)
                       }`}
                     >
-                      <span>{BILLING_MODEL_LABELS[client.billingModel] || client.billingModel}</span>
+                      <span>{client.billingModel.name}</span>
                     </span>
                   </div>
 
@@ -1106,10 +1100,10 @@ export default function ClientManagementClient({
                     <TableCell>
                       <span
                         className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${
-                          BILLING_MODEL_BADGES[client.billingModel] || "bg-muted"
+                          billingModelBadgeClass(client.billingModel.behavior)
                         }`}
                       >
-                        {BILLING_MODEL_LABELS[client.billingModel] || client.billingModel}
+                        {client.billingModel.name}
                       </span>
                     </TableCell>
 
@@ -1257,7 +1251,7 @@ export default function ClientManagementClient({
                     Billing Model
                   </span>
                   <span className="mt-1 block font-semibold text-foreground truncate">
-                    {BILLING_MODEL_LABELS[inspectClient.billingModel] || inspectClient.billingModel}
+                    {inspectClient.billingModel.name}
                   </span>
                 </div>
                 <div className="min-w-0">
@@ -1523,7 +1517,7 @@ export default function ClientManagementClient({
                     <div className="flex items-center justify-between">
                       <span className="text-muted-foreground">Billing Model:</span>
                       <span className="font-medium text-foreground">
-                        {BILLING_MODEL_LABELS[statusConfirmClient.billingModel]}
+                        {statusConfirmClient.billingModel.name}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
@@ -1683,20 +1677,36 @@ export default function ClientManagementClient({
 
               {editClientId && (
               <div>
-                <label className={FIELD_LABEL}>Default Billing Model *</label>
+                <div className="flex items-baseline justify-between gap-2">
+                  <label htmlFor="client-billing-model" className={FIELD_LABEL}>
+                    Default Billing Model *
+                  </label>
+                  <Link
+                    href="/dashboard/finance/lookups?section=billingModels"
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Manage
+                  </Link>
+                </div>
                 <select
-                  value={formData.billingModel}
+                  id="client-billing-model"
+                  value={formData.billingModelId}
                   onChange={(e) =>
                     setFormData((p) => ({
                       ...p,
-                      billingModel: e.target.value as ClientInput["billingModel"],
+                      billingModelId: e.target.value,
                     }))
                   }
                   className={INPUT_CLASS}
                 >
-                  <option value="TIME_AND_MATERIAL">Time &amp; Material</option>
-                  <option value="FIXED_PRICE">Fixed Price</option>
-                  <option value="INTERNAL">Internal</option>
+                  {selectableBillingModels(
+                    billingModels,
+                    clients.find((c) => c.id === editClientId)?.billingModelId
+                  ).map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {billingModelOptionLabel(model)}
+                    </option>
+                  ))}
                 </select>
               </div>
               )}

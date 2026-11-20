@@ -19,6 +19,30 @@ import { Decimal } from "../generated/prisma/runtime/client";
 import { resolveReportingManagerId } from "../lib/reportingManager";
 import { z } from "zod";
 import { syncProjectTasks } from "../lib/tasks/service";
+import { billingModelIdSchema } from "../lib/billing-models/rules";
+import { ensureBillingModelAssignable } from "../lib/billing-models/service";
+import type { Prisma } from "../generated/prisma";
+
+async function auditBillingModelChange(
+  tx: Prisma.TransactionClient,
+  actorId: string,
+  entity: "Client" | "Project",
+  entityId: string,
+  oldBillingModelId: string | null,
+  newBillingModelId: string
+) {
+  if (oldBillingModelId === newBillingModelId) return;
+  await tx.auditLog.create({
+    data: {
+      userId: actorId,
+      entity,
+      entityId,
+      action: "SET_BILLING_MODEL",
+      oldValue: oldBillingModelId ? { billingModelId: oldBillingModelId } : undefined,
+      newValue: { billingModelId: newBillingModelId },
+    },
+  });
+}
 
 // Zod validation schemas for Country Policy & Holiday
 const CountryPolicyValidation = z.object({
@@ -90,7 +114,7 @@ const ClientValidation = z.object({
   legalName: z.string().optional().nullable(),
   countryId: z.string().min(1, "Country is required"),
   currency: z.string().length(3, "Currency code must be exactly 3 characters").toUpperCase(),
-  billingModel: z.enum(["TIME_AND_MATERIAL", "FIXED_PRICE", "INTERNAL"]),
+  billingModelId: billingModelIdSchema,
   isActive: z.boolean(),
   customFields: z.unknown().optional(),
 });
@@ -115,7 +139,7 @@ const ProjectValidation = z.object({
   description: z.string().optional().nullable(),
   clientId: z.string().min(1, "Client selection is required"),
   deliveryManagerId: z.string().optional().nullable(),
-  billingModel: z.enum(["TIME_AND_MATERIAL", "FIXED_PRICE", "INTERNAL"]),
+  billingModelId: billingModelIdSchema,
   startDate: z.string().refine((val) => !isNaN(Date.parse(val)), {
     message: "Invalid start date format",
   }),
@@ -854,15 +878,19 @@ export async function upsertClient(data: {
   legalName?: string | null;
   countryId: string;
   currency: string;
-  billingModel: string;
+  billingModelId: string;
   isActive: boolean;
   contacts: any[];
   customFields?: unknown;
 }) {
   try {
-    await requireActionAccess("finance");
+    const actor = await requireActionAccess("finance");
 
     const validatedClient = ClientValidation.parse(data);
+    const currentClient = data.id
+      ? await prisma.client.findUniqueOrThrow({ where: { id: data.id }, select: { billingModelId: true } })
+      : null;
+    await ensureBillingModelAssignable(validatedClient.billingModelId, currentClient?.billingModelId ?? null);
     const validatedContacts = data.contacts.map((c: any) => ClientContactValidation.parse(c));
 
     const existing = await prisma.client.findUnique({
@@ -894,10 +922,11 @@ export async function upsertClient(data: {
             legalName: validatedClient.legalName || null,
             countryId: validatedClient.countryId,
             currency: validatedClient.currency,
-            billingModel: validatedClient.billingModel as any,
+            billingModelId: validatedClient.billingModelId,
             isActive: validatedClient.isActive,
           },
         });
+        await auditBillingModelChange(tx, actor.id, "Client", updatedClient.id, currentClient?.billingModelId ?? null, updatedClient.billingModelId);
 
         const existingContacts = await tx.clientContact.findMany({
           where: { clientId: updatedClient.id },
@@ -951,10 +980,11 @@ export async function upsertClient(data: {
             legalName: validatedClient.legalName || null,
             countryId: validatedClient.countryId,
             currency: validatedClient.currency,
-            billingModel: validatedClient.billingModel as any,
+            billingModelId: validatedClient.billingModelId,
             isActive: validatedClient.isActive,
           },
         });
+        await auditBillingModelChange(tx, actor.id, "Client", createdClient.id, null, createdClient.billingModelId);
 
         if (contactsToSave.length > 0) {
           await tx.clientContact.createMany({
@@ -996,7 +1026,7 @@ export async function upsertProject(data: {
   onsiteLeadId?: string | null;
   projectManagerId?: string | null;
   approvalWorkflowId?: string | null;
-  billingModel: string;
+  billingModelId: string;
   startDate: string;
   endDate?: string;
   status: string;
@@ -1012,6 +1042,7 @@ export async function upsertProject(data: {
     const validatedProject = ProjectValidation.parse(data);
     await validateProjectLeads(validatedProject.offshoreLeadId, validatedProject.onsiteLeadId);
     const currentProject = data.id ? await prisma.project.findUniqueOrThrow({ where: { id: data.id } }) : null;
+    await ensureBillingModelAssignable(validatedProject.billingModelId, currentProject?.billingModelId ?? null);
     const dmId = data.deliveryManagerId === undefined ? currentProject?.deliveryManagerId ?? null : validatedProject.deliveryManagerId || null;
     // Members are staffed from the Allocations page and require a DM to act as
     // their reporting manager. Reject members on a project that has no DM.
@@ -1081,7 +1112,7 @@ export async function upsertProject(data: {
             onsiteLeadId: validatedProject.onsiteLeadId,
             projectManagerId: data.projectManagerId !== undefined ? data.projectManagerId : undefined,
             approvalWorkflowId: data.approvalWorkflowId !== undefined ? data.approvalWorkflowId : undefined,
-            billingModel: validatedProject.billingModel,
+            billingModelId: validatedProject.billingModelId,
             startDate: new Date(validatedProject.startDate),
             endDate: validatedProject.endDate ? new Date(validatedProject.endDate) : null,
             status: validatedProject.status,
@@ -1222,6 +1253,7 @@ export async function upsertProject(data: {
 
         }
         await auditProjectLeadChanges(tx, actor.id, updatedProject, oldProject);
+        await auditBillingModelChange(tx, actor.id, "Project", updatedProject.id, currentProject?.billingModelId ?? null, updatedProject.billingModelId);
         return updatedProject;
       });
     } else {
@@ -1237,7 +1269,7 @@ export async function upsertProject(data: {
             onsiteLeadId: validatedProject.onsiteLeadId,
             projectManagerId: data.projectManagerId || null,
             approvalWorkflowId: data.approvalWorkflowId || null,
-            billingModel: validatedProject.billingModel,
+            billingModelId: validatedProject.billingModelId,
             startDate: new Date(validatedProject.startDate),
             endDate: validatedProject.endDate ? new Date(validatedProject.endDate) : null,
             status: validatedProject.status,
@@ -1264,6 +1296,7 @@ export async function upsertProject(data: {
         }
 
         await syncProjectTasks(tx, createdProject.id, data, true, actor.id);
+        await auditBillingModelChange(tx, actor.id, "Project", createdProject.id, null, createdProject.billingModelId);
 
         if (validatedMembers.length > 0) {
           await tx.projectMember.createMany({

@@ -8,6 +8,11 @@ import {
   findClientsWithFullRelations,
   findActiveCountries,
 } from "./repository";
+import { loadBillingModelOptions } from "../billing-models/service";
+import {
+  buildBillingModelBreakdown,
+  type BillingModelOption,
+} from "../billing-models/rules";
 
 export function saveClient(input: unknown, userId: string) {
   const value = ClientValidation.parse(input);
@@ -22,17 +27,14 @@ export function saveClient(input: unknown, userId: string) {
 }
 
 export function computeClientPortfolioMetrics(
-  clients: EnrichedClient[]
+  clients: EnrichedClient[],
+  billingModels: BillingModelOption[]
 ): ClientPortfolioMetrics {
   const totalClients = clients.length;
   const activeClients = clients.filter((c) => c.isActive).length;
   const inactiveClients = totalClients - activeClients;
 
-  const billingModelBreakdown = {
-    timeAndMaterial: clients.filter((c) => c.billingModel === "TIME_AND_MATERIAL").length,
-    fixedPrice: clients.filter((c) => c.billingModel === "FIXED_PRICE").length,
-    internal: clients.filter((c) => c.billingModel === "INTERNAL").length,
-  };
+  const billingModelBreakdown = buildBillingModelBreakdown(billingModels, clients);
 
   const totalLinkedProjects = clients.reduce(
     (acc, c) => acc + (c._count?.projects ?? c.projects.length),
@@ -62,9 +64,10 @@ export function computeClientPortfolioMetrics(
 }
 
 export async function loadClientsWorkspaceData() {
-  const [rawClients, countries] = await Promise.all([
+  const [rawClients, countries, billingModels] = await Promise.all([
     findClientsWithFullRelations(),
     findActiveCountries(),
+    loadBillingModelOptions(),
   ]);
 
   const serializedClients: EnrichedClient[] = rawClients.map((client) => ({
@@ -74,6 +77,7 @@ export async function loadClientsWorkspaceData() {
     legalName: client.legalName,
     countryId: client.countryId,
     currency: client.currency,
+    billingModelId: client.billingModelId,
     billingModel: client.billingModel,
     isActive: client.isActive,
     customFields: client.customFields,
@@ -110,11 +114,12 @@ export async function loadClientsWorkspaceData() {
     },
   }));
 
-  const metrics = computeClientPortfolioMetrics(serializedClients);
+  const metrics = computeClientPortfolioMetrics(serializedClients, billingModels);
 
   return {
     clients: serializedClients,
     countries,
+    billingModels,
     metrics,
   };
 }

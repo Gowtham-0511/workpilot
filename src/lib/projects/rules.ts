@@ -1,5 +1,10 @@
 import type { CustomFieldsForm } from "../custom-fields";
 import { z } from "zod";
+import {
+  billingModelIdSchema,
+  type BillingModelBreakdownItem,
+  type BillingModelOption,
+} from "../billing-models/rules";
 
 export const PROJECT_STATUSES = [
   "DRAFT",
@@ -11,14 +16,6 @@ export const PROJECT_STATUSES = [
 ] as const;
 
 export type ProjectStatusType = (typeof PROJECT_STATUSES)[number];
-
-export const BILLING_MODELS = [
-  "TIME_AND_MATERIAL",
-  "FIXED_PRICE",
-  "INTERNAL",
-] as const;
-
-export type BillingModelType = (typeof BILLING_MODELS)[number];
 
 export const projectLeadFields = {
   offshoreLeadId: z.string().min(1).optional().nullable(),
@@ -39,7 +36,7 @@ export const projectFormSchema = z.object({
   ...projectLeadFields,
   projectManagerId: z.string().optional().nullable(),
   deliveryManagerId: z.string().optional().nullable(),
-  billingModel: z.enum(BILLING_MODELS),
+  billingModelId: billingModelIdSchema,
   startDate: z.string().min(1, "Start date is required"),
   endDate: z.string().optional(),
   status: z.enum(PROJECT_STATUSES),
@@ -83,6 +80,8 @@ export interface EnrichedProjectClient {
   name: string;
   clientCode?: string;
   currency?: string;
+  /** The client's default contractual billing mode, pre-selected for new projects. */
+  billingModelId?: string;
 }
 
 export interface EnrichedProjectDM {
@@ -104,7 +103,8 @@ export interface EnrichedProject {
   projectManagerId?: string | null;
   projectManager?: EnrichedProjectDM | null;
   deliveryManagerId: string | null;
-  billingModel: BillingModelType;
+  billingModelId: string;
+  billingModel: BillingModelOption;
   startDate: string;
   endDate: string | null;
   status: ProjectStatusType;
@@ -134,11 +134,7 @@ export interface ProjectPortfolioMetrics {
     completed: number;
     cancelled: number;
   };
-  billingModelBreakdown: {
-    timeAndMaterial: number;
-    fixedPrice: number;
-    internal: number;
-  };
+  billingModelBreakdown: BillingModelBreakdownItem[];
   totalStaffedMembers: number;
   projectsWithDeliveryManagerCount: number;
   totalTasksMapped: number;

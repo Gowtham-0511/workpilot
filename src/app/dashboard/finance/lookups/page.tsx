@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { requireActionAccess } from "@/lib/auth/actionAuthorization";
 import { loadLookupsWorkspaceData } from "@/lib/lookups/service";
+import { resolveLookupSection } from "@/lib/lookups/rules";
 import LookupsManagementClient from "@/components/LookupsManagementClient";
 import {
   Database,
@@ -43,6 +44,7 @@ export default async function FinanceLookupsPage({
     locations,
     categories,
     projectRoles,
+    billingModels,
     metrics,
   } = await loadLookupsWorkspaceData();
 
@@ -339,19 +341,8 @@ export default async function FinanceLookupsPage({
         initialLocations={locations}
         initialCategories={categories}
         initialProjectRoles={projectRoles}
-        initialSection={
-          section === "projectRoles" || section === "projectRole"
-            ? "projectRole"
-            : section === "currency"
-              ? "currency"
-              : section === "shift"
-                ? "shift"
-                : section === "location"
-                  ? "location"
-                  : section === "category"
-                    ? "category"
-                    : "leave"
-        }
+        initialBillingModels={billingModels}
+        initialSection={resolveLookupSection(section)}
       />
     </div>
   );

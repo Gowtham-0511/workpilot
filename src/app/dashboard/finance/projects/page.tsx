@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireActionAccess } from "@/lib/auth/actionAuthorization";
 import { loadProjectsWorkspaceData } from "@/lib/projects/service";
 import ProjectManagementClient from "@/components/ProjectManagementClient";
+import BillingModelMix, { billableSharePercent } from "@/components/BillingModelMix";
 import {
   FolderKanban,
   Building2,
@@ -27,7 +28,7 @@ export const metadata = {
 export default async function FinanceProjectsPage() {
   await requireActionAccess("finance");
 
-  const { projects, clients, tasks, deliveryManagers, metrics, workflowOptions } =
+  const { projects, clients, tasks, deliveryManagers, metrics, workflowOptions, billingModels } =
     await loadProjectsWorkspaceData();
 
   const totalProjects = metrics.totalProjects;
@@ -35,16 +36,7 @@ export default async function FinanceProjectsPage() {
   const activePercent =
     totalProjects > 0 ? Math.round((activeProjects / totalProjects) * 100) : 0;
 
-  const tmCount = metrics.billingModelBreakdown.timeAndMaterial;
-  const fpCount = metrics.billingModelBreakdown.fixedPrice;
-  const internalCount = metrics.billingModelBreakdown.internal;
-
-  const tmPercent =
-    totalProjects > 0 ? Math.round((tmCount / totalProjects) * 100) : 0;
-  const fpPercent =
-    totalProjects > 0 ? Math.round((fpCount / totalProjects) * 100) : 0;
-  const internalPercent =
-    totalProjects > 0 ? Math.max(0, 100 - tmPercent - fpPercent) : 0;
+  const billablePercent = billableSharePercent(metrics.billingModelBreakdown, totalProjects);
 
   const dmCoveragePercent =
     totalProjects > 0
@@ -243,63 +235,21 @@ export default async function FinanceProjectsPage() {
               </div>
               <div className="text-right">
                 <span className="block font-display text-2xl font-bold leading-none tracking-tight text-foreground tabular-nums">
-                  {tmPercent}
+                  {billablePercent}
                   <span className="text-base text-muted-foreground">%</span>
                 </span>
                 <span className="text-[10px] font-medium text-muted-foreground">
-                  T&amp;M model
+                  Billable models
                 </span>
               </div>
             </div>
 
             <div className="mt-5 space-y-3">
-              {totalProjects > 0 ? (
-                <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full bg-sky-500 transition-[width] duration-500"
-                    style={{ width: `${tmPercent}%` }}
-                    title={`${tmCount} Time & Material`}
-                  />
-                  <div
-                    className="h-full bg-amber-500 transition-[width] duration-500"
-                    style={{ width: `${fpPercent}%` }}
-                    title={`${fpCount} Fixed Price`}
-                  />
-                  <div
-                    className="h-full bg-violet-500 transition-[width] duration-500"
-                    style={{ width: `${internalPercent}%` }}
-                    title={`${internalCount} Internal`}
-                  />
-                </div>
-              ) : (
-                <div className="flex h-3 w-full items-center justify-center rounded-full bg-muted text-[10px] text-muted-foreground">
-                  No billing models assigned
-                </div>
-              )}
-
-              <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-sky-500" />
-                  <span className="text-muted-foreground">T&amp;M:</span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {tmCount}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-amber-500" />
-                  <span className="text-muted-foreground">Fixed:</span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {fpCount}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-violet-500" />
-                  <span className="text-muted-foreground">Internal:</span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {internalCount}
-                  </span>
-                </div>
-              </div>
+              <BillingModelMix
+                breakdown={metrics.billingModelBreakdown}
+                total={totalProjects}
+                emptyLabel="No billing models assigned"
+              />
 
               <div className="mt-2 flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
                 <span>Task Catalog Mappings</span>
@@ -368,6 +318,7 @@ export default async function FinanceProjectsPage() {
           tasks={tasks}
           deliveryManagers={deliveryManagers}
           workflowOptions={workflowOptions}
+          billingModels={billingModels}
           metrics={metrics}
         />
       </section>

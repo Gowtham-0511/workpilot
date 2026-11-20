@@ -7,9 +7,16 @@ export const LOOKUP_TABS = [
   "location",
   "category",
   "projectRole",
+  "billingModel",
 ] as const;
 
 export type LookupTabKey = (typeof LOOKUP_TABS)[number];
+
+/** Maps a `?section=` query value (singular or plural) to a lookup tab, defaulting to leave types. */
+export function resolveLookupSection(section: string | undefined): LookupTabKey {
+  const singular = section?.replace(/s$/, "");
+  return LOOKUP_TABS.find((tab) => tab === singular || tab === section) ?? "leave";
+}
 
 export const leaveTypeFormSchema = z.object({
   id: z.string().optional(),

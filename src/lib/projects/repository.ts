@@ -27,6 +27,9 @@ export async function findProjectsWithFullRelations() {
           currency: true,
         },
       },
+      billingModel: {
+        select: { id: true, code: true, name: true, behavior: true, isActive: true },
+      },
       projectManager: { select: { id: true, displayName: true, email: true } },
       deliveryManager: {
         select: {
@@ -89,6 +92,7 @@ export async function findActiveClientsForProjects() {
       name: true,
       clientCode: true,
       currency: true,
+      billingModelId: true,
     },
     orderBy: { name: "asc" },
   });

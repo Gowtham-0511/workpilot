@@ -20,7 +20,7 @@ test("custom fields enforce bounds and require a name but permit an empty value"
 });
 
 test("omitted fields preserve existing values while an explicit empty array clears them", () => {
-  const client = { clientCode: "TEST", name: "Test client", countryId: "country", currency: "USD", billingModel: "TIME_AND_MATERIAL", isActive: true, contacts: [] };
+  const client = { clientCode: "TEST", name: "Test client", countryId: "country", currency: "USD", billingModelId: "billing_model_time_and_material", isActive: true, contacts: [] };
   assert.equal(ClientValidation.parse(client).customFields, undefined);
   assert.deepEqual(ClientValidation.parse({ ...client, customFields: [] }).customFields, []);
 });

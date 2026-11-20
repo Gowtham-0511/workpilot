@@ -8,6 +8,8 @@ import {
 } from "./repository";
 import { loadProjectRoles } from "@/lib/project-roles/service";
 import type { EnrichedProjectRole } from "@/lib/project-roles/rules";
+import { loadBillingModels } from "@/lib/billing-models/service";
+import type { EnrichedBillingModel } from "@/lib/billing-models/rules";
 import type {
   EnrichedLeaveType,
   EnrichedCurrency,
@@ -26,6 +28,7 @@ export async function loadLookupsWorkspaceData(): Promise<{
   locations: EnrichedLocationOption[];
   categories: EnrichedCategoryOption[];
   projectRoles: EnrichedProjectRole[];
+  billingModels: EnrichedBillingModel[];
   metrics: LookupTelemetryMetrics;
 }> {
   const [
@@ -36,6 +39,7 @@ export async function loadLookupsWorkspaceData(): Promise<{
     rawLocations,
     rawCategories,
     rawProjectRoles,
+    billingModels,
   ] = await Promise.all([
     findLeaveTypes(),
     findCurrencies(),
@@ -44,6 +48,7 @@ export async function loadLookupsWorkspaceData(): Promise<{
     findLocationOptions(),
     findCategoryOptions(),
     loadProjectRoles(),
+    loadBillingModels(),
   ]);
 
   const leaveTypes: EnrichedLeaveType[] = rawLeaves.map((l) => ({
@@ -168,6 +173,7 @@ export async function loadLookupsWorkspaceData(): Promise<{
     locations,
     categories,
     projectRoles,
+    billingModels,
     metrics,
   };
 }

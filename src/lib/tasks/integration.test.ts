@@ -17,13 +17,13 @@ test("reusable task persistence, project defaults, permissions and timesheet ass
   try {
     const country = await prisma.country.create({ data: { code: "XT", name: "Task test", currency: "USD", timezone: "UTC", dateFormat: "yyyy-MM-dd", timeFormat: "HH:mm" } });
     countryId = country.id;
-    const client = await prisma.client.create({ data: { countryId, clientCode: `TEST-${suffix}`, name: "Test", currency: "USD", billingModel: "INTERNAL" } });
+    const client = await prisma.client.create({ data: { countryId, clientCode: `TEST-${suffix}`, name: "Test", currency: "USD", billingModelId: "billing_model_internal" } });
     clientId = client.id;
     const task = await saveTask({ name: `Exploration ${suffix}`, billingType: "BILLABLE", description: "Shared task", isDefault: true, isActive: true }, actor);
     taskIds.push(task.id);
     await assert.rejects(saveTask({ name: `  EXPLORATION   ${suffix} `, billingType: "BILLABLE", description: "", isDefault: false, isActive: true }, actor));
     for (let index = 0; index < 5; index++) {
-      const project = await prisma.project.create({ data: { projectCode: `${suffix}-${index}`, name: "Test project", clientId, billingModel: "INTERNAL", startDate: new Date(), status: "ACTIVE" } });
+      const project = await prisma.project.create({ data: { projectCode: `${suffix}-${index}`, name: "Test project", clientId, billingModelId: "billing_model_internal", startDate: new Date(), status: "ACTIVE" } });
       projectIds.push(project.id);
       await prisma.$transaction((tx) => syncProjectTasks(tx, project.id, { taskIds: [task.id], includeDefaultTasks: true }, true, actor));
     }

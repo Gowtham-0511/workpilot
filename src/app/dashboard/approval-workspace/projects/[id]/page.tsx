@@ -354,8 +354,8 @@ export default async function DMProjectDetailsPage({
                       <CreditCard className="size-3.5 text-muted-foreground" />
                       <span>Billing Model</span>
                     </dt>
-                    <dd className="font-semibold text-primary capitalize">
-                      {project.billingModel.replace(/_/g, " ").toLowerCase()}
+                    <dd className="font-semibold text-primary">
+                      {project.billingModel.name}
                     </dd>
                   </div>
 

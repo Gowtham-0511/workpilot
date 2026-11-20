@@ -9,7 +9,7 @@ import {
   ExpenseStatus,
   InvoiceStatus,
   TimesheetStatus,
-  BillingModel,
+  BillingBehavior,
   BillingType,
 } from "../generated/prisma";
 import { z } from "zod";
@@ -190,11 +190,11 @@ export async function getUninvoicedBilling(
         project: {
           isActive: true,
           billingModel: {
-            not: BillingModel.INTERNAL,
+            behavior: { not: BillingBehavior.NON_BILLABLE },
           },
           client: {
             billingModel: {
-              not: BillingModel.INTERNAL,
+              behavior: { not: BillingBehavior.NON_BILLABLE },
             },
           },
         },

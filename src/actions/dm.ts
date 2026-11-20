@@ -11,7 +11,6 @@ import {
   ApprovalStatus,
   TimesheetStatus,
   ProjectStatus,
-  BillingModel,
   NotificationType,
   NotificationStatus,
 } from "../generated/prisma";
@@ -265,6 +264,7 @@ export async function getDMProjectDetails(projectId: string, dmId: string) {
         ...activeProjectLeadershipScope(dmId),
       },
       include: {
+        billingModel: { select: { name: true } },
         client: true,
         deliveryManager: true,
         projectActivities: {

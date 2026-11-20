@@ -40,10 +40,11 @@ enum ProjectStatus {
   CANCELLED
 }
 
-enum BillingModel {
-  TIME_AND_MATERIAL
-  FIXED_PRICE
-  INTERNAL
+/// System-owned invoicing behavior. Finance-defined billing models map onto one of these.
+enum BillingBehavior {
+  HOURLY
+  FIXED
+  NON_BILLABLE
 }
 
 enum AllocationStatus {
@@ -374,18 +375,20 @@ model Client {
   legalName    String?
   countryId    String
   currency     String
-  billingModel BillingModel
+  billingModelId String
   isActive     Boolean      @default(true)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
   country  Country         @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  billingModel BillingModel @relation("ClientBillingModel", fields: [billingModelId], references: [id], onDelete: Restrict)
   contacts ClientContact[]
   projects Project[]
   invoices Invoice[]
 
   @@index([countryId])
   @@index([clientCode])
+  @@index([billingModelId])
 }
 
 model ClientContact {
@@ -419,7 +422,7 @@ model Project {
   onsiteLeadId String?
   projectManagerId  String?
   deliveryManagerId String?
-  billingModel      BillingModel
+  billingModelId    String
   startDate         DateTime
   endDate           DateTime?
   status            ProjectStatus
@@ -428,6 +431,7 @@ model Project {
   updatedAt         DateTime      @updatedAt
 
   client            Client               @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  billingModel      BillingModel         @relation("ProjectBillingModel", fields: [billingModelId], references: [id], onDelete: Restrict)
   offshoreLead User? @relation("OffshoreLeadProjects", fields: [offshoreLeadId], references: [id], onDelete: Restrict)
   onsiteLead User? @relation("OnsiteLeadProjects", fields: [onsiteLeadId], references: [id], onDelete: Restrict)
   projectManager    User? @relation("ProjectManagerProjects", fields: [projectManagerId], references: [id], onDelete: Restrict)
@@ -444,6 +448,7 @@ model Project {
   resourceRequests  ResourceRequest[]
 
   @@index([clientId])
+  @@index([billingModelId])
   @@index([offshoreLeadId])
   @@index([onsiteLeadId])
   @@index([projectManagerId])
@@ -1030,6 +1035,24 @@ model ApprovalDelegation {
 
   @@index([delegatorId])
   @@index([delegateeId])
+}
+
+/// Finance-managed contractual billing mode (Time & Material, Fixed Price, Retainer, ...).
+model BillingModel {
+  id          String          @id @default(cuid())
+  code        String          @unique
+  name        String
+  description String?
+  behavior    BillingBehavior
+  sortOrder   Int             @default(0)
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  clients  Client[]  @relation("ClientBillingModel")
+  projects Project[] @relation("ProjectBillingModel")
+
+  @@index([isActive, sortOrder])
 }
 
 model ShiftOption {

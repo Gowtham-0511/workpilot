@@ -1,5 +1,5 @@
 import { taskNameKey } from "../../src/lib/tasks/rules";
-import { PrismaClient, ProjectStatus, BillingModel, LeaveStatus, WorkItemType, ExpenseStatus, InvoiceStatus, ApprovalStatus, TimesheetStatus } from '../../src/generated/prisma';
+import { PrismaClient, ProjectStatus, BillingBehavior, LeaveStatus, WorkItemType, ExpenseStatus, InvoiceStatus, ApprovalStatus, TimesheetStatus } from '../../src/generated/prisma';
 
 export async function seedProjectManagement(prisma: PrismaClient) {
   console.log('Seeding project management, leave, sprint, timesheet, and invoice data...');
@@ -42,6 +42,22 @@ export async function seedProjectManagement(prisma: PrismaClient) {
   }
   console.log('✓ Project Roles seeded');
 
+  // 1b. Billing models (also created by the billing_model_table migration; upserted so the seed is self-sufficient)
+  const billingModels = [
+    { id: 'billing_model_time_and_material', code: 'TIME_AND_MATERIAL', name: 'Time & Material', description: 'Invoiced from approved billable hours multiplied by the billing rate.', behavior: BillingBehavior.HOURLY, sortOrder: 10 },
+    { id: 'billing_model_fixed_price', code: 'FIXED_PRICE', name: 'Fixed Price', description: 'Invoiced against an agreed fixed contract amount or milestones.', behavior: BillingBehavior.FIXED, sortOrder: 20 },
+    { id: 'billing_model_internal', code: 'INTERNAL', name: 'Internal', description: 'Internal work that is never invoiced to a client.', behavior: BillingBehavior.NON_BILLABLE, sortOrder: 30 },
+  ];
+
+  for (const model of billingModels) {
+    await prisma.billingModel.upsert({
+      where: { code: model.code },
+      update: {},
+      create: model,
+    });
+  }
+  console.log('✓ Billing models seeded');
+
   // 2. Clients
   const clients = [
     {
@@ -51,7 +67,7 @@ export async function seedProjectManagement(prisma: PrismaClient) {
       legalName: 'Acme Global Solutions Inc.',
       countryId: 'country-us',
       currency: 'USD',
-      billingModel: BillingModel.TIME_AND_MATERIAL,
+      billingModelId: 'billing_model_time_and_material',
       isActive: true,
     },
     {
@@ -61,7 +77,7 @@ export async function seedProjectManagement(prisma: PrismaClient) {
       legalName: 'Reliance Industries Limited',
       countryId: 'country-in',
       currency: 'INR',
-      billingModel: BillingModel.FIXED_PRICE,
+      billingModelId: 'billing_model_fixed_price',
       isActive: true,
     },
     {
@@ -71,7 +87,7 @@ export async function seedProjectManagement(prisma: PrismaClient) {
       legalName: 'Rogers Communications Inc.',
       countryId: 'country-ca',
       currency: 'CAD',
-      billingModel: BillingModel.TIME_AND_MATERIAL,
+      billingModelId: 'billing_model_time_and_material',
       isActive: true,
     },
     {
@@ -81,7 +97,7 @@ export async function seedProjectManagement(prisma: PrismaClient) {
       legalName: 'Singapore Telecommunications Limited',
       countryId: 'country-sg',
       currency: 'SGD',
-      billingModel: BillingModel.TIME_AND_MATERIAL,
+      billingModelId: 'billing_model_time_and_material',
       isActive: true,
     },
     {
@@ -91,7 +107,7 @@ export async function seedProjectManagement(prisma: PrismaClient) {
       legalName: 'Systech Solutions Pvt Ltd',
       countryId: 'country-in',
       currency: 'INR',
-      billingModel: BillingModel.INTERNAL,
+      billingModelId: 'billing_model_internal',
       isActive: true,
     },
   ];
@@ -154,7 +170,7 @@ export async function seedProjectManagement(prisma: PrismaClient) {
       description: 'Migration of Acme legacy on-prem services to AWS and GCP.',
       clientId: 'client-acme',
       deliveryManagerId: 'user-e-in1090',
-      billingModel: BillingModel.TIME_AND_MATERIAL,
+      billingModelId: 'billing_model_time_and_material',
       startDate: new Date('2025-02-01'),
       endDate: null,
       status: ProjectStatus.ACTIVE,
@@ -167,7 +183,7 @@ export async function seedProjectManagement(prisma: PrismaClient) {
       description: 'Building a modern data platform and analytics system using Spark and BigQuery.',
       clientId: 'client-reliance',
       deliveryManagerId: 'user-e-in1017',
-      billingModel: BillingModel.FIXED_PRICE,
+      billingModelId: 'billing_model_fixed_price',
       startDate: new Date('2025-01-15'),
       endDate: null,
       status: ProjectStatus.ACTIVE,
@@ -180,7 +196,7 @@ export async function seedProjectManagement(prisma: PrismaClient) {
       description: 'Modernizing legacy telecom billing systems.',
       clientId: 'client-rogers',
       deliveryManagerId: 'user-e-in1178',
-      billingModel: BillingModel.TIME_AND_MATERIAL,
+      billingModelId: 'billing_model_time_and_material',
       startDate: new Date('2025-03-01'),
       endDate: new Date('2025-12-31'),
       status: ProjectStatus.PLANNING,
@@ -193,7 +209,7 @@ export async function seedProjectManagement(prisma: PrismaClient) {
       description: 'Bench support and training.',
       clientId: 'client-systech',
       deliveryManagerId: 'user-e-in1090',
-      billingModel: BillingModel.INTERNAL,
+      billingModelId: 'billing_model_internal',
       startDate: new Date('2025-01-01'),
       endDate: null,
       status: ProjectStatus.ACTIVE,

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireActionAccess } from "@/lib/auth/actionAuthorization";
 import { loadClientsWorkspaceData } from "@/lib/clients/service";
 import ClientManagementClient from "@/components/ClientManagementClient";
+import BillingModelMix from "@/components/BillingModelMix";
 import {
   Building2,
   Coins,
@@ -27,23 +28,13 @@ export const metadata = {
 export default async function FinanceClientsPage() {
   await requireActionAccess("finance");
 
-  const { clients, countries, metrics } = await loadClientsWorkspaceData();
+  const { clients, countries, metrics, billingModels } = await loadClientsWorkspaceData();
 
   const totalClients = metrics.totalClients;
   const activeClients = metrics.activeClients;
   const activePercent =
     totalClients > 0 ? Math.round((activeClients / totalClients) * 100) : 0;
 
-  const tmCount = metrics.billingModelBreakdown.timeAndMaterial;
-  const fpCount = metrics.billingModelBreakdown.fixedPrice;
-  const internalCount = metrics.billingModelBreakdown.internal;
-
-  const tmPercent =
-    totalClients > 0 ? Math.round((tmCount / totalClients) * 100) : 0;
-  const fpPercent =
-    totalClients > 0 ? Math.round((fpCount / totalClients) * 100) : 0;
-  const internalPercent =
-    totalClients > 0 ? Math.max(0, 100 - tmPercent - fpPercent) : 0;
 
   const projectAdoptionPercent =
     totalClients > 0
@@ -152,53 +143,11 @@ export default async function FinanceClientsPage() {
 
             {/* Segmented bar */}
             <div className="mt-5 space-y-3">
-              {totalClients > 0 ? (
-                <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full bg-sky-500 transition-[width] duration-500"
-                    style={{ width: `${tmPercent}%` }}
-                    title={`${tmCount} Time & Material`}
-                  />
-                  <div
-                    className="h-full bg-amber-500 transition-[width] duration-500"
-                    style={{ width: `${fpPercent}%` }}
-                    title={`${fpCount} Fixed Price`}
-                  />
-                  <div
-                    className="h-full bg-violet-500 transition-[width] duration-500"
-                    style={{ width: `${internalPercent}%` }}
-                    title={`${internalCount} Internal`}
-                  />
-                </div>
-              ) : (
-                <div className="flex h-3 w-full items-center justify-center rounded-full bg-muted text-[10px] text-muted-foreground">
-                  No clients registered
-                </div>
-              )}
-
-              <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-sky-500" />
-                  <span className="text-muted-foreground">T&amp;M:</span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {tmCount}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-amber-500" />
-                  <span className="text-muted-foreground">Fixed:</span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {fpCount}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-violet-500" />
-                  <span className="text-muted-foreground">Internal:</span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {internalCount}
-                  </span>
-                </div>
-              </div>
+              <BillingModelMix
+                breakdown={metrics.billingModelBreakdown}
+                total={totalClients}
+                emptyLabel="No clients registered"
+              />
 
               <div className="mt-2 flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
                 <span>Account Status Breakdown</span>
@@ -326,6 +275,7 @@ export default async function FinanceClientsPage() {
           initialClients={clients}
           countries={countries}
           metrics={metrics}
+          billingModels={billingModels}
         />
       </section>
     </div>

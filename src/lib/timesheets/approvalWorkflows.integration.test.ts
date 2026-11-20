@@ -17,7 +17,7 @@ async function main() {
   const base=await tx.project.findFirstOrThrow(); const seed=await tx.timesheetEntry.findFirstOrThrow();
   const name=`WORKFLOW_VERIFY_${Date.now()}`;
   const workflow=await tx.projectApprovalWorkflow.create({data:{name,description:"Temporary verification",versions:{create:{version:1,rules:workflowTemplates[0].rules}}},include:{versions:true}});
-  const project=await tx.project.create({data:{projectCode:name,name,clientId:base.clientId,billingModel:base.billingModel,startDate:new Date(),status:"ACTIVE",projectManagerId:pm,deliveryManagerId:dm,approvalWorkflowId:workflow.id}});
+  const project=await tx.project.create({data:{projectCode:name,name,clientId:base.clientId,billingModelId:base.billingModelId,startDate:new Date(),status:"ACTIVE",projectManagerId:pm,deliveryManagerId:dm,approvalWorkflowId:workflow.id}});
   const activity=await tx.projectActivity.create({data:{projectId:project.id,name:"Verification"}});
   await tx.employeeReporting.updateMany({where:{employeeId:employee,isActive:true},data:{isActive:false}});
   await tx.employeeReporting.create({data:{employeeId:employee,managerId:reporter,reportingType:"ORGANIZATION",effectiveFrom:new Date()}});

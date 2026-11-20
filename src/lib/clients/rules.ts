@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { customFieldsSchema } from "./custom-fields";
+import {
+  billingModelIdSchema,
+  type BillingModelBreakdownItem,
+  type BillingModelOption,
+} from "../billing-models/rules";
 
 export const ClientContactValidation = z.object({
   id: z.string().optional(),
@@ -20,7 +25,7 @@ export const ClientValidation = z.object({
   legalName: z.string().optional().nullable(),
   countryId: z.string().min(1, "Country is required"),
   currency: z.string().length(3, "Currency code must be exactly 3 characters").toUpperCase(),
-  billingModel: z.enum(["TIME_AND_MATERIAL", "FIXED_PRICE", "INTERNAL"]),
+  billingModelId: billingModelIdSchema,
   isActive: z.boolean(),
 });
 
@@ -60,7 +65,8 @@ export interface EnrichedClient {
   legalName: string | null;
   countryId: string;
   currency: string;
-  billingModel: "TIME_AND_MATERIAL" | "FIXED_PRICE" | "INTERNAL";
+  billingModelId: string;
+  billingModel: BillingModelOption;
   isActive: boolean;
   customFields: unknown;
   createdAt: string;
@@ -79,11 +85,7 @@ export interface ClientPortfolioMetrics {
   totalClients: number;
   activeClients: number;
   inactiveClients: number;
-  billingModelBreakdown: {
-    timeAndMaterial: number;
-    fixedPrice: number;
-    internal: number;
-  };
+  billingModelBreakdown: BillingModelBreakdownItem[];
   totalLinkedProjects: number;
   clientsWithActiveProjects: number;
   countryCount: number;

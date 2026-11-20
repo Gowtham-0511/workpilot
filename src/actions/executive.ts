@@ -460,7 +460,7 @@ export async function getReportsBIList(type: string) {
       }),
       prisma.project.findMany({
         where: { isActive: true },
-        include: { client: true },
+        include: { client: true, billingModel: { select: { name: true } } },
       }),
       prisma.invoice.findMany({
         where: { isActive: true },
@@ -487,7 +487,7 @@ export async function getReportsBIList(type: string) {
         name: p.name,
         client: p.client.name,
         status: p.status,
-        billing: p.billingModel,
+        billing: p.billingModel.name,
         startDate: p.startDate.toISOString().split("T")[0],
       }));
     } else if (type === "revenue") {

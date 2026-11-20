@@ -3,6 +3,8 @@
 import React, { useState, useTransition, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import ProjectRolesClient from "./ProjectRolesClient";
+import BillingModelsClient from "./billing-models/BillingModelsClient";
+import type { EnrichedBillingModel } from "@/lib/billing-models/rules";
 import {
   upsertLeaveType,
   upsertCurrency,
@@ -15,6 +17,7 @@ import {
   Edit2,
   Loader2,
   ListChecks,
+  Scale,
   Heart,
   Coins,
   CheckCircle2,
@@ -62,6 +65,7 @@ import type { EnrichedProjectRole } from "@/lib/project-roles/rules";
 
 interface LookupsManagementClientProps {
   initialProjectRoles?: EnrichedProjectRole[];
+  initialBillingModels?: EnrichedBillingModel[];
   initialSection?: LookupTabKey;
   initialLeaveTypes: EnrichedLeaveType[];
   initialCurrencies: EnrichedCurrency[];
@@ -82,7 +86,11 @@ const TABS: {
   { key: "location", label: "Locations", icon: MapPin },
   { key: "category", label: "Categories", icon: Layers },
   { key: "projectRole", label: "Project Roles", icon: ListChecks },
+  { key: "billingModel", label: "Billing Models", icon: Scale },
 ];
+
+/** Tabs that render their own self-contained management component. */
+const SELF_MANAGED_TABS: ReadonlySet<LookupTabKey> = new Set(["projectRole", "billingModel"]);
 
 /** RFC 4180 CSV cell formatter with formula injection defense */
 function csvCell(val: unknown): string {
@@ -102,6 +110,7 @@ export default function LookupsManagementClient({
   initialLocations = [],
   initialCategories = [],
   initialProjectRoles = [],
+  initialBillingModels = [],
   initialSection = "leave",
 }: LookupsManagementClientProps) {
   const router = useRouter();
@@ -653,6 +662,8 @@ export default function LookupsManagementClient({
         return categories.length;
       case "projectRole":
         return initialProjectRoles.length;
+      case "billingModel":
+        return initialBillingModels.length;
     }
   };
 
@@ -736,7 +747,7 @@ export default function LookupsManagementClient({
       </div>
 
       {/* ─── Tab-Specific Controls Bar ─── */}
-      {activeTab !== "projectRole" && (
+      {!SELF_MANAGED_TABS.has(activeTab) && (
         <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-xs lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
             {/* Search Box */}
@@ -1446,6 +1457,11 @@ export default function LookupsManagementClient({
       {/* 6. Project Roles Tab */}
       {activeTab === "projectRole" && (
         <ProjectRolesClient roles={initialProjectRoles} />
+      )}
+
+      {/* 7. Billing Models Tab */}
+      {activeTab === "billingModel" && (
+        <BillingModelsClient models={initialBillingModels} />
       )}
 
       {/* ─── Universal Lookup Edit / Create Modal ─── */}

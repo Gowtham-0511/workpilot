@@ -6,6 +6,9 @@ export async function findClientsWithFullRelations() {
   return prisma.client.findMany({
     include: {
       country: true,
+      billingModel: {
+        select: { id: true, code: true, name: true, behavior: true, isActive: true },
+      },
       contacts: {
         orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
       },
