@@ -1,4 +1,5 @@
-import { routeSchema, countryRulesSchema, resolveWorkflowRoute, type ApprovalRoute } from "../workflows/rules";
+import { routeSchema, countryRulesSchema, type ApprovalRoute } from "../workflows/rules";
+import { resolveWorkflowRoute } from "../workflows/routeResolver";
 import { prisma } from "../prisma";
 import { getCurrentUser } from "../auth";
 import { canAccessAction } from "../auth/actionPolicy";

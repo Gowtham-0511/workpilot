@@ -63,6 +63,7 @@ export async function findActiveCountries() {
 }
 
 export async function findSimulationProjects() {
+  const now = new Date();
   return prisma.project.findMany({
     where: { isActive: true },
     select: {
@@ -73,24 +74,38 @@ export async function findSimulationProjects() {
       offshoreLeadId: true,
       onsiteLeadId: true,
       projectManagerId: true,
-      projectManager: {
-        select: {
-          id: true,
-          displayName: true,
-          email: true,
-        },
-      },
       deliveryManagerId: true,
-      deliveryManager: {
+      allocations: {
+        where: { isActive: true, startDate: { lte: now }, OR: [{ endDate: null }, { endDate: { gte: now } }] },
+        select: { employeeId: true, approvalWorkflowId: true },
+      },
+    },
+    orderBy: [{ projectCode: "asc" }],
+    take: 200,
+  });
+}
+
+/** People who can submit or approve in the simulator, with country and reporting manager. */
+export async function findSimulationPeople(ids: string[]) {
+  return prisma.user.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      displayName: true,
+      email: true,
+      isActive: true,
+      status: true,
+      country: { select: { code: true } },
+      employeeReporting: {
+        where: { isActive: true },
+        orderBy: { effectiveFrom: "desc" },
+        take: 1,
         select: {
-          id: true,
-          displayName: true,
-          email: true,
+          managerId: true,
+          manager: { select: { id: true, displayName: true, email: true, isActive: true, status: true } },
         },
       },
     },
-    orderBy: { name: "asc" },
-    take: 30,
   });
 }
 

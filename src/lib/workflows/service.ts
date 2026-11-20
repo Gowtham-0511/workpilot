@@ -13,12 +13,69 @@ import {
   findEnrichedWorkflows,
   findActiveCountries,
   findSimulationProjects,
+  findSimulationPeople,
   findActiveWorkflowApprovers,
   publishWorkflowRecord,
   setWorkflowAssignment,
   setWorkflowActiveRecord,
   duplicateWorkflowRecord,
 } from "./repository";
+import type { SimulationDirectory, SimulationPerson } from "./simulationData";
+
+const INACTIVE_STATUSES = new Set(["INACTIVE", "TERMINATED"]);
+
+/** Builds the simulator's people directory using the same reporting rules as submission. */
+async function loadSimulationDirectory(
+  projects: Awaited<ReturnType<typeof findSimulationProjects>>
+): Promise<SimulationDirectory> {
+  const ids = new Set<string>();
+  for (const project of projects) {
+    for (const id of [project.projectManagerId, project.deliveryManagerId, project.offshoreLeadId, project.onsiteLeadId]) {
+      if (id) ids.add(id);
+    }
+    for (const allocation of project.allocations) ids.add(allocation.employeeId);
+  }
+  const people = new Map<string, SimulationPerson>();
+  for (const user of await findSimulationPeople([...ids])) {
+    const reporting = user.employeeReporting[0];
+    const manager = reporting?.manager;
+    people.set(user.id, {
+      id: user.id,
+      displayName: user.displayName,
+      email: user.email,
+      isActive: user.isActive && !INACTIVE_STATUSES.has(user.status),
+      countryCode: user.country.code,
+      reportingManagerId: manager?.isActive ? manager.id : null,
+    });
+    if (manager && !people.has(manager.id)) {
+      people.set(manager.id, {
+        id: manager.id,
+        displayName: manager.displayName,
+        email: manager.email,
+        isActive: manager.isActive && !INACTIVE_STATUSES.has(manager.status),
+        countryCode: null,
+        reportingManagerId: null,
+      });
+    }
+  }
+  return {
+    people: [...people.values()],
+    projects: projects.map((project) => ({
+      id: project.id,
+      name: project.name,
+      projectCode: project.projectCode,
+      approvalWorkflowId: project.approvalWorkflowId,
+      projectManagerId: project.projectManagerId,
+      deliveryManagerId: project.deliveryManagerId,
+      offshoreLeadId: project.offshoreLeadId,
+      onsiteLeadId: project.onsiteLeadId,
+      members: project.allocations.map((allocation) => ({
+        employeeId: allocation.employeeId,
+        approvalWorkflowId: allocation.approvalWorkflowId,
+      })),
+    })),
+  };
+}
 
 export async function loadWorkflowCatalog(): Promise<WorkflowRecord[]> {
   return (await readWorkflows()).flatMap((workflow) => {
@@ -41,16 +98,7 @@ export async function loadWorkflowCatalog(): Promise<WorkflowRecord[]> {
 export async function loadWorkflowWorkspaceData(): Promise<{
   workflows: EnrichedWorkflowRecord[];
   countries: { id: string; code: string; name: string; currency: string }[];
-  simulationProjects: {
-    id: string;
-    name: string;
-    projectCode: string;
-    approvalWorkflowId: string | null;
-    offshoreLeadId: string | null;
-    onsiteLeadId: string | null;
-    projectManager: { id: string; displayName: string; email: string } | null;
-    deliveryManager: { id: string; displayName: string; email: string } | null;
-  }[];
+  simulation: SimulationDirectory;
   metrics: WorkflowTelemetryMetrics;
   approvers: Awaited<ReturnType<typeof findActiveWorkflowApprovers>>;
 }> {
@@ -158,33 +206,12 @@ export async function loadWorkflowWorkspaceData(): Promise<{
     approverBreakdown,
   };
 
-  const simulationProjects = rawSimulationProjects.map((p) => ({
-    id: p.id,
-    name: p.name,
-    projectCode: p.projectCode,
-    approvalWorkflowId: p.approvalWorkflowId,
-    offshoreLeadId: p.offshoreLeadId,
-    onsiteLeadId: p.onsiteLeadId,
-    projectManager: p.projectManager
-      ? {
-          id: p.projectManager.id,
-          displayName: p.projectManager.displayName,
-          email: p.projectManager.email,
-        }
-      : null,
-    deliveryManager: p.deliveryManager
-      ? {
-          id: p.deliveryManager.id,
-          displayName: p.deliveryManager.displayName,
-          email: p.deliveryManager.email,
-        }
-      : null,
-  }));
+  const simulation = await loadSimulationDirectory(rawSimulationProjects);
 
   return {
     workflows,
     countries: rawCountries,
-    simulationProjects,
+    simulation,
     metrics,
     approvers,
   };
@@ -192,11 +219,10 @@ export async function loadWorkflowWorkspaceData(): Promise<{
 
 export async function publishWorkflow(input: unknown, actorId: string) {
   const workflow = workflowSchema.parse(input);
-  const ids = [...new Set(workflow.rules.flatMap(rule =>
-    usesCustomApprovers(rule.approver)
-      ? (rule.levels ?? []).filter(level => level.startsWith("user:")).map(level => level.slice(5))
-      : []
-  ))];
+  const ids = [...new Set(workflow.rules.flatMap(rule => [
+    ...(usesCustomApprovers(rule.approver) ? rule.levels ?? [] : []),
+    ...Object.values(rule.roleRoutes ?? {}).flatMap(route => route?.levels ?? []),
+  ].filter(level => level.startsWith("user:")).map(level => level.slice(5))))];
   if (ids.length && (await findActiveWorkflowApprovers(ids)).length !== ids.length) {
     throw new Error("Choose an active user for each named approval level.");
   }

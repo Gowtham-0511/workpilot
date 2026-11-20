@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { countryRulesSchema, resolveWorkflowRoute, workflowTemplates, routeSchema, simulateWorkflowRoute } from "./rules";
+import { countryRulesSchema, workflowTemplates, routeSchema } from "./rules";
+import { resolveWorkflowRoute } from "./routeResolver";
+import { buildWhatIfInput, simulateRoute } from "./routeSimulation";
 const project = { projectManagerId: "pm", deliveryManagerId: "dm" };
 const rules = workflowTemplates[0].rules;
 test("India allows either manager; every other country requires only Project Manager", () => {
@@ -71,35 +73,69 @@ test("parallel country rules resolve all selected approvers", () => {
   assert.throws(() => resolveWorkflowRoute("lead", "IN", staffedProject, null, rules), /self-approval/);
 });
 
-test("an India-specific override routes only the project's Delivery Manager directly to the Project Manager", () => {
+test("a Delivery Manager's own timesheet always routes to the Project Manager, whatever the country rule", () => {
   const rules = countryRulesSchema.parse([
-    {
-      countryCode: "IN",
-      approver: "SEQUENTIAL",
-      levels: ["OFFSHORE_LEAD", "DELIVERY_MANAGER", "PROJECT_MANAGER", "REPORTING_MANAGER"],
-      deliveryManagerToProjectManager: true,
-    },
-    { countryCode: "*", approver: "SEQUENTIAL", levels: ["DELIVERY_MANAGER"] },
+    { countryCode: "IN", approver: "PARALLEL", levels: ["OFFSHORE_LEAD", "DELIVERY_MANAGER", "PROJECT_MANAGER"] },
+    { countryCode: "*", approver: "SEQUENTIAL", levels: ["DELIVERY_MANAGER", "REPORTING_MANAGER"] },
   ]);
   const staffedProject = { ...project, offshoreLeadId: "offshore" };
-  assert.deepEqual(resolveWorkflowRoute("dm", "IN", staffedProject, "reporter", rules), {
-    approverIds: ["pm"],
+  for (const country of ["IN", "US", "CA", "SG", "AE"]) {
+    assert.deepEqual(resolveWorkflowRoute("dm", country, staffedProject, "reporter", rules), { approverIds: ["pm"], mode: "ANY" });
+  }
+  assert.deepEqual(resolveWorkflowRoute("employee", "IN", staffedProject, "reporter", rules), {
+    approverIds: ["offshore", "dm", "pm"],
+    mode: "ALL",
+  });
+  assert.deepEqual(resolveWorkflowRoute("dm", "IN", { ...staffedProject, projectManagerId: null }, "reporter", rules), {
+    approverIds: ["reporter"],
     mode: "ANY",
   });
-  assert.deepEqual(resolveWorkflowRoute("employee", "IN", staffedProject, "reporter", rules), {
-    approverIds: ["offshore", "dm", "pm", "reporter"],
-    mode: "SEQUENTIAL",
-  });
-  assert.throws(() => resolveWorkflowRoute("dm", "US", staffedProject, "reporter", rules), /self-approval/);
-  assert.throws(() => resolveWorkflowRoute("dm", "IN", { ...staffedProject, projectManagerId: "dm" }, "reporter", rules), /different Project Manager/);
+  assert.deepEqual(resolveWorkflowRoute("dm", "IN", { ...staffedProject, projectManagerId: "dm" }, "reporter", rules).approverIds, ["reporter"]);
+  assert.throws(() => resolveWorkflowRoute("dm", "IN", { ...staffedProject, projectManagerId: null }, null, rules), /Project Manager or reporting manager/);
+
   const scenario = {
-    employeeRole: "DELIVERY_MANAGER" as const,
-    employeeCountryCode: "IN",
+    role: "DELIVERY_MANAGER" as const,
+    countryCode: "IN",
+    hasOffshoreLead: true,
+    hasOnsiteLead: true,
     hasProjectManager: true,
     hasDeliveryManager: true,
     hasReportingManager: true,
     rules,
   };
-  assert.deepEqual(simulateWorkflowRoute(scenario).requiredApprovers, ["Project Manager"]);
-  assert.equal(simulateWorkflowRoute({ ...scenario, hasProjectManager: false }).status, "BLOCKED");
+  const simulated = simulateRoute(buildWhatIfInput(scenario));
+  assert.equal(simulated.status, "RESOLVED");
+  assert.deepEqual(simulated.status === "RESOLVED" && simulated.route.approverIds, ["PROJECT_MANAGER"]);
+  const noPm = simulateRoute(buildWhatIfInput({ ...scenario, hasProjectManager: false }));
+  assert.deepEqual(noPm.status === "RESOLVED" && noPm.route.approverIds, ["REPORTING_MANAGER"]);
+  assert.equal(simulateRoute(buildWhatIfInput({ ...scenario, hasProjectManager: false, hasReportingManager: false })).status, "BLOCKED");
+});
+
+test("a Project Manager's own timesheet always routes to their reporting manager, whatever the country rule", () => {
+  const rules = countryRulesSchema.parse([
+    { countryCode: "IN", approver: "PARALLEL", levels: ["OFFSHORE_LEAD", "DELIVERY_MANAGER", "PROJECT_MANAGER"] },
+    { countryCode: "*", approver: "PROJECT_MANAGER" },
+  ]);
+  const staffedProject = { ...project, offshoreLeadId: "offshore" };
+  for (const country of ["IN", "US", "CA", "SG", "AE"]) {
+    assert.deepEqual(resolveWorkflowRoute("pm", country, staffedProject, "reporter", rules), { approverIds: ["reporter"], mode: "ANY" });
+  }
+  assert.deepEqual(resolveWorkflowRoute("pm", "IN", project, "reporter", rules), { approverIds: ["reporter"], mode: "ANY" });
+  assert.throws(() => resolveWorkflowRoute("pm", "IN", staffedProject, null, rules), /reporting manager/);
+  assert.throws(() => resolveWorkflowRoute("pm", "IN", staffedProject, "pm", rules), /reporting manager/);
+
+  const scenario = {
+    role: "PROJECT_MANAGER" as const,
+    countryCode: "IN",
+    hasOffshoreLead: false,
+    hasOnsiteLead: false,
+    hasProjectManager: true,
+    hasDeliveryManager: true,
+    hasReportingManager: true,
+    rules,
+  };
+  const simulated = simulateRoute(buildWhatIfInput(scenario));
+  assert.equal(simulated.status, "RESOLVED");
+  assert.deepEqual(simulated.status === "RESOLVED" && simulated.route.approverIds, ["REPORTING_MANAGER"]);
+  assert.equal(simulateRoute(buildWhatIfInput({ ...scenario, hasReportingManager: false })).status, "BLOCKED");
 });

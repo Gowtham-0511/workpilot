@@ -46,6 +46,68 @@ const approvalLevelSchema = z.union([
   z.string().regex(/^user:[a-zA-Z0-9_-]+$/),
 ]);
 
+/** Who is submitting the timesheet, as seen from the project they logged time on. */
+export const submitterRoles = [
+  "TEAM_MEMBER",
+  "PROJECT_MANAGER",
+  "DELIVERY_MANAGER",
+  "OFFSHORE_LEAD",
+  "ONSITE_LEAD",
+] as const;
+export type SubmitterRole = (typeof submitterRoles)[number];
+
+/** Roles whose own timesheets can be given a dedicated route inside a country rule. */
+export const routableSubmitterRoles = [
+  "PROJECT_MANAGER",
+  "DELIVERY_MANAGER",
+  "OFFSHORE_LEAD",
+  "ONSITE_LEAD",
+] as const satisfies readonly SubmitterRole[];
+export type RoutableSubmitterRole = (typeof routableSubmitterRoles)[number];
+
+export const submitterRoleLabels: Record<SubmitterRole, string> = {
+  TEAM_MEMBER: "Team Member",
+  PROJECT_MANAGER: "Project Manager",
+  DELIVERY_MANAGER: "Delivery Manager",
+  OFFSHORE_LEAD: "Offshore Lead",
+  ONSITE_LEAD: "On-site Lead",
+};
+
+/** What happens to a role's own timesheet when no dedicated route is configured. */
+export const defaultRoleRouteLabels: Record<RoutableSubmitterRole, string> = {
+  PROJECT_MANAGER: "Reporting Manager",
+  DELIVERY_MANAGER: "Project Manager (else Reporting Manager)",
+  OFFSHORE_LEAD: "Same as Team Members",
+  ONSITE_LEAD: "Same as Team Members",
+};
+
+export const routeModes = ["ANY", "ALL", "SEQUENTIAL"] as const;
+export type RouteMode = (typeof routeModes)[number];
+
+export const routeModeLabels: Record<RouteMode, string> = {
+  ANY: "Any one of them approves",
+  ALL: "Everyone approves (parallel)",
+  SEQUENTIAL: "In order, one after another",
+};
+
+export const roleRouteSchema = z
+  .object({
+    mode: z.enum(routeModes),
+    levels: z.array(approvalLevelSchema).min(1, "Choose at least one approver.").max(10),
+  })
+  .refine((route) => new Set(route.levels).size === route.levels.length, {
+    message: "Choose each approver only once.",
+    path: ["levels"],
+  });
+export type RoleRoute = z.infer<typeof roleRouteSchema>;
+
+const roleRoutesSchema = z.object({
+  PROJECT_MANAGER: roleRouteSchema.optional(),
+  DELIVERY_MANAGER: roleRouteSchema.optional(),
+  OFFSHORE_LEAD: roleRouteSchema.optional(),
+  ONSITE_LEAD: roleRouteSchema.optional(),
+});
+
 export const countryRulesSchema = z
   .array(
     z.object({
@@ -55,8 +117,11 @@ export const countryRulesSchema = z
         .toUpperCase()
         .regex(/^(\*|[A-Z]{2})$/, "Choose a country or All other countries."),
       approver: z.enum(approverChoices),
+      // Retained so previously published versions still parse. Role routes
+      // (or the Delivery Manager default) now decide this, so it is ignored.
       deliveryManagerToProjectManager: z.boolean().optional(),
       levels: z.array(approvalLevelSchema).max(10).optional(),
+      roleRoutes: roleRoutesSchema.optional(),
     })
   )
   .min(1)
@@ -156,362 +221,9 @@ export const routeSchema = z.object({
 
 export type ApprovalRoute = z.infer<typeof routeSchema>;
 
-function findCountryRule(rules: CountryRules, countryCode: string) {
+export function findCountryRule(rules: CountryRules, countryCode: string) {
   return rules.find(rule => rule.countryCode === countryCode.trim().toUpperCase()) ??
     rules.find(rule => rule.countryCode === "*");
-}
-
-export function resolveWorkflowRoute(
-  employeeId: string,
-  countryCode: string,
-  project: {
-    offshoreLeadId?: string | null;
-    onsiteLeadId?: string | null;
-    projectManagerId: string | null;
-    deliveryManagerId: string | null;
-  },
-  reportingManagerId: string | null,
-  rules: CountryRules
-): Pick<ApprovalRoute, "approverIds" | "mode"> {
-  const rule = findCountryRule(rules, countryCode);
-  if (rule?.deliveryManagerToProjectManager && employeeId === project.deliveryManagerId) {
-    if (!project.projectManagerId || project.projectManagerId === employeeId) {
-      throw new Error("Assign a different Project Manager before submitting the Delivery Manager's timesheet.");
-    }
-    return { approverIds: [project.projectManagerId], mode: "ANY" };
-  }
-  if (rule && usesCustomApprovers(rule.approver)) {
-    const managers = {
-      OFFSHORE_LEAD: project.offshoreLeadId,
-      ONSITE_LEAD: project.onsiteLeadId,
-      PROJECT_MANAGER: project.projectManagerId,
-      DELIVERY_MANAGER: project.deliveryManagerId,
-      REPORTING_MANAGER: reportingManagerId,
-    };
-    const ids = (rule.levels ?? []).map((level, index) => {
-      const id = level.startsWith("user:") ? level.slice(5) : managers[level as keyof typeof managers];
-      if (!id) throw new Error(`Assign an approver for level ${index + 1} before submission.`);
-      if (id === employeeId) throw new Error(`Level ${index + 1} would require self-approval. Ask Finance to update the workflow.`);
-      return id;
-    });
-    if (new Set(ids).size !== ids.length) throw new Error("Two approver selections resolve to the same person. Ask Finance to update the workflow.");
-    return { approverIds: ids, mode: rule.approver === "SEQUENTIAL" ? "SEQUENTIAL" : "ALL" };
-  }
-  if (employeeId === project.projectManagerId) {
-    if (!reportingManagerId || reportingManagerId === employeeId)
-      throw new Error(
-        "Assign a reporting manager before submitting the Project Manager's timesheet."
-      );
-    return { approverIds: [reportingManagerId], mode: "ANY" };
-  }
-  if (employeeId === project.deliveryManagerId) {
-    if (!project.projectManagerId || project.projectManagerId === employeeId) {
-      if (!reportingManagerId || reportingManagerId === employeeId)
-        throw new Error(
-          "Assign a Project Manager or reporting manager before submitting this timesheet."
-        );
-      return { approverIds: [reportingManagerId], mode: "ANY" };
-    }
-    return { approverIds: [project.projectManagerId], mode: "ANY" };
-  }
-  if (!rule) throw new Error("The workflow has no matching country rule.");
-  const ids =
-    rule.approver === "PROJECT_MANAGER"
-      ? [project.projectManagerId]
-      : rule.approver === "DELIVERY_MANAGER"
-        ? [project.deliveryManagerId]
-        : [project.projectManagerId, project.deliveryManagerId];
-  if (ids.some((id) => !id || id === employeeId))
-    throw new Error(
-      "Assign the managers required by this workflow before submission."
-    );
-  return {
-    approverIds: [...new Set(ids.filter((id): id is string => !!id))],
-    mode: rule.approver === "BOTH_MANAGERS" ? "ALL" : "ANY",
-  };
-}
-
-export interface RouteSimulationContext {
-  employeeRole: "TEAM_MEMBER" | "DELIVERY_MANAGER" | "PROJECT_MANAGER";
-  employeeCountryCode: string;
-  hasOffshoreLead?: boolean;
-  hasOnsiteLead?: boolean;
-  hasProjectManager: boolean;
-  hasDeliveryManager: boolean;
-  hasReportingManager: boolean;
-  isProjectManagerSelf?: boolean;
-  isDeliveryManagerSelf?: boolean;
-  rules: CountryRules;
-}
-
-export interface RouteSimulationResult {
-  status: "SUCCESS" | "BLOCKED";
-  ruleMatched: {
-    countryCode: string;
-    approver: ApproverChoice;
-    levels?: string[];
-  } | null;
-  effectiveRole: string;
-  resolvedMode: ApprovalRoute["mode"] | null;
-  requiredApprovers: string[];
-  explanation: string;
-  blockReason?: string;
-  selfApprovalSafeguardActive: boolean;
-}
-
-export function simulateWorkflowRoute(
-  ctx: RouteSimulationContext
-): RouteSimulationResult {
-  const normCountry = ctx.employeeCountryCode.trim().toUpperCase();
-  const customRule = findCountryRule(ctx.rules, normCountry);
-  if (customRule?.deliveryManagerToProjectManager && ctx.employeeRole === "DELIVERY_MANAGER") {
-    const result = {
-      ruleMatched: { countryCode: customRule.countryCode, approver: "PROJECT_MANAGER" as const },
-      effectiveRole: "Delivery Manager",
-      selfApprovalSafeguardActive: true,
-    };
-    try {
-      const route = resolveWorkflowRoute("delivery-manager", normCountry, {
-        deliveryManagerId: "delivery-manager",
-        projectManagerId: ctx.hasProjectManager && !ctx.isProjectManagerSelf ? "project-manager" : null,
-      }, null, ctx.rules);
-      return {
-        ...result,
-        status: "SUCCESS",
-        resolvedMode: route.mode,
-        requiredApprovers: ["Project Manager"],
-        explanation: "The selected country rule routes the Delivery Manager’s own timesheet directly to the Project Manager.",
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to resolve the Delivery Manager override.";
-      return { ...result, status: "BLOCKED", resolvedMode: null, requiredApprovers: [], explanation: message };
-    }
-  }
-  if (customRule && usesCustomApprovers(customRule.approver)) {
-    const employeeId = ctx.employeeRole === "TEAM_MEMBER" ? "employee" : ctx.employeeRole;
-    const result = {
-      ruleMatched: customRule,
-      effectiveRole: ctx.employeeRole,
-      selfApprovalSafeguardActive: true,
-    };
-    try {
-      const route = resolveWorkflowRoute(employeeId, normCountry, {
-        offshoreLeadId: ctx.hasOffshoreLead ? "OFFSHORE_LEAD" : null,
-        onsiteLeadId: ctx.hasOnsiteLead ? "ONSITE_LEAD" : null,
-        projectManagerId: ctx.hasProjectManager ? "PROJECT_MANAGER" : null,
-        deliveryManagerId: ctx.hasDeliveryManager ? "DELIVERY_MANAGER" : null,
-      }, ctx.hasReportingManager ? "REPORTING_MANAGER" : null, ctx.rules);
-      return {
-        ...result,
-        status: "SUCCESS",
-        resolvedMode: route.mode,
-        requiredApprovers: (customRule.levels ?? []).map(level => approvalLevelLabels[level as keyof typeof approvalLevelLabels] ?? "Named approver"),
-        explanation: route.mode === "SEQUENTIAL"
-          ? "Each level opens after the preceding level approves."
-          : "All selected approvers can act immediately. Everyone must approve.",
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to resolve approval levels.";
-      return { ...result, status: "BLOCKED", resolvedMode: null, requiredApprovers: [], explanation: message };
-    }
-  }
-
-  // 1. Project Manager Submissions
-  if (ctx.employeeRole === "PROJECT_MANAGER") {
-    if (!ctx.hasReportingManager) {
-      return {
-        status: "BLOCKED",
-        ruleMatched: null,
-        effectiveRole: "Project Manager",
-        resolvedMode: null,
-        requiredApprovers: [],
-        explanation:
-          "Project Managers cannot approve their own timesheets. Route requires an assigned reporting manager.",
-        blockReason:
-          "Assign a valid reporting manager to the Project Manager before submitting this timesheet.",
-        selfApprovalSafeguardActive: true,
-      };
-    }
-    return {
-      status: "SUCCESS",
-      ruleMatched: null,
-      effectiveRole: "Project Manager",
-      resolvedMode: "ANY",
-      requiredApprovers: ["Reporting Manager"],
-      explanation:
-        "Project Manager's timesheet bypasses country rules and routes directly to their assigned Reporting Manager.",
-      selfApprovalSafeguardActive: true,
-    };
-  }
-
-  // 2. Delivery Manager Submissions
-  if (ctx.employeeRole === "DELIVERY_MANAGER") {
-    if (ctx.hasProjectManager && !ctx.isProjectManagerSelf) {
-      return {
-        status: "SUCCESS",
-        ruleMatched: null,
-        effectiveRole: "Delivery Manager",
-        resolvedMode: "ANY",
-        requiredApprovers: ["Project Manager"],
-        explanation:
-          "Delivery Manager's timesheet bypasses country rules and routes directly to the assigned Project Manager.",
-        selfApprovalSafeguardActive: true,
-      };
-    }
-    if (ctx.hasReportingManager) {
-      return {
-        status: "SUCCESS",
-        ruleMatched: null,
-        effectiveRole: "Delivery Manager",
-        resolvedMode: "ANY",
-        requiredApprovers: ["Reporting Manager"],
-        explanation:
-          "No independent Project Manager found; Delivery Manager routes to their assigned Reporting Manager.",
-        selfApprovalSafeguardActive: true,
-      };
-    }
-    return {
-      status: "BLOCKED",
-      ruleMatched: null,
-      effectiveRole: "Delivery Manager",
-      resolvedMode: null,
-      requiredApprovers: [],
-      explanation:
-        "Delivery Manager requires either an independent Project Manager or a Reporting Manager.",
-      blockReason:
-        "Assign an independent Project Manager or reporting manager before submission.",
-      selfApprovalSafeguardActive: true,
-    };
-  }
-
-  // 3. Regular Team Member
-  const rule =
-    ctx.rules.find((r) => r.countryCode === normCountry) ??
-    ctx.rules.find((r) => r.countryCode === "*");
-
-  if (!rule) {
-    return {
-      status: "BLOCKED",
-      ruleMatched: null,
-      effectiveRole: "Team Member",
-      resolvedMode: null,
-      requiredApprovers: [],
-      explanation: "No matching country rule found in this workflow.",
-      blockReason: "Add an 'All other countries (*)' fallback rule.",
-      selfApprovalSafeguardActive: false,
-    };
-  }
-
-  const isFallback = rule.countryCode === "*";
-  const ruleDesc = isFallback
-    ? `Fallback rule applied: All other countries (*)`
-    : `Specific country rule applied: ${normCountry}`;
-
-  if (rule.approver === "PROJECT_MANAGER") {
-    if (!ctx.hasProjectManager || ctx.isProjectManagerSelf) {
-      return {
-        status: "BLOCKED",
-        ruleMatched: rule,
-        effectiveRole: "Team Member",
-        resolvedMode: null,
-        requiredApprovers: ["Project Manager"],
-        explanation: `${ruleDesc} requires Project Manager approval, but no valid PM is assigned.`,
-        blockReason: "Assign a Project Manager to the project.",
-        selfApprovalSafeguardActive: Boolean(ctx.isProjectManagerSelf),
-      };
-    }
-    return {
-      status: "SUCCESS",
-      ruleMatched: rule,
-      effectiveRole: "Team Member",
-      resolvedMode: "ANY",
-      requiredApprovers: ["Project Manager"],
-      explanation: `${ruleDesc} → Requires approval from the Project Manager only.`,
-      selfApprovalSafeguardActive: false,
-    };
-  }
-
-  if (rule.approver === "DELIVERY_MANAGER") {
-    if (!ctx.hasDeliveryManager || ctx.isDeliveryManagerSelf) {
-      return {
-        status: "BLOCKED",
-        ruleMatched: rule,
-        effectiveRole: "Team Member",
-        resolvedMode: null,
-        requiredApprovers: ["Delivery Manager"],
-        explanation: `${ruleDesc} requires Delivery Manager approval, but no valid DM is assigned.`,
-        blockReason: "Assign a Delivery Manager to the project.",
-        selfApprovalSafeguardActive: Boolean(ctx.isDeliveryManagerSelf),
-      };
-    }
-    return {
-      status: "SUCCESS",
-      ruleMatched: rule,
-      effectiveRole: "Team Member",
-      resolvedMode: "ANY",
-      requiredApprovers: ["Delivery Manager"],
-      explanation: `${ruleDesc} → Requires approval from the Delivery Manager only.`,
-      selfApprovalSafeguardActive: false,
-    };
-  }
-
-  if (rule.approver === "EITHER_MANAGER") {
-    const available = [];
-    if (ctx.hasProjectManager && !ctx.isProjectManagerSelf) available.push("Project Manager");
-    if (ctx.hasDeliveryManager && !ctx.isDeliveryManagerSelf) available.push("Delivery Manager");
-
-    if (available.length === 0) {
-      return {
-        status: "BLOCKED",
-        ruleMatched: rule,
-        effectiveRole: "Team Member",
-        resolvedMode: null,
-        requiredApprovers: ["Project Manager or Delivery Manager"],
-        explanation: `${ruleDesc} allows either manager to approve, but neither is assigned.`,
-        blockReason: "Assign at least one manager (PM or DM) to the project.",
-        selfApprovalSafeguardActive: Boolean(ctx.isProjectManagerSelf || ctx.isDeliveryManagerSelf),
-      };
-    }
-    return {
-      status: "SUCCESS",
-      ruleMatched: rule,
-      effectiveRole: "Team Member",
-      resolvedMode: "ANY",
-      requiredApprovers: available,
-      explanation: `${ruleDesc} → Either ${available.join(" or ")} can approve.`,
-      selfApprovalSafeguardActive: false,
-    };
-  }
-
-  // BOTH_MANAGERS
-  const hasPm = ctx.hasProjectManager && !ctx.isProjectManagerSelf;
-  const hasDm = ctx.hasDeliveryManager && !ctx.isDeliveryManagerSelf;
-
-  if (!hasPm || !hasDm) {
-    const missing = [];
-    if (!hasPm) missing.push("Project Manager");
-    if (!hasDm) missing.push("Delivery Manager");
-    return {
-      status: "BLOCKED",
-      ruleMatched: rule,
-      effectiveRole: "Team Member",
-      resolvedMode: null,
-      requiredApprovers: ["Project Manager and Delivery Manager"],
-      explanation: `${ruleDesc} enforces dual-signoff from BOTH managers, but ${missing.join(" and ")} is missing.`,
-      blockReason: `Assign ${missing.join(" and ")} before submission.`,
-      selfApprovalSafeguardActive: Boolean(ctx.isProjectManagerSelf || ctx.isDeliveryManagerSelf),
-    };
-  }
-
-  return {
-    status: "SUCCESS",
-    ruleMatched: rule,
-    effectiveRole: "Team Member",
-    resolvedMode: "ALL",
-    requiredApprovers: ["Project Manager", "Delivery Manager"],
-    explanation: `${ruleDesc} → Strict dual sign-off: BOTH Project Manager AND Delivery Manager must approve.`,
-    selfApprovalSafeguardActive: false,
-  };
 }
 
 export const workflowTemplates: {

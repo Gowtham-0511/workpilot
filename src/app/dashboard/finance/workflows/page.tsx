@@ -14,7 +14,7 @@ export const metadata = {
 export default async function ApprovalWorkflowsPage() {
   await requireActionAccess("finance");
 
-  const { workflows, countries, simulationProjects, metrics, approvers } =
+  const { workflows, countries, simulation, metrics, approvers } =
     await loadWorkflowWorkspaceData();
 
   const totalWorkflows = metrics.totalWorkflows;
@@ -194,7 +194,7 @@ export default async function ApprovalWorkflowsPage() {
       <ApprovalWorkflowsClient
         workflows={workflows}
         countries={countries}
-        simulationProjects={simulationProjects}
+        simulation={simulation}
         metrics={metrics}
         approvers={approvers}
       />

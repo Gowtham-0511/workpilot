@@ -2,15 +2,12 @@
 
 import React, { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useForm, useFieldArray, useWatch } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertCircle,
   AlertTriangle,
-  ArrowDown,
   ArrowRight,
-  ArrowUp,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -21,14 +18,12 @@ import {
   GitBranch,
   History,
   LayoutGrid,
-  ListOrdered,
   PlayCircle,
   Plus,
   Power,
   Search,
   Sparkles,
   Table as TableIcon,
-  Trash2,
   X,
 } from "lucide-react";
 import { Button } from "./ui/button";
@@ -41,20 +36,21 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import {
-  approverChoices,
   approvalLevelLabels,
   approverLabels,
   approverShortLabels,
+  usesCustomApprovers,
   workflowSchema,
   workflowTemplates,
-  simulateWorkflowRoute,
   type CountryRules,
   type EnrichedWorkflowRecord,
-  type RouteSimulationContext,
-  type RouteSimulationResult,
   type WorkflowInput,
   type WorkflowTelemetryMetrics,
 } from "@/lib/workflows/rules";
+import type { SimulationDirectory } from "@/lib/workflows/simulationData";
+import { WorkflowEditorDialog } from "./workflows/editor/WorkflowEditorDialog";
+import { RouteSimulatorDialog } from "./workflows/simulator/RouteSimulatorDialog";
+import type { SimulatorDraft } from "./workflows/simulator/useRouteSimulation";
 import {
   publishApprovalWorkflow,
   toggleApprovalWorkflow,
@@ -68,30 +64,13 @@ interface CountryOption {
   currency?: string;
 }
 
-interface SimulationProjectOption {
-  id: string;
-  name: string;
-  projectCode: string;
-  approvalWorkflowId: string | null;
-  offshoreLeadId: string | null;
-  onsiteLeadId: string | null;
-  projectManager: { id: string; displayName: string; email: string } | null;
-  deliveryManager: { id: string; displayName: string; email: string } | null;
-}
-
 interface ApprovalWorkflowsClientProps {
   workflows: EnrichedWorkflowRecord[];
   countries: CountryOption[];
-  simulationProjects?: SimulationProjectOption[];
+  simulation: SimulationDirectory;
   metrics?: WorkflowTelemetryMetrics;
   approvers: { id: string; displayName: string; email: string }[];
 }
-
-const INPUT_CLASS =
-  "h-9 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground/80 transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50";
-
-const SELECT_CLASS =
-  "h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** RFC 4180 CSV cell formatter with formula injection defense */
 function csvCell(val: unknown): string {
@@ -106,7 +85,7 @@ function csvCell(val: unknown): string {
 export default function ApprovalWorkflowsClient({
   workflows,
   countries,
-  simulationProjects = [],
+  simulation,
   approvers,
 }: ApprovalWorkflowsClientProps) {
   const router = useRouter();
@@ -136,10 +115,12 @@ export default function ApprovalWorkflowsClient({
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingWorkflow, setEditingWorkflow] =
     useState<EnrichedWorkflowRecord | null>(null);
-  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
-  const [simWorkflow, setSimWorkflow] = useState<EnrichedWorkflowRecord | null>(
-    null
-  );
+  const [editorSession, setEditorSession] = useState(0);
+  const [simulator, setSimulator] = useState<{
+    draft: SimulatorDraft | null;
+    workflowId: string | null;
+    returnToEditor: boolean;
+  } | null>(null);
   const [historyWorkflow, setHistoryWorkflow] =
     useState<EnrichedWorkflowRecord | null>(null);
   const [statusConfirmWorkflow, setStatusConfirmWorkflow] =
@@ -156,14 +137,7 @@ export default function ApprovalWorkflowsClient({
   }, [countries]);
 
   // Form State for Workflow Editor (React Hook Form + Zod)
-  const {
-    register,
-    setValue,
-    handleSubmit: submitForm,
-    reset,
-    control,
-    formState: { errors },
-  } = useForm<WorkflowInput>({
+  const form = useForm<WorkflowInput>({
     resolver: zodResolver(workflowSchema),
     defaultValues: {
       name: "",
@@ -173,26 +147,20 @@ export default function ApprovalWorkflowsClient({
     },
   });
 
-  const { fields, append, remove } = useFieldArray({
-    control,
-    name: "rules",
-  });
-
-  const watchedRules = useWatch({ control, name: "rules" }) || [];
+  const { handleSubmit: submitForm, reset } = form;
 
   const levelLabel = (level: string) =>
     approvalLevelLabels[level as keyof typeof approvalLevelLabels] ??
     approvers.find((user) => `user:${user.id}` === level)?.displayName ??
     "Unavailable user";
 
-  const ruleLabel = (rule: CountryRules[number]) =>
-    rule.approver === "SEQUENTIAL" && rule.levels?.length
-      ? rule.levels.map(levelLabel).join(" → ")
+  const ruleLabel = (rule: CountryRules[number]) => {
+    const base = usesCustomApprovers(rule.approver) && rule.levels?.length
+      ? rule.levels.map(levelLabel).join(rule.approver === "SEQUENTIAL" ? " → " : " + ")
       : approverShortLabels[rule.approver];
-
-  const [builderPreviewCountry, setBuilderPreviewCountry] = useState("IN");
-
-  const hasFallbackRule = watchedRules.some((r) => r.countryCode === "*");
+    const custom = Object.keys(rule.roleRoutes ?? {}).length;
+    return custom ? `${base} (+${custom} role route${custom === 1 ? "" : "s"})` : base;
+  };
 
   const toggleExpandRules = (workflowId: string) => {
     setExpandedRuleCards((prev) => {
@@ -252,6 +220,7 @@ export default function ApprovalWorkflowsClient({
         expectedVersion: 0,
       });
     }
+    setEditorSession((session) => session + 1);
     setIsEditorOpen(true);
   };
 
@@ -319,73 +288,32 @@ export default function ApprovalWorkflowsClient({
   };
 
   // ──────────────────────────────────────────────────────────────────────────
-  //  Interactive Route Simulator State
+  //  Route Simulator
   // ──────────────────────────────────────────────────────────────────────────
-  const [simEmployeeRole, setSimEmployeeRole] = useState<
-    "TEAM_MEMBER" | "DELIVERY_MANAGER" | "PROJECT_MANAGER"
-  >("TEAM_MEMBER");
-  const [simCountryCode, setSimCountryCode] = useState("IN");
-  const [simSelectedProjectId, setSimSelectedProjectId] =
-    useState<string>("custom");
-  const [simHasOffshoreLead, setSimHasOffshoreLead] = useState(true);
-  const [simHasOnsiteLead, setSimHasOnsiteLead] = useState(true);
-  const [simHasPm, setSimHasPm] = useState(true);
-  const [simHasDm, setSimHasDm] = useState(true);
-  const [simHasReportingManager, setSimHasReportingManager] = useState(true);
-  const [simIsPmSelf] = useState(false);
-  const [simIsDmSelf] = useState(false);
-
-  const handleSimProjectChange = (projectId: string) => {
-    setSimSelectedProjectId(projectId);
-    if (projectId === "custom") return;
-    const proj = simulationProjects.find((p) => p.id === projectId);
-    if (proj) {
-      setSimHasOffshoreLead(Boolean(proj.offshoreLeadId));
-      setSimHasOnsiteLead(Boolean(proj.onsiteLeadId));
-      setSimHasPm(Boolean(proj.projectManager));
-      setSimHasDm(Boolean(proj.deliveryManager));
-      if (proj.approvalWorkflowId) {
-        const wf = workflows.find((w) => w.id === proj.approvalWorkflowId);
-        if (wf) setSimWorkflow(wf);
-      }
-    }
+  const openSimulator = (workflow?: EnrichedWorkflowRecord) => {
+    setSimulator({ draft: null, workflowId: workflow?.id ?? null, returnToEditor: false });
   };
 
-  const simulationResult: RouteSimulationResult = useMemo(() => {
-    const activeRules = simWorkflow ? simWorkflow.rules : watchedRules;
-    const ctx: RouteSimulationContext = {
-      employeeRole: simEmployeeRole,
-      employeeCountryCode: simCountryCode,
-      hasOffshoreLead: simHasOffshoreLead,
-      hasOnsiteLead: simHasOnsiteLead,
-      hasProjectManager: simHasPm,
-      hasDeliveryManager: simHasDm,
-      hasReportingManager: simHasReportingManager,
-      isProjectManagerSelf: simIsPmSelf,
-      isDeliveryManagerSelf: simIsDmSelf,
-      rules:
-        activeRules && activeRules.length > 0
-          ? activeRules
-          : [{ countryCode: "*", approver: "PROJECT_MANAGER" }],
-    };
-    return simulateWorkflowRoute(ctx);
-  }, [
-    simWorkflow,
-    watchedRules,
-    simEmployeeRole,
-    simCountryCode,
-    simHasOffshoreLead,
-    simHasOnsiteLead,
-    simHasPm,
-    simHasDm,
-    simHasReportingManager,
-    simIsPmSelf,
-    simIsDmSelf,
-  ]);
+  /** Tests the editor's unsaved rules; closing the simulator returns to the editor. */
+  const testDraft = () => {
+    const values = form.getValues();
+    setIsEditorOpen(false);
+    setSimulator({ draft: { name: values.name, rules: values.rules }, workflowId: null, returnToEditor: true });
+  };
 
-  const openSimulator = (workflow?: EnrichedWorkflowRecord) => {
-    setSimWorkflow(workflow || workflows[0] || null);
-    setIsSimulatorOpen(true);
+  const closeSimulator = () => {
+    if (simulator?.returnToEditor) setIsEditorOpen(true);
+    setSimulator(null);
+  };
+
+  const editFromSimulator = (workflowId: string | null) => {
+    if (workflowId === null) {
+      closeSimulator();
+      return;
+    }
+    const target = workflows.find((workflow) => workflow.id === workflowId);
+    setSimulator(null);
+    if (target) openEditor(target);
   };
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -537,8 +465,41 @@ export default function ApprovalWorkflowsClient({
   };
 
   const renderRuleValue = (rule: CountryRules[number]) => {
-    if (rule.approver === "SEQUENTIAL" && rule.levels?.length) {
+    const customRoutes = Object.keys(rule.roleRoutes ?? {}).length;
+    const routesBadge = customRoutes > 0 && (
+      <span className="rounded-md border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300">
+        +{customRoutes} role route{customRoutes === 1 ? "" : "s"}
+      </span>
+    );
+    if (usesCustomApprovers(rule.approver) && rule.levels?.length) {
+      const ordered = rule.approver === "SEQUENTIAL";
       return (
+        <span className="inline-flex flex-wrap items-center justify-end gap-1 text-xs font-medium text-foreground">
+          {!ordered && <span className="text-muted-foreground">All of:</span>}
+          {rule.levels.map((level, i) => (
+            <React.Fragment key={`${level}-${i}`}>
+              {i > 0 && ordered && (
+                <ChevronRight className="size-3 shrink-0 text-muted-foreground" strokeWidth={2} />
+              )}
+              <span className="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">
+                {levelLabel(level)}
+              </span>
+            </React.Fragment>
+          ))}
+          {routesBadge}
+        </span>
+      );
+    }
+
+    return (
+      <span className="inline-flex flex-wrap items-center justify-end gap-1 text-xs font-medium text-foreground">
+        {approverShortLabels[rule.approver]}
+        {routesBadge}
+      </span>
+    );
+  };
+
+  return (
         <span className="inline-flex flex-wrap items-center justify-end gap-1 text-xs font-medium text-foreground">
           {rule.levels.map((level, i) => (
             <React.Fragment key={`${level}-${i}`}>
@@ -1343,956 +1304,34 @@ export default function ApprovalWorkflowsClient({
         </div>
       )}
 
-      {/* ─── Workflow Provisioning & Version Editor Modal ─── */}
-      <Dialog
+      {/* ─── Visual Workflow Editor (node canvas) ─── */}
+      <WorkflowEditorDialog
+        key={editorSession}
         open={isEditorOpen}
-        onOpenChange={(open) => !isPending && setIsEditorOpen(open)}
-      >
-        <DialogContent className="flex max-h-[90dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl lg:max-w-5xl">
-          {/* Fixed Modal Header */}
-          <DialogHeader className="shrink-0 space-y-1 border-b border-border px-6 py-4 pr-12 text-left">
-            <div className="flex flex-wrap items-center gap-2">
-              <DialogTitle className="text-base font-semibold tracking-tight text-foreground">
-                {editingWorkflow
-                  ? `Publish new version: ${editingWorkflow.name}`
-                  : "Create approval workflow"}
-              </DialogTitle>
-              {editingWorkflow && (
-                <span className="rounded-md border border-border bg-muted px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums text-foreground">
-                  v{editingWorkflow.version} → v{editingWorkflow.version + 1}
-                </span>
-              )}
-            </div>
-            <DialogDescription className="text-xs leading-relaxed text-muted-foreground">
-              {editingWorkflow
-                ? "Publishing creates an immutable policy version. Previously submitted timesheets retain their original rule snapshot."
-                : "Configure country-specific approval routing. Every workflow requires an All other countries (*) fallback rule."}
-            </DialogDescription>
-          </DialogHeader>
+        onOpenChange={setIsEditorOpen}
+        form={form}
+        editingWorkflow={editingWorkflow}
+        isPending={isPending}
+        errorMsg={isEditorOpen ? errorMsg : ""}
+        onSubmit={onSaveWorkflow}
+        countries={countries}
+        approvers={approvers}
+        onTest={testDraft}
+      />
 
-          <form
-            onSubmit={onSaveWorkflow}
-            className="flex min-h-0 flex-1 flex-col overflow-hidden"
-          >
-            {/* Split Scrollable Workspace */}
-            <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_300px] lg:overflow-hidden">
-              {/* Left Column: Workflow Identity & Country Routing Rules */}
-              <div className="wp-scroll space-y-6 px-6 py-5 lg:overflow-y-auto">
-                {/* Identity Fields */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="wf-name"
-                      className="block text-xs font-medium text-foreground"
-                    >
-                      Workflow name{" "}
-                      <span className="text-destructive" aria-hidden="true">
-                        *
-                      </span>
-                    </label>
-                    <input
-                      id="wf-name"
-                      type="text"
-                      maxLength={100}
-                      {...register("name")}
-                      aria-invalid={Boolean(errors.name)}
-                      placeholder="e.g. Standard Delivery Approvals"
-                      className={INPUT_CLASS}
-                    />
-                    {errors.name && (
-                      <p role="alert" className="text-xs text-destructive">
-                        {errors.name.message}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="wf-desc"
-                      className="block text-xs font-medium text-foreground"
-                    >
-                      Description
-                    </label>
-                    <input
-                      id="wf-desc"
-                      type="text"
-                      maxLength={500}
-                      {...register("description")}
-                      aria-invalid={Boolean(errors.description)}
-                      placeholder="Short summary of policy scope and governance"
-                      className={INPUT_CLASS}
-                    />
-                    {errors.description && (
-                      <p role="alert" className="text-xs text-destructive">
-                        {errors.description.message}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Country Routing Rules (Flat Hairline Table — Zero Nested Cards) */}
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-semibold text-foreground">
-                        Country routing rules
-                      </h3>
-                      <p className="text-xs text-muted-foreground">
-                        Assign an approval model per employment country.
-                      </p>
-                    </div>
-
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={fields.length >= 50 || isPending}
-                      onClick={() =>
-                        append({
-                          countryCode: "IN",
-                          approver: "PROJECT_MANAGER",
-                        })
-                      }
-                      className="h-8 gap-1.5 px-3 text-xs"
-                    >
-                      <Plus className="size-3.5" strokeWidth={2} />
-                      <span>Add country rule</span>
-                    </Button>
-                  </div>
-
-                  <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-                    {fields.map((field, idx) => {
-                      const currentRule = watchedRules[idx];
-                      const isWildcard = currentRule?.countryCode === "*";
-                      const isSequential =
-                        currentRule?.approver === "SEQUENTIAL";
-
-                      return (
-                        <div
-                          key={field.id}
-                          className={`p-4 transition-colors ${isWildcard ? "bg-primary/[0.035]" : "bg-card"
-                            }`}
-                        >
-                          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_auto]">
-                            {/* Country Select */}
-                            <div className="space-y-1.5">
-                              <label
-                                htmlFor={`country-${field.id}`}
-                                className="flex items-center justify-between text-xs font-medium text-muted-foreground"
-                              >
-                                <span>Employment country</span>
-                                {isWildcard && (
-                                  <span className="font-mono text-xs font-semibold text-primary">
-                                    FALLBACK
-                                  </span>
-                                )}
-                              </label>
-                              <select
-                                id={`country-${field.id}`}
-                                {...register(`rules.${idx}.countryCode`)}
-                                className={SELECT_CLASS}
-                              >
-                                <option value="*">
-                                  All other countries (* Fallback)
-                                </option>
-                                {countries.map((c) => (
-                                  <option key={c.code} value={c.code}>
-                                    {c.code} — {c.name}
-                                  </option>
-                                ))}
-                              </select>
-                              {errors.rules?.[idx]?.countryCode && (
-                                <p
-                                  role="alert"
-                                  className="text-xs text-destructive"
-                                >
-                                  {errors.rules[idx]?.countryCode?.message}
-                                </p>
-                              )}
-                            </div>
-
-                            {/* Approver Select */}
-                            <div className="space-y-1.5">
-                              <label
-                                htmlFor={`approver-${field.id}`}
-                                className="block text-xs font-medium text-muted-foreground"
-                              >
-                                Approval required from
-                              </label>
-                              <select
-                                id={`approver-${field.id}`}
-                                {...register(`rules.${idx}.approver`, {
-                                  onChange: (event) => {
-                                    if (event.target.value === "SEQUENTIAL") {
-                                      const existing =
-                                        watchedRules[idx]?.levels ?? [];
-                                      if (existing.length === 0) {
-                                        setValue(`rules.${idx}.levels`, [""], {
-                                          shouldDirty: true,
-                                        });
-                                      }
-                                    } else {
-                                      setValue(`rules.${idx}.levels`, [], {
-                                        shouldDirty: true,
-                                        shouldValidate: true,
-                                      });
-                                    }
-                                  },
-                                })}
-                                className={SELECT_CLASS}
-                              >
-                                {approverChoices.map((choice) => (
-                                  <option key={choice} value={choice}>
-                                    {approverLabels[choice]}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-
-                            {/* Remove Rule Button */}
-                            <div className="flex justify-end">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                disabled={fields.length <= 1 || isPending}
-                                onClick={() => remove(idx)}
-                                className="size-9 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                                title="Remove country rule"
-                                aria-label={`Remove country rule ${idx + 1}`}
-                              >
-                                <Trash2 className="size-4" strokeWidth={1.75} />
-                              </Button>
-                            </div>
-                          </div>
-
-                          {/* Quiet Inline Toggle for Ordered Approval Levels */}
-                          {!isSequential && (
-                            <div className="mt-2.5">
-                              <button
-                                type="button"
-                                disabled={isPending}
-                                onClick={() => {
-                                  setValue(`rules.${idx}.levels`, [""], {
-                                    shouldDirty: true,
-                                  });
-                                  setValue(
-                                    `rules.${idx}.approver`,
-                                    "SEQUENTIAL",
-                                    { shouldDirty: true }
-                                  );
-                                }}
-                                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-50"
-                              >
-                                <ListOrdered
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                                <span>Set ordered approval levels</span>
-                              </button>
-                            </div>
-                          )}
-
-                          {/* Sequential Ordered Approval Levels Stepper */}
-                          {isSequential &&
-                            (() => {
-                              const levels = currentRule?.levels ?? [];
-                              const updateLevels = (next: string[]) =>
-                                setValue(`rules.${idx}.levels`, next, {
-                                  shouldDirty: true,
-                                  shouldValidate: true,
-                                });
-                              const moveLevel = (
-                                index: number,
-                                offset: number
-                              ) => {
-                                const next = [...levels];
-                                [next[index], next[index + offset]] = [
-                                  next[index + offset],
-                                  next[index],
-                                ];
-                                updateLevels(next);
-                              };
-
-                              return (
-                                <fieldset
-                                  className="mt-4 min-w-0 space-y-3 border-t border-border/70 pt-3.5"
-                                  disabled={isPending}
-                                >
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div>
-                                      <legend className="text-xs font-semibold text-foreground">
-                                        Ordered approval levels
-                                      </legend>
-                                      <p className="text-xs text-muted-foreground">
-                                        Each level unlocks after the previous
-                                        approver signs off. Project lead roles
-                                        resolve from Finance → Projects.
-                                      </p>
-                                    </div>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="outline"
-                                      disabled={levels.length >= 10}
-                                      onClick={() =>
-                                        updateLevels([...levels, ""])
-                                      }
-                                      className="h-7 gap-1 px-2.5 text-xs"
-                                    >
-                                      <Plus className="size-3.5" />
-                                      <span>Add level</span>
-                                    </Button>
-                                  </div>
-
-                                  <div className="space-y-2">
-                                    {levels.map((level, index) => (
-                                      <div
-                                        key={index}
-                                        className="flex items-center gap-2"
-                                      >
-                                        <span
-                                          className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-muted font-mono text-xs font-semibold tabular-nums text-foreground"
-                                          aria-hidden="true"
-                                        >
-                                          {index + 1}
-                                        </span>
-                                        <label className="min-w-0 flex-1">
-                                          <span className="sr-only">
-                                            Level {index + 1} approver
-                                          </span>
-                                          <select
-                                            className={SELECT_CLASS}
-                                            value={level}
-                                            onChange={(event) =>
-                                              updateLevels(
-                                                levels.map((value, position) =>
-                                                  position === index
-                                                    ? event.target.value
-                                                    : value
-                                                )
-                                              )
-                                            }
-                                          >
-                                            <option value="" disabled>
-                                              Select an approver…
-                                            </option>
-                                            <optgroup label="Project & reporting roles">
-                                              {Object.entries(
-                                                approvalLevelLabels
-                                              ).map(([value, label]) => (
-                                                <option
-                                                  key={value}
-                                                  value={value}
-                                                >
-                                                  {label}
-                                                </option>
-                                              ))}
-                                            </optgroup>
-                                            <optgroup label="Named users">
-                                              {level.startsWith("user:") &&
-                                                !approvers.some(
-                                                  (user) =>
-                                                    `user:${user.id}` === level
-                                                ) && (
-                                                  <option
-                                                    value={level}
-                                                    disabled
-                                                  >
-                                                    Unavailable user
-                                                  </option>
-                                                )}
-                                              {approvers.map((user) => (
-                                                <option
-                                                  key={user.id}
-                                                  value={`user:${user.id}`}
-                                                >
-                                                  {user.displayName} (
-                                                  {user.email})
-                                                </option>
-                                              ))}
-                                            </optgroup>
-                                          </select>
-                                        </label>
-
-                                        <div className="flex shrink-0 items-center gap-1">
-                                          <Button
-                                            type="button"
-                                            size="icon-sm"
-                                            variant="outline"
-                                            disabled={index === 0}
-                                            aria-label={`Move level ${index + 1} up`}
-                                            onClick={() =>
-                                              moveLevel(index, -1)
-                                            }
-                                          >
-                                            <ArrowUp className="size-3.5" />
-                                          </Button>
-                                          <Button
-                                            type="button"
-                                            size="icon-sm"
-                                            variant="outline"
-                                            disabled={
-                                              index === levels.length - 1
-                                            }
-                                            aria-label={`Move level ${index + 1} down`}
-                                            onClick={() => moveLevel(index, 1)}
-                                          >
-                                            <ArrowDown className="size-3.5" />
-                                          </Button>
-                                          <Button
-                                            type="button"
-                                            size="icon-sm"
-                                            variant="ghost"
-                                            aria-label={`Remove level ${index + 1}`}
-                                            onClick={() =>
-                                              updateLevels(
-                                                levels.filter(
-                                                  (_, position) =>
-                                                    position !== index
-                                                )
-                                              )
-                                            }
-                                            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                                          >
-                                            <Trash2 className="size-3.5" />
-                                          </Button>
-                                        </div>
-                                      </div>
-                                    ))}
-                                  </div>
-
-                                  {errors.rules?.[idx]?.levels && (
-                                    <p
-                                      role="alert"
-                                      className="text-xs text-destructive"
-                                    >
-                                      {errors.rules[idx]?.levels?.message ??
-                                        "Select a valid approver for every level."}
-                                    </p>
-                                  )}
-                                </fieldset>
-                              );
-                            })()}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {errors.rules && (
-                    <div
-                      role="alert"
-                      className="flex items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-xs text-destructive"
-                    >
-                      <AlertCircle className="size-4 shrink-0" />
-                      <span>
-                        {errors.rules.root?.message ||
-                          errors.rules.message ||
-                          "Fix the rule validation errors above before publishing."}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Right Column: Always-Visible Live Route Preview & Safeguards */}
-              <aside
-                aria-label="Live policy preview"
-                className="wp-scroll space-y-5 border-t border-border bg-muted/25 px-5 py-5 lg:overflow-y-auto lg:border-t-0 lg:border-l"
-              >
-                <div className="space-y-3">
-                  <div className="space-y-1">
-                    <h3 className="text-xs font-semibold text-foreground">
-                      Live rule preview
-                    </h3>
-                    <p className="text-xs text-muted-foreground">
-                      Check which rule applies for a sample employment country.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="preview-country"
-                      className="block text-xs font-medium text-muted-foreground"
-                    >
-                      Sample employee country
-                    </label>
-                    <select
-                      id="preview-country"
-                      value={builderPreviewCountry}
-                      onChange={(e) => setBuilderPreviewCountry(e.target.value)}
-                      className={SELECT_CLASS}
-                    >
-                      <option value="*">* — Fallback country</option>
-                      {countries.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.code} — {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {(() => {
-                    const exactMatch = watchedRules.find(
-                      (r) => r.countryCode === builderPreviewCountry
-                    );
-                    const fallbackMatch = watchedRules.find(
-                      (r) => r.countryCode === "*"
-                    );
-                    const match = exactMatch ?? fallbackMatch;
-
-                    return (
-                      <div className="space-y-2.5 rounded-lg border border-border bg-card p-3.5 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-muted-foreground">
-                            Matched rule
-                          </span>
-                          <span
-                            className={`font-mono text-xs font-semibold ${match ? "text-primary" : "text-destructive"
-                              }`}
-                          >
-                            {exactMatch
-                              ? `Exact (${exactMatch.countryCode})`
-                              : fallbackMatch
-                                ? "Fallback (*)"
-                                : "None"}
-                          </span>
-                        </div>
-
-                        <div className="border-t border-border/70 pt-2.5">
-                          <span className="block text-xs text-muted-foreground">
-                            Required approval
-                          </span>
-                          {match ? (
-                            match.approver === "SEQUENTIAL" &&
-                              match.levels?.length ? (
-                              <ol className="mt-2 space-y-1.5">
-                                {match.levels.map((lvl, i) => (
-                                  <li
-                                    key={`${lvl}-${i}`}
-                                    className="flex items-center gap-2 text-xs font-medium text-foreground"
-                                  >
-                                    <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted font-mono text-xs font-semibold tabular-nums text-muted-foreground">
-                                      {i + 1}
-                                    </span>
-                                    <span className="truncate">
-                                      {lvl ? levelLabel(lvl) : "Unassigned"}
-                                    </span>
-                                  </li>
-                                ))}
-                              </ol>
-                            ) : (
-                              <p className="mt-1 font-medium text-foreground">
-                                {approverLabels[match.approver]}
-                              </p>
-                            )
-                          ) : (
-                            <p className="mt-1 font-medium text-destructive">
-                              No matching rule — add a fallback (*) rule.
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
-
-                {/* Policy Readiness Checklist */}
-                <div className="space-y-2 border-t border-border pt-4 text-xs">
-                  <h4 className="font-semibold text-foreground">
-                    Policy readiness
-                  </h4>
-                  <dl className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <dt className="text-muted-foreground">Configured rules</dt>
-                      <dd className="font-mono font-medium tabular-nums text-foreground">
-                        {fields.length}
-                      </dd>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <dt className="text-muted-foreground">
-                        Fallback (*) rule
-                      </dt>
-                      <dd
-                        className={`inline-flex items-center gap-1 font-medium ${hasFallbackRule
-                          ? "text-emerald-700 dark:text-emerald-400"
-                          : "text-destructive"
-                          }`}
-                      >
-                        {hasFallbackRule ? (
-                          <>
-                            <Check className="size-3.5" strokeWidth={2.25} />
-                            <span>Included</span>
-                          </>
-                        ) : (
-                          <span>Missing</span>
-                        )}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-
-                {/* Built-in Governance Safeguards */}
-                <div className="space-y-2 border-t border-border pt-4 text-xs text-muted-foreground">
-                  <h4 className="font-semibold text-foreground">
-                    Self-approval safeguards
-                  </h4>
-                  <p className="leading-relaxed">
-                    <strong className="font-medium text-foreground">
-                      Project Managers:
-                    </strong>{" "}
-                    Manager-only rules route to their Reporting Manager.
-                  </p>
-                  <p className="leading-relaxed">
-                    <strong className="font-medium text-foreground">
-                      Delivery Managers:
-                    </strong>{" "}
-                    Manager-only rules route to the Project Manager or Reporting
-                    Manager.
-                  </p>
-                </div>
-              </aside>
-            </div>
-
-            {/* Sticky Modal Footer */}
-            <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-border bg-muted/30 px-6 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="text-xs text-muted-foreground">
-                {!hasFallbackRule ? (
-                  <span className="font-medium text-destructive">
-                    Include an All other countries (*) fallback rule to publish.
-                  </span>
-                ) : (
-                  <span>
-                    {editingWorkflow
-                      ? `Will publish as version ${editingWorkflow.version + 1}.`
-                      : "New workflows start active and immediately selectable on projects."}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="lg"
-                  disabled={isPending}
-                  onClick={() => setIsEditorOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" size="lg" disabled={isPending}>
-                  {isPending
-                    ? "Publishing…"
-                    : editingWorkflow
-                      ? `Publish version ${editingWorkflow.version + 1}`
-                      : "Publish workflow"}
-                </Button>
-              </div>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* ─── Interactive Route Simulator Modal ─── */}
-      <Dialog
-        open={isSimulatorOpen}
-        onOpenChange={(open) => setIsSimulatorOpen(open)}
-      >
-        <DialogContent className="flex max-h-[90dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl lg:max-w-5xl">
-          <DialogHeader className="shrink-0 space-y-1 border-b border-border px-6 py-4 pr-12 text-left">
-            <DialogTitle className="text-base font-semibold tracking-tight text-foreground">
-              Approval route simulator
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Verify how timesheet approvals resolve across employee roles,
-              countries, and project leadership assignments.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_360px] lg:overflow-hidden">
-            {/* Left: Scenario Controls */}
-            <div className="wp-scroll space-y-5 px-6 py-5 lg:overflow-y-auto">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="sim-workflow"
-                    className="block text-xs font-medium text-foreground"
-                  >
-                    Workflow policy
-                  </label>
-                  <select
-                    id="sim-workflow"
-                    value={simWorkflow?.id || ""}
-                    onChange={(e) => {
-                      const found = workflows.find(
-                        (w) => w.id === e.target.value
-                      );
-                      if (found) setSimWorkflow(found);
-                    }}
-                    className={SELECT_CLASS}
-                  >
-                    {workflows.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name} (v{w.version})
-                        {w.isActive ? "" : " — Inactive"}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="sim-project"
-                    className="block text-xs font-medium text-foreground"
-                  >
-                    Project context
-                  </label>
-                  <select
-                    id="sim-project"
-                    value={simSelectedProjectId}
-                    onChange={(e) => handleSimProjectChange(e.target.value)}
-                    className={SELECT_CLASS}
-                  >
-                    <option value="custom">Custom scenario (manual)</option>
-                    {simulationProjects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.projectCode} — {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Submitting Role Segmented Selector */}
-              <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-foreground">
-                  Submitting employee role
-                </span>
-                <div
-                  role="group"
-                  aria-label="Submitting employee role"
-                  className="grid grid-cols-1 gap-1.5 sm:grid-cols-3"
-                >
-                  {(
-                    [
-                      { id: "TEAM_MEMBER", label: "Team Member" },
-                      { id: "DELIVERY_MANAGER", label: "Delivery Manager" },
-                      { id: "PROJECT_MANAGER", label: "Project Manager" },
-                    ] as const
-                  ).map((role) => (
-                    <button
-                      key={role.id}
-                      type="button"
-                      onClick={() => setSimEmployeeRole(role.id)}
-                      aria-pressed={simEmployeeRole === role.id}
-                      className={`h-9 rounded-lg border px-3 text-xs font-medium transition-colors ${simEmployeeRole === role.id
-                        ? "border-primary bg-primary/[0.08] text-primary"
-                        : "border-border bg-background text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                        }`}
-                    >
-                      {role.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Country Selector */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="sim-country"
-                  className="block text-xs font-medium text-foreground"
-                >
-                  Employee employment country
-                </label>
-                <select
-                  id="sim-country"
-                  value={simCountryCode}
-                  onChange={(e) => setSimCountryCode(e.target.value)}
-                  className={SELECT_CLASS}
-                >
-                  {countries.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.code} — {c.name}
-                    </option>
-                  ))}
-                  <option value="OTHER">
-                    XX — Unlisted country (triggers fallback)
-                  </option>
-                </select>
-              </div>
-
-              {/* Assigned Leadership Checkboxes */}
-              <div className="space-y-2.5 border-t border-border pt-4">
-                <span className="block text-xs font-medium text-foreground">
-                  Assigned project &amp; reporting leaders
-                </span>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {[
-                    {
-                      label: "Project Manager assigned",
-                      checked: simHasPm,
-                      onChange: setSimHasPm,
-                    },
-                    {
-                      label: "Delivery Manager assigned",
-                      checked: simHasDm,
-                      onChange: setSimHasDm,
-                    },
-                    {
-                      label: "Reporting Manager assigned",
-                      checked: simHasReportingManager,
-                      onChange: setSimHasReportingManager,
-                    },
-                    {
-                      label: "On-site Lead assigned",
-                      checked: simHasOnsiteLead,
-                      onChange: setSimHasOnsiteLead,
-                    },
-                    {
-                      label: "Offshore Lead assigned",
-                      checked: simHasOffshoreLead,
-                      onChange: setSimHasOffshoreLead,
-                    },
-                  ].map((item) => (
-                    <label
-                      key={item.label}
-                      className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground transition-colors hover:bg-muted/40"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={item.checked}
-                        onChange={(e) => item.onChange(e.target.checked)}
-                        className="size-4 rounded border-input accent-primary"
-                      />
-                      <span>{item.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Right: Live Resolution Trace */}
-            <aside
-              aria-label="Simulation output"
-              className="wp-scroll flex flex-col justify-between gap-4 border-t border-border bg-muted/25 px-5 py-5 lg:overflow-y-auto lg:border-t-0 lg:border-l"
-            >
-              <div className="space-y-4">
-                {/* Status Banner */}
-                <div
-                  className={`flex items-start justify-between gap-3 rounded-lg border p-3.5 ${simulationResult.status === "SUCCESS"
-                    ? "border-emerald-500/30 bg-emerald-500/10"
-                    : "border-destructive/30 bg-destructive/10"
-                    }`}
-                >
-                  <div className="flex items-start gap-2.5">
-                    {simulationResult.status === "SUCCESS" ? (
-                      <CheckCircle2
-                        className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                        strokeWidth={2}
-                      />
-                    ) : (
-                      <AlertTriangle
-                        className="mt-0.5 size-4 shrink-0 text-destructive"
-                        strokeWidth={2}
-                      />
-                    )}
-                    <div>
-                      <p className="text-xs font-semibold text-foreground">
-                        {simulationResult.status === "SUCCESS"
-                          ? "Route resolved"
-                          : "Submission blocked"}
-                      </p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                        {simulationResult.explanation}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Key-Value Trace Readout */}
-                <dl className="divide-y divide-border rounded-lg border border-border bg-card text-xs">
-                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                    <dt className="text-muted-foreground">Effective role</dt>
-                    <dd className="font-medium text-foreground">
-                      {simulationResult.effectiveRole}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                    <dt className="text-muted-foreground">Applied rule</dt>
-                    <dd className="font-mono font-medium text-foreground">
-                      {simulationResult.ruleMatched
-                        ? `${simulationResult.ruleMatched.countryCode} → ${approverShortLabels[simulationResult.ruleMatched.approver]}`
-                        : "Self-approval safeguard"}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                    <dt className="text-muted-foreground">Approval mode</dt>
-                    <dd className="font-mono font-medium text-foreground">
-                      {simulationResult.resolvedMode === "ALL"
-                        ? "ALL (dual sign-off)"
-                        : simulationResult.resolvedMode === "SEQUENTIAL"
-                          ? "SEQUENTIAL (ordered)"
-                          : simulationResult.resolvedMode === "ANY"
-                            ? "ANY (single approval)"
-                            : "—"}
-                    </dd>
-                  </div>
-                </dl>
-
-                {/* Resolved Approver List */}
-                {simulationResult.requiredApprovers.length > 0 && (
-                  <div className="space-y-2">
-                    <h4 className="text-xs font-semibold text-foreground">
-                      Routed approvers
-                    </h4>
-                    <ol className="space-y-1.5">
-                      {simulationResult.requiredApprovers.map((appr, index) => (
-                        <li
-                          key={index}
-                          className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground"
-                        >
-                          {simulationResult.resolvedMode === "SEQUENTIAL" ? (
-                            <span className="flex size-5 shrink-0 items-center justify-center rounded bg-primary/10 font-mono text-xs font-semibold tabular-nums text-primary">
-                              {index + 1}
-                            </span>
-                          ) : (
-                            <span className="size-1.5 shrink-0 rounded-full bg-primary" />
-                          )}
-                          <span>
-                            {simulationResult.resolvedMode === "SEQUENTIAL" &&
-                              simulationResult.ruleMatched?.levels?.[index]
-                              ? levelLabel(
-                                simulationResult.ruleMatched.levels[index]
-                              )
-                              : appr}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                )}
-
-                {simulationResult.blockReason && (
-                  <div className="rounded-lg border border-destructive/25 bg-destructive/[0.06] p-3 text-xs text-destructive">
-                    <span className="font-semibold">Required action: </span>
-                    <span>{simulationResult.blockReason}</span>
-                  </div>
-                )}
-              </div>
-            </aside>
-          </div>
-
-          <div className="flex shrink-0 justify-end border-t border-border bg-muted/30 px-6 py-3.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              onClick={() => setIsSimulatorOpen(false)}
-            >
-              Close simulator
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* ─── Approval Route Simulator ─── */}
+      {simulator && (
+        <RouteSimulatorDialog
+          onClose={closeSimulator}
+          workflows={workflows}
+          countries={countries}
+          simulation={simulation}
+          namedApprovers={approvers}
+          draft={simulator.draft}
+          initialWorkflowId={simulator.workflowId}
+          onEditWorkflow={editFromSimulator}
+        />
+      )}
 
       {/* ─── Published Version History & Audit Modal ─── */}
       <Dialog
