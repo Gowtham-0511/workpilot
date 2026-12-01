@@ -54,3 +54,6 @@ skills-lock.json
 .taste-skill/*
 
 .playwright-mcp/
+# local logs and scratch files
+*.log
+*.tmp.*
