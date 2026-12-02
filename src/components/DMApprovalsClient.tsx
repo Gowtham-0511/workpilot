@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { withBasePath } from "@/lib/basePath";
 import {
   CheckCircle2,
   XCircle,
@@ -99,7 +100,7 @@ export default function DMApprovalsClient({
     setLoading(true);
     setMessage(null);
     try {
-      const res = await fetch(`/api/dm/approvals/${timesheetId}`, {
+      const res = await fetch(withBasePath(`/api/dm/approvals/${timesheetId}`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, comments, entryId }),
@@ -151,7 +152,7 @@ export default function DMApprovalsClient({
     let successCount = 0;
     try {
       for (const t of filteredPending) {
-        const res = await fetch(`/api/dm/approvals/${t.id}`, {
+        const res = await fetch(withBasePath(`/api/dm/approvals/${t.id}`), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "APPROVE" }),

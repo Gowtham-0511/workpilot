@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { withBasePath } from "@/lib/basePath";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -39,7 +40,7 @@ function UserAvatar({ displayName }: { displayName: string }) {
 
     const fetchProfilePhoto = async () => {
       try {
-        const response = await fetch("/api/user/photo");
+        const response = await fetch(withBasePath("/api/user/photo"));
         if (response.status === 200) {
           const blob = await response.blob();
           objectUrl = URL.createObjectURL(blob);

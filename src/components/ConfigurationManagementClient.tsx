@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition, useMemo, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { updateSystemSettings } from "../actions/admin";
 import {
   Building2,
@@ -413,13 +414,13 @@ export default function ConfigurationManagementClient({
                   Global settings provide defaults. When an employee is assigned to a specific country (e.g. India or United States), the localized <strong>Country Policy</strong> takes precedence for public holidays and weekly work hours.
                 </p>
                 <div className="pt-2">
-                  <a
+                  <Link
                     href="/dashboard/admin/countries"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
                   >
                     <span>Manage Country Policies</span>
                     <ArrowRight className="size-3" />
-                  </a>
+                  </Link>
                 </div>
               </div>
             </div>
@@ -992,13 +993,13 @@ export default function ConfigurationManagementClient({
                   All approval actions (Approve, Reject, Revoke, Delegate) are cryptographically timestamped and logged with user identity in the audit trail.
                 </p>
                 <div className="pt-2">
-                  <a
+                  <Link
                     href="/dashboard/admin/audit-logs"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
                   >
                     <span>Inspect Audit Logs</span>
                     <ArrowRight className="size-3" />
-                  </a>
+                  </Link>
                 </div>
               </div>
             </div>

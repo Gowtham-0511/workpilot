@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "../../../lib/auth";
 import { signOutAction } from "@/actions/auth-actions";
@@ -80,9 +81,9 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
               but your profile is only authorized for: <span className="font-bold capitalize">{rolesList.join(", ") || "no role"}</span>.
             </p>
             <div className="mt-4">
-              <a href="/dashboard" className="text-sm text-blue-400 underline hover:text-blue-300">
+              <Link href="/dashboard" className="text-sm text-blue-400 underline hover:text-blue-300">
                 Go to default Dashboard
-              </a>
+              </Link>
             </div>
           </div>
         ) : (
@@ -106,7 +107,7 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
                     }
                     const isActive = normalizeRole(ur.role.name) === normalizedTargetRole;
                     return (
-                      <a href={`/dashboard/${rSlug}`} key={ur.id} title={`Switch to ${ur.role.name} dashboard`}>
+                      <Link href={`/dashboard/${rSlug}`} key={ur.id} title={`Switch to ${ur.role.name} dashboard`}>
                         <span
                           className={`rounded-full px-3.5 py-1 text-xs font-semibold tracking-wide uppercase transition-all duration-200 cursor-pointer ${
                             isActive
@@ -116,7 +117,7 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
                         >
                           {ur.role.name}
                         </span>
-                      </a>
+                      </Link>
                     );
                   })}
                 </div>
