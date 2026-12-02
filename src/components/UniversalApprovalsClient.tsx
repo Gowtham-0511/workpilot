@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { withBasePath } from "@/lib/basePath";
 import {
   CheckCircle2,
   XCircle,
@@ -136,7 +137,7 @@ export default function UniversalApprovalsClient({
     setMessage(null);
     try {
       const commentToSend = customComment !== undefined ? customComment : comment;
-      const res = await fetch(`/api/approvals/${id}`, {
+      const res = await fetch(withBasePath(`/api/approvals/${id}`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, type, comments: commentToSend }),
@@ -169,7 +170,7 @@ export default function UniversalApprovalsClient({
       .map((a) => ({ id: a.id, type: a.type }));
 
     try {
-      const res = await fetch(`/api/approvals`, {
+      const res = await fetch(withBasePath(`/api/approvals`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ actionType: "BULK", action, items: itemsToProcess }),
