@@ -57,7 +57,15 @@ export type RoleKey =
   | "approvals"
   | "executive";
 
-export function getNavGroupsForUser(userRoles: { role: { name: string } }[]): NavGroup[] {
+export type NavContext = {
+  /** Server-resolved: the user has someone to approve for (see hasTimesheetApprovalDuties). */
+  hasApprovalDuties: boolean;
+};
+
+export function getNavGroupsForUser(
+  userRoles: { role: { name: string } }[],
+  { hasApprovalDuties }: NavContext,
+): NavGroup[] {
   const roleNames = userRoles.map((ur) => ur.role.name.toLowerCase().trim());
   const hasRole = (role: string) => roleNames.includes(role.toLowerCase());
 
@@ -98,7 +106,9 @@ export function getNavGroupsForUser(userRoles: { role: { name: string } }[]): Na
     hasRole("tmg") ||
     hasRole("approver");
 
-  if (!isApprover && !hasRole("admin")) {
+  // Users without an approver role can still be approvers through project leadership,
+  // direct reports, assigned requests, or delegation; only they get the inbox link.
+  if (!isApprover && !hasRole("admin") && hasApprovalDuties) {
     groups.push({ label: "Approvals", items: [{ name: "Pending Approvals", href: "/dashboard/approvals", icon: ClipboardList }] });
   }
 
