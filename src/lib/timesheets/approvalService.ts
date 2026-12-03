@@ -6,16 +6,29 @@ import { canAccessAction } from "../auth/actionPolicy";
 import { resolveEntryApprovers } from "./approvalPolicy";
 import { readApprovalCandidates, readApprovalHeader, type ApprovalDatabase } from "./approvalRepository";
 
-export async function requireTimesheetApprovalAccess() {
-  const user = await getCurrentUser();
-  if (!user) throw new Error("Unauthorized");
-  if (canAccessAction(user, "approvals")) return user;
-  const [project, reporting, request] = await Promise.all([
+type ApprovalPrincipal = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
+
+/**
+ * Whether the user currently has timesheet approval duties: an approver role, or a
+ * relationship that routes approvals to them (a project they lead, a direct report,
+ * an assigned pending request, or an active delegation from another approver).
+ * This is the single source of truth for both the server gate and the sidebar.
+ */
+export async function hasTimesheetApprovalDuties(user: ApprovalPrincipal, now: Date = new Date()): Promise<boolean> {
+  if (canAccessAction(user, "approvals")) return true;
+  const [project, reporting, request, delegation] = await Promise.all([
     prisma.project.findFirst({ where: { isActive: true, OR: [{ projectManagerId: user.id }, { deliveryManagerId: user.id }] }, select: { id: true } }),
     prisma.employeeReporting.findFirst({ where: { managerId: user.id, isActive: true }, select: { id: true } }),
     prisma.timesheetApproval.findFirst({ where: { approverId: user.id, isActive: true, status: "PENDING", entry: { isActive: true, approvalStatus: "PENDING", day: { timesheet: { isActive: true, status: { in: ["SUBMITTED", "PARTIALLY_APPROVED"] } } } } }, select: { id: true } }),
+    prisma.approvalDelegation.findFirst({ where: { delegateeId: user.id, isActive: true, fromDate: { lte: now }, toDate: { gte: now } }, select: { id: true } }),
   ]);
-  if (!project && !reporting && !request) throw new Error("Forbidden");
+  return Boolean(project || reporting || request || delegation);
+}
+
+export async function requireTimesheetApprovalAccess() {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Unauthorized");
+  if (!(await hasTimesheetApprovalDuties(user))) throw new Error("Forbidden");
   return user;
 }
 

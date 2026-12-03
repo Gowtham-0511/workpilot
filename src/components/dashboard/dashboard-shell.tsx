@@ -20,6 +20,8 @@ interface DashboardShellProps {
       name: string;
     };
   }[];
+  /** Resolved on the server with hasTimesheetApprovalDuties. */
+  hasApprovalDuties: boolean;
   children: React.ReactNode;
 }
 
@@ -104,6 +106,7 @@ export default function DashboardShell({
   roleKey,
   userDisplayName,
   userRoles,
+  hasApprovalDuties,
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
@@ -136,7 +139,7 @@ export default function DashboardShell({
   };
 
   // Compute navigation groups directly from the user's assigned roles
-  const navGroups = getNavGroupsForUser(userRoles);
+  const navGroups = getNavGroupsForUser(userRoles, { hasApprovalDuties });
 
   // Derive primary role display label
   const primaryRoleDisplay = userRoles.length > 0
