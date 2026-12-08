@@ -21,10 +21,12 @@ import type { BillingModelOption } from "@/lib/billing-models/rules";
 import { selectableBillingModels } from "@/lib/billing-models/rules";
 import { billingModelBadgeClass, billingModelOptionLabel } from "./billingModelStyles";
 import {
+  DELIVERY_MANAGER_REQUIRED_MESSAGE,
   DUPLICATE_PROJECT_NAME_MESSAGE,
   END_DATE_BEFORE_START_DATE_MESSAGE,
   findDuplicateProjectByName,
   isEndDateOnOrAfterStartDate,
+  PROJECT_MANAGER_REQUIRED_MESSAGE,
   projectFormSchema,
   type ProjectFormInput,
 } from "@/lib/projects/rules";
@@ -189,9 +191,9 @@ export default function ProjectManagementClient({
     control,
     setValue,
     trigger,
-    formState: { errors },
+    formState: { errors, touchedFields, isSubmitted },
   } = useForm<ProjectFormInput>({
-    mode: "onChange",
+    mode: "all",
     resolver: zodResolver(projectFormSchema),
     defaultValues: {
       approvalWorkflowId: workflowOptions.find(workflow => workflow.name === "Country-based project approvals")?.id ?? "",
@@ -201,8 +203,8 @@ export default function ProjectManagementClient({
       clientId: clients[0]?.id || "",
       offshoreLeadId: null,
       onsiteLeadId: null,
-      projectManagerId: null,
-      deliveryManagerId: null,
+      projectManagerId: "",
+      deliveryManagerId: "",
       billingModelId: defaultBillingModelId(clients[0]?.id || ""),
       startDate: new Date().toISOString().split("T")[0],
       endDate: "",
@@ -232,6 +234,18 @@ export default function ProjectManagementClient({
   const endDateError =
     errors.endDate?.message ??
     (hasInvalidDateRange ? END_DATE_BEFORE_START_DATE_MESSAGE : undefined);
+  const projectManagerError =
+    errors.projectManagerId?.message ??
+    ((editProjectId || touchedFields.projectManagerId || isSubmitted) &&
+    !formData.projectManagerId
+      ? PROJECT_MANAGER_REQUIRED_MESSAGE
+      : undefined);
+  const deliveryManagerError =
+    errors.deliveryManagerId?.message ??
+    ((editProjectId || touchedFields.deliveryManagerId || isSubmitted) &&
+    !formData.deliveryManagerId
+      ? DELIVERY_MANAGER_REQUIRED_MESSAGE
+      : undefined);
 
   // Active models, plus the edited project's current model even if finance has since deactivated it.
   const billingModelChoices = selectableBillingModels(
@@ -313,8 +327,8 @@ export default function ProjectManagementClient({
       clientId: clients[0]?.id || "",
       offshoreLeadId: null,
       onsiteLeadId: null,
-      projectManagerId: null,
-      deliveryManagerId: null,
+      projectManagerId: "",
+      deliveryManagerId: "",
       billingModelId: defaultBillingModelId(clients[0]?.id || ""),
       startDate: new Date().toISOString().split("T")[0],
       endDate: "",
@@ -340,8 +354,8 @@ export default function ProjectManagementClient({
       clientId: proj.clientId,
       offshoreLeadId: proj.offshoreLeadId ?? null,
       onsiteLeadId: proj.onsiteLeadId ?? null,
-      projectManagerId: proj.projectManagerId ?? null,
-      deliveryManagerId: proj.deliveryManagerId,
+      projectManagerId: proj.projectManagerId ?? "",
+      deliveryManagerId: proj.deliveryManagerId ?? "",
       billingModelId: proj.billingModelId,
       startDate: new Date(proj.startDate).toISOString().split("T")[0],
       endDate: proj.endDate
@@ -438,7 +452,8 @@ export default function ProjectManagementClient({
           name: proj.name,
           description: proj.description || undefined,
           clientId: proj.clientId,
-          deliveryManagerId: proj.deliveryManagerId || undefined,
+          projectManagerId: proj.projectManagerId ?? "",
+          deliveryManagerId: proj.deliveryManagerId ?? "",
           billingModelId: proj.billingModelId,
           startDate: proj.startDate,
           endDate: proj.endDate || undefined,
@@ -1594,19 +1609,29 @@ export default function ProjectManagementClient({
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleFormSubmit} className="space-y-5 pt-2">
+          <form onSubmit={handleFormSubmit} noValidate className="space-y-5 pt-2">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label className={FIELD_LABEL}>Project Code (Unique) *</label>
                 <input
                   type="text"
                   required
+                  aria-invalid={Boolean(errors.projectCode)}
                   {...register("projectCode")}
                   readOnly={!!editProjectId}
                   aria-describedby={editProjectId ? "project-code-help" : undefined}
                   placeholder="e.g. PRJ-ALPHA"
-                  className={INPUT_CLASS}
+                  className={
+                    errors.projectCode
+                      ? `${INPUT_CLASS} border-destructive focus-visible:border-destructive focus-visible:ring-destructive/40`
+                      : INPUT_CLASS
+                  }
                 />
+                {errors.projectCode && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-destructive">
+                    {errors.projectCode.message}
+                  </p>
+                )}
                 {editProjectId && <p id="project-code-help" className="mt-1 text-xs text-muted-foreground">Project code cannot be changed after creation.</p>}
               </div>
 
@@ -1708,13 +1733,23 @@ export default function ProjectManagementClient({
                   id="project-start-date"
                   type="date"
                   required
+                  aria-invalid={Boolean(errors.startDate)}
                   {...register("startDate", {
                     onChange: () => {
                       if (formData.endDate) void trigger("endDate");
                     },
                   })}
-                  className={INPUT_CLASS}
+                  className={
+                    errors.startDate
+                      ? `${INPUT_CLASS} border-destructive focus-visible:border-destructive focus-visible:ring-destructive/40`
+                      : INPUT_CLASS
+                  }
                 />
+                {errors.startDate && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-destructive">
+                    {errors.startDate.message}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -1755,17 +1790,47 @@ export default function ProjectManagementClient({
               <legend className="mb-3 text-sm font-semibold">Project leadership</legend>
               <div>
                 <label htmlFor="project-manager" className={FIELD_LABEL}>Project Manager *</label>
-                <select id="project-manager" {...register("projectManagerId")} required={!editProjectId} className={INPUT_CLASS}>
+                <select
+                  id="project-manager"
+                  required
+                  aria-invalid={Boolean(projectManagerError)}
+                  {...register("projectManagerId")}
+                  className={
+                    projectManagerError
+                      ? `${INPUT_CLASS} border-destructive focus-visible:border-destructive focus-visible:ring-destructive/40`
+                      : INPUT_CLASS
+                  }
+                >
                   <option value="">Select Project Manager</option>
                   {deliveryManagers.map(manager => <option key={manager.id} value={manager.id}>{manager.displayName} ({manager.email})</option>)}
                 </select>
+                {projectManagerError && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-destructive">
+                    {projectManagerError}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="delivery-manager" className={FIELD_LABEL}>Delivery Manager *</label>
-                <select id="delivery-manager" {...register("deliveryManagerId")} required={!editProjectId} className={INPUT_CLASS}>
+                <select
+                  id="delivery-manager"
+                  required
+                  aria-invalid={Boolean(deliveryManagerError)}
+                  {...register("deliveryManagerId")}
+                  className={
+                    deliveryManagerError
+                      ? `${INPUT_CLASS} border-destructive focus-visible:border-destructive focus-visible:ring-destructive/40`
+                      : INPUT_CLASS
+                  }
+                >
                   <option value="">Select Delivery Manager</option>
                   {deliveryManagers.map(manager => <option key={manager.id} value={manager.id}>{manager.displayName} ({manager.email})</option>)}
                 </select>
+                {deliveryManagerError && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-destructive">
+                    {deliveryManagerError}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="offshoreLead-project" className={FIELD_LABEL}>Offshore Lead</label>

@@ -1,14 +1,16 @@
 "use server";
 
 import {
+  DELIVERY_MANAGER_REQUIRED_MESSAGE,
   DUPLICATE_PROJECT_NAME_MESSAGE,
   END_DATE_BEFORE_START_DATE_MESSAGE,
   findDuplicateProjectByName,
   isEndDateOnOrAfterStartDate,
   normalizeProjectName,
+  PROJECT_MANAGER_REQUIRED_MESSAGE,
   projectLeadFields,
 } from "@/lib/projects/rules";
-import { auditProjectLeadChanges, validateProjectLeads } from "@/lib/projects/service";
+import { auditProjectLeadChanges, validateProjectLeads, validateProjectManagers } from "@/lib/projects/service";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
 import { setOrganizationReportingManager } from "../lib/users/service";
@@ -163,7 +165,18 @@ const ProjectValidation = z
       .pipe(z.string().min(2, "Project name must be at least 2 characters")),
     description: z.string().optional().nullable(),
     clientId: z.string().min(1, "Client selection is required"),
-    deliveryManagerId: z.string().optional().nullable(),
+    projectManagerId: z
+      .string({ message: PROJECT_MANAGER_REQUIRED_MESSAGE })
+      .nullable()
+      .optional()
+      .transform((value) => (value ?? "").trim())
+      .pipe(z.string().min(1, PROJECT_MANAGER_REQUIRED_MESSAGE)),
+    deliveryManagerId: z
+      .string({ message: DELIVERY_MANAGER_REQUIRED_MESSAGE })
+      .nullable()
+      .optional()
+      .transform((value) => (value ?? "").trim())
+      .pipe(z.string().min(1, DELIVERY_MANAGER_REQUIRED_MESSAGE)),
     billingModelId: billingModelIdSchema,
     startDate: z.string().refine((val) => !isNaN(Date.parse(val)), {
       message: "Invalid start date format",
@@ -1086,10 +1099,12 @@ export async function upsertProject(data: {
       };
     }
     const validatedProject = parsedProject.data;
+    await validateProjectManagers(validatedProject.projectManagerId, validatedProject.deliveryManagerId);
     await validateProjectLeads(validatedProject.offshoreLeadId, validatedProject.onsiteLeadId);
     const currentProject = data.id ? await prisma.project.findUniqueOrThrow({ where: { id: data.id } }) : null;
     await ensureBillingModelAssignable(validatedProject.billingModelId, currentProject?.billingModelId ?? null);
-    const dmId = data.deliveryManagerId === undefined ? currentProject?.deliveryManagerId ?? null : validatedProject.deliveryManagerId || null;
+    const dmId = validatedProject.deliveryManagerId;
+    const pmId = validatedProject.projectManagerId;
     // Members are staffed from the Allocations page and require a DM to act as
     // their reporting manager. Reject members on a project that has no DM.
     const incomingMembers = data.members ?? [];
@@ -1177,7 +1192,7 @@ export async function upsertProject(data: {
             deliveryManagerId: dmId,
             offshoreLeadId: validatedProject.offshoreLeadId,
             onsiteLeadId: validatedProject.onsiteLeadId,
-            projectManagerId: data.projectManagerId !== undefined ? data.projectManagerId : undefined,
+            projectManagerId: pmId,
             approvalWorkflowId: data.approvalWorkflowId !== undefined ? data.approvalWorkflowId : undefined,
             billingModelId: validatedProject.billingModelId,
             startDate: new Date(validatedProject.startDate),
@@ -1341,7 +1356,7 @@ export async function upsertProject(data: {
             deliveryManagerId: dmId,
             offshoreLeadId: validatedProject.offshoreLeadId,
             onsiteLeadId: validatedProject.onsiteLeadId,
-            projectManagerId: data.projectManagerId || null,
+            projectManagerId: pmId,
             approvalWorkflowId: data.approvalWorkflowId || null,
             billingModelId: validatedProject.billingModelId,
             startDate: new Date(validatedProject.startDate),

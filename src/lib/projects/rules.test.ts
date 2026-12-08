@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  DELIVERY_MANAGER_REQUIRED_MESSAGE,
   DUPLICATE_PROJECT_NAME_MESSAGE,
   END_DATE_BEFORE_START_DATE_MESSAGE,
   findDuplicateProjectByName,
   isEndDateOnOrAfterStartDate,
   normalizeProjectName,
+  PROJECT_MANAGER_REQUIRED_MESSAGE,
   projectFormSchema,
   projectNameKey,
 } from "./rules";
@@ -14,6 +16,8 @@ const baseProject = {
   projectCode: "PRJ-TEST",
   name: "Test Project",
   clientId: "client-1",
+  projectManagerId: "pm-1",
+  deliveryManagerId: "dm-1",
   billingModelId: "bm-1",
   startDate: "2026-12-10",
   status: "ACTIVE" as const,
@@ -101,4 +105,36 @@ test("findDuplicateProjectByName enforces uniqueness on Create and Edit while al
   const dupEdit = findDuplicateProjectByName(existing, " client   portal ", "proj-1");
   assert.equal(dupEdit?.id, "proj-2");
   assert.equal(DUPLICATE_PROJECT_NAME_MESSAGE, "A project with this name already exists");
+});
+
+test("projectFormSchema requires Project Manager and Delivery Manager on both Create and Edit", () => {
+  const missingPmCreate = projectFormSchema.safeParse({
+    ...baseProject,
+    projectManagerId: "",
+  });
+  assert.equal(missingPmCreate.success, false);
+  if (!missingPmCreate.success) {
+    assert.equal(
+      missingPmCreate.error.issues[0]?.message,
+      PROJECT_MANAGER_REQUIRED_MESSAGE
+    );
+  }
+
+  const missingDmEdit = projectFormSchema.safeParse({
+    ...baseProject,
+    id: "proj-123",
+    deliveryManagerId: "   ",
+  });
+  assert.equal(missingDmEdit.success, false);
+  if (!missingDmEdit.success) {
+    assert.equal(
+      missingDmEdit.error.issues[0]?.message,
+      DELIVERY_MANAGER_REQUIRED_MESSAGE
+    );
+  }
+
+  assert.equal(
+    projectFormSchema.safeParse({ ...baseProject, id: "proj-123" }).success,
+    true
+  );
 });

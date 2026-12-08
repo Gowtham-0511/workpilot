@@ -26,6 +26,10 @@ export const END_DATE_BEFORE_START_DATE_MESSAGE =
   "End date must be on or after start date.";
 export const DUPLICATE_PROJECT_NAME_MESSAGE =
   "A project with this name already exists";
+export const PROJECT_MANAGER_REQUIRED_MESSAGE =
+  "Project Manager is required.";
+export const DELIVERY_MANAGER_REQUIRED_MESSAGE =
+  "Delivery Manager is required.";
 
 export function normalizeProjectName(name: string): string {
   return name.normalize("NFKC").trim().replace(/\s+/gu, " ");
@@ -79,8 +83,14 @@ export const projectFormSchema = z
     description: z.string().optional(),
     clientId: z.string().min(1, "Client selection is required"),
     ...projectLeadFields,
-    projectManagerId: z.string().optional().nullable(),
-    deliveryManagerId: z.string().optional().nullable(),
+    projectManagerId: z
+      .string({ message: PROJECT_MANAGER_REQUIRED_MESSAGE })
+      .trim()
+      .min(1, PROJECT_MANAGER_REQUIRED_MESSAGE),
+    deliveryManagerId: z
+      .string({ message: DELIVERY_MANAGER_REQUIRED_MESSAGE })
+      .trim()
+      .min(1, DELIVERY_MANAGER_REQUIRED_MESSAGE),
     billingModelId: billingModelIdSchema,
     startDate: z.string().min(1, "Start date is required"),
     endDate: z.string().optional(),
