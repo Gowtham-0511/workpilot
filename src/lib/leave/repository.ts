@@ -5,7 +5,7 @@ export async function readLeaveCalendar(employeeId: string): Promise<LeaveCalend
   const employee = await prisma.user.findUniqueOrThrow({ where: { id: employeeId }, include: { country: { include: { policies: { where: { isActive: true } } } } } });
   const policy = employee.country.policies[0];
   const holidays = await prisma.holidayCalendar.findMany({ where: { countryId: employee.countryId, isActive: true }, select: { holidayDate: true } });
-  return { weekendDays: (policy?.weekendDays ?? "saturday,sunday").toLowerCase().split(",").map((day) => day.trim()), holidays: holidays.map((holiday) => holiday.holidayDate.toISOString().slice(0, 10)), joiningDate: dateKey(employee.joiningDate), exitDate: employee.exitDate ? dateKey(employee.exitDate) : null, workingHoursPerDay: Number(policy?.workingHoursPerDay ?? 8) };
+  return { weekendDays: (policy?.weekendDays ?? "saturday,sunday").toLowerCase().split(",").map((day) => day.trim()), holidays: holidays.map((holiday) => holiday.holidayDate.toISOString().slice(0, 10)), joiningDate: dateKey(employee.joiningDate), exitDate: employee.exitDate ? dateKey(employee.exitDate) : null, workingHoursPerDay: Number(policy?.workingHoursPerDay ?? 8), allowOvertime: Boolean(policy?.allowOvertime) };
 }
 
 export async function createTimeOffRequest(employeeId: string, value: LeaveFormValues, totalDays: number, calendar: LeaveCalendar) {

@@ -22,28 +22,82 @@ export const projectLeadFields = {
   onsiteLeadId: z.string().min(1).optional().nullable(),
 };
 
-export const projectFormSchema = z.object({
-  approvalWorkflowId: z.string().optional().nullable(),
-  id: z.string().optional(),
-  projectCode: z
-    .string()
-    .trim()
-    .min(2, "Project code must be at least 2 characters")
-    .toUpperCase(),
-  name: z.string().trim().min(2, "Project name must be at least 2 characters"),
-  description: z.string().optional(),
-  clientId: z.string().min(1, "Client selection is required"),
-  ...projectLeadFields,
-  projectManagerId: z.string().optional().nullable(),
-  deliveryManagerId: z.string().optional().nullable(),
-  billingModelId: billingModelIdSchema,
-  startDate: z.string().min(1, "Start date is required"),
-  endDate: z.string().optional(),
-  status: z.enum(PROJECT_STATUSES),
-  isActive: z.boolean(),
-  taskIds: z.array(z.string()).optional(),
-  includeDefaultTasks: z.boolean().optional(),
-});
+export const END_DATE_BEFORE_START_DATE_MESSAGE =
+  "End date must be on or after start date.";
+export const DUPLICATE_PROJECT_NAME_MESSAGE =
+  "A project with this name already exists";
+
+export function normalizeProjectName(name: string): string {
+  return name.normalize("NFKC").trim().replace(/\s+/gu, " ");
+}
+
+export function projectNameKey(name: string): string {
+  return normalizeProjectName(name).toLowerCase();
+}
+
+export function findDuplicateProjectByName<
+  T extends { id: string; name: string },
+>(
+  projects: readonly T[],
+  name: string,
+  excludeProjectId?: string | null
+): T | undefined {
+  const key = projectNameKey(name);
+  if (!key) return undefined;
+  return projects.find(
+    (project) =>
+      project.id !== excludeProjectId && projectNameKey(project.name) === key
+  );
+}
+
+export function isEndDateOnOrAfterStartDate(
+  startDate?: string | null,
+  endDate?: string | null
+): boolean {
+  const end = endDate?.trim();
+  const start = startDate?.trim();
+  if (!end || !start) return true;
+  const startMs = Date.parse(start);
+  const endMs = Date.parse(end);
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return true;
+  return endMs >= startMs;
+}
+
+export const projectFormSchema = z
+  .object({
+    approvalWorkflowId: z.string().optional().nullable(),
+    id: z.string().optional(),
+    projectCode: z
+      .string()
+      .trim()
+      .min(2, "Project code must be at least 2 characters")
+      .toUpperCase(),
+    name: z
+      .string()
+      .transform(normalizeProjectName)
+      .pipe(z.string().min(2, "Project name must be at least 2 characters")),
+    description: z.string().optional(),
+    clientId: z.string().min(1, "Client selection is required"),
+    ...projectLeadFields,
+    projectManagerId: z.string().optional().nullable(),
+    deliveryManagerId: z.string().optional().nullable(),
+    billingModelId: billingModelIdSchema,
+    startDate: z.string().min(1, "Start date is required"),
+    endDate: z.string().optional(),
+    status: z.enum(PROJECT_STATUSES),
+    isActive: z.boolean(),
+    taskIds: z.array(z.string()).optional(),
+    includeDefaultTasks: z.boolean().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (!isEndDateOnOrAfterStartDate(value.startDate, value.endDate)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["endDate"],
+        message: END_DATE_BEFORE_START_DATE_MESSAGE,
+      });
+    }
+  });
 
 export type ProjectFormInput = z.infer<typeof projectFormSchema>;
 

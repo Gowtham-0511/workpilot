@@ -20,7 +20,14 @@ import type {
 import type { BillingModelOption } from "@/lib/billing-models/rules";
 import { selectableBillingModels } from "@/lib/billing-models/rules";
 import { billingModelBadgeClass, billingModelOptionLabel } from "./billingModelStyles";
-import { projectFormSchema, type ProjectFormInput } from "@/lib/projects/rules";
+import {
+  DUPLICATE_PROJECT_NAME_MESSAGE,
+  END_DATE_BEFORE_START_DATE_MESSAGE,
+  findDuplicateProjectByName,
+  isEndDateOnOrAfterStartDate,
+  projectFormSchema,
+  type ProjectFormInput,
+} from "@/lib/projects/rules";
 import { upsertProject } from "@/actions/admin";
 import { csvCell } from "@/lib/reports/analytics";
 import { Button } from "@/components/ui/button";
@@ -181,7 +188,10 @@ export default function ProjectManagementClient({
     reset,
     control,
     setValue,
+    trigger,
+    formState: { errors },
   } = useForm<ProjectFormInput>({
+    mode: "onChange",
     resolver: zodResolver(projectFormSchema),
     defaultValues: {
       approvalWorkflowId: workflowOptions.find(workflow => workflow.name === "Country-based project approvals")?.id ?? "",
@@ -208,6 +218,20 @@ export default function ProjectManagementClient({
   });
 
   const formData = useWatch({ control }) as ProjectFormInput;
+  const duplicateNameProject = useMemo(
+    () => findDuplicateProjectByName(projects, formData.name ?? "", editProjectId),
+    [projects, formData.name, editProjectId]
+  );
+  const projectNameError =
+    errors.name?.message ??
+    (duplicateNameProject ? DUPLICATE_PROJECT_NAME_MESSAGE : undefined);
+  const hasInvalidDateRange = !isEndDateOnOrAfterStartDate(
+    formData.startDate,
+    formData.endDate
+  );
+  const endDateError =
+    errors.endDate?.message ??
+    (hasInvalidDateRange ? END_DATE_BEFORE_START_DATE_MESSAGE : undefined);
 
   // Active models, plus the edited project's current model even if finance has since deactivated it.
   const billingModelChoices = selectableBillingModels(
@@ -340,6 +364,14 @@ export default function ProjectManagementClient({
   /* ------------------------------------------------------------------ */
 
   const handleFormSubmit = submitForm(async (values) => {
+    if (findDuplicateProjectByName(projects, values.name, editProjectId)) {
+      setErrorMsg(DUPLICATE_PROJECT_NAME_MESSAGE);
+      return;
+    }
+    if (!isEndDateOnOrAfterStartDate(values.startDate, values.endDate)) {
+      setErrorMsg(END_DATE_BEFORE_START_DATE_MESSAGE);
+      return;
+    }
     if (!await customForm.trigger()) return;
     setErrorMsg("");
     setSuccessMsg("");
@@ -1579,14 +1611,25 @@ export default function ProjectManagementClient({
               </div>
 
               <div>
-                <label className={FIELD_LABEL}>Project Name *</label>
+                <label htmlFor="project-name" className={FIELD_LABEL}>Project Name *</label>
                 <input
+                  id="project-name"
                   type="text"
                   required
+                  aria-invalid={Boolean(projectNameError)}
                   {...register("name")}
                   placeholder="e.g. Workforce Enterprise Migration"
-                  className={INPUT_CLASS}
+                  className={
+                    projectNameError
+                      ? `${INPUT_CLASS} border-destructive focus-visible:border-destructive focus-visible:ring-destructive/40`
+                      : INPUT_CLASS
+                  }
                 />
+                {projectNameError && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-destructive">
+                    {projectNameError}
+                  </p>
+                )}
               </div>
 
               <div className="sm:col-span-2">
@@ -1660,13 +1703,39 @@ export default function ProjectManagementClient({
               </div>
 
               <div>
-                <label className={FIELD_LABEL}>Start Date *</label>
-                <input type="date" required {...register("startDate")} className={INPUT_CLASS} />
+                <label htmlFor="project-start-date" className={FIELD_LABEL}>Start Date *</label>
+                <input
+                  id="project-start-date"
+                  type="date"
+                  required
+                  {...register("startDate", {
+                    onChange: () => {
+                      if (formData.endDate) void trigger("endDate");
+                    },
+                  })}
+                  className={INPUT_CLASS}
+                />
               </div>
 
               <div>
-                <label className={FIELD_LABEL}>Target End Date (Optional)</label>
-                <input type="date" {...register("endDate")} className={INPUT_CLASS} />
+                <label htmlFor="project-end-date" className={FIELD_LABEL}>Target End Date (Optional)</label>
+                <input
+                  id="project-end-date"
+                  type="date"
+                  min={formData.startDate || undefined}
+                  aria-invalid={Boolean(endDateError)}
+                  {...register("endDate")}
+                  className={
+                    endDateError
+                      ? `${INPUT_CLASS} border-destructive focus-visible:border-destructive focus-visible:ring-destructive/40`
+                      : INPUT_CLASS
+                  }
+                />
+                {endDateError && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-destructive">
+                    {endDateError}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -1858,7 +1927,7 @@ export default function ProjectManagementClient({
               </Button>
               <Button
                 type="submit"
-                disabled={isPending}
+                disabled={isPending || hasInvalidDateRange || Boolean(duplicateNameProject)}
                 className="gap-1.5 bg-primary font-semibold"
               >
                 {isPending && <Loader2 className="size-3.5 animate-spin" />}

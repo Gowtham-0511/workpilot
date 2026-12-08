@@ -1,6 +1,13 @@
 "use server";
 
-import { projectLeadFields } from "@/lib/projects/rules";
+import {
+  DUPLICATE_PROJECT_NAME_MESSAGE,
+  END_DATE_BEFORE_START_DATE_MESSAGE,
+  findDuplicateProjectByName,
+  isEndDateOnOrAfterStartDate,
+  normalizeProjectName,
+  projectLeadFields,
+} from "@/lib/projects/rules";
 import { auditProjectLeadChanges, validateProjectLeads } from "@/lib/projects/service";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
@@ -119,36 +126,67 @@ const ClientValidation = z.object({
   customFields: z.unknown().optional(),
 });
 
-const ProjectMemberValidation = z.object({
-  id: z.string().optional(),
-  userId: z.string().min(1, "Member selection is required"),
-  projectRoleId: z.string().min(1, "Project Role is required"),
-  startDate: z.string().refine((val) => !isNaN(Date.parse(val)), {
-    message: "Invalid start date format",
-  }),
-  endDate: z.string().optional().nullable().refine((val) => !val || !isNaN(Date.parse(val)), {
-    message: "Invalid end date format",
-  }),
-  isActive: z.boolean(),
-});
+const ProjectMemberValidation = z
+  .object({
+    id: z.string().optional(),
+    userId: z.string().min(1, "Member selection is required"),
+    projectRoleId: z.string().min(1, "Project Role is required"),
+    startDate: z.string().refine((val) => !isNaN(Date.parse(val)), {
+      message: "Invalid start date format",
+    }),
+    endDate: z
+      .string()
+      .optional()
+      .nullable()
+      .refine((val) => !val || !isNaN(Date.parse(val)), {
+        message: "Invalid end date format",
+      }),
+    isActive: z.boolean(),
+  })
+  .superRefine((value, ctx) => {
+    if (!isEndDateOnOrAfterStartDate(value.startDate, value.endDate)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["endDate"],
+        message: END_DATE_BEFORE_START_DATE_MESSAGE,
+      });
+    }
+  });
 
-const ProjectValidation = z.object({
-  ...projectLeadFields,
-  projectCode: z.string().min(2, "Project code must be at least 2 characters").toUpperCase(),
-  name: z.string().min(2, "Project name must be at least 2 characters"),
-  description: z.string().optional().nullable(),
-  clientId: z.string().min(1, "Client selection is required"),
-  deliveryManagerId: z.string().optional().nullable(),
-  billingModelId: billingModelIdSchema,
-  startDate: z.string().refine((val) => !isNaN(Date.parse(val)), {
-    message: "Invalid start date format",
-  }),
-  endDate: z.string().optional().nullable().refine((val) => !val || !isNaN(Date.parse(val)), {
-    message: "Invalid end date format",
-  }),
-  status: z.enum(["DRAFT", "PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"]),
-  isActive: z.boolean(),
-});
+const ProjectValidation = z
+  .object({
+    ...projectLeadFields,
+    projectCode: z.string().min(2, "Project code must be at least 2 characters").toUpperCase(),
+    name: z
+      .string()
+      .transform(normalizeProjectName)
+      .pipe(z.string().min(2, "Project name must be at least 2 characters")),
+    description: z.string().optional().nullable(),
+    clientId: z.string().min(1, "Client selection is required"),
+    deliveryManagerId: z.string().optional().nullable(),
+    billingModelId: billingModelIdSchema,
+    startDate: z.string().refine((val) => !isNaN(Date.parse(val)), {
+      message: "Invalid start date format",
+    }),
+    endDate: z
+      .string()
+      .optional()
+      .nullable()
+      .refine((val) => !val || !isNaN(Date.parse(val)), {
+        message: "Invalid end date format",
+      }),
+    status: z.enum(["DRAFT", "PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"]),
+    isActive: z.boolean(),
+  })
+  .superRefine((value, ctx) => {
+    if (!isEndDateOnOrAfterStartDate(value.startDate, value.endDate)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["endDate"],
+        message: END_DATE_BEFORE_START_DATE_MESSAGE,
+      });
+    }
+  });
 
 // ----------------------------------------------------
 // USER ACTIONS
@@ -1039,7 +1077,15 @@ export async function upsertProject(data: {
   try {
     const actor = await requireActionAccess("finance");
 
-    const validatedProject = ProjectValidation.parse(data);
+    const parsedProject = ProjectValidation.safeParse(data);
+    if (!parsedProject.success) {
+      return {
+        success: false,
+        status: 400 as const,
+        error: parsedProject.error.issues[0]?.message || "Validation failed",
+      };
+    }
+    const validatedProject = parsedProject.data;
     await validateProjectLeads(validatedProject.offshoreLeadId, validatedProject.onsiteLeadId);
     const currentProject = data.id ? await prisma.project.findUniqueOrThrow({ where: { id: data.id } }) : null;
     await ensureBillingModelAssignable(validatedProject.billingModelId, currentProject?.billingModelId ?? null);
@@ -1061,12 +1107,33 @@ export async function upsertProject(data: {
       where: { projectCode: validatedProject.projectCode },
     });
     if (existing && existing.id !== data.id) {
-      return { success: false, error: `Project code '${validatedProject.projectCode}' already exists.` };
+      return {
+        success: false,
+        status: 400 as const,
+        error: `Project code '${validatedProject.projectCode}' already exists.`,
+      };
+    }
+
+    const existingProjects = await prisma.project.findMany({
+      select: { id: true, name: true },
+    });
+    if (findDuplicateProjectByName(existingProjects, validatedProject.name, data.id)) {
+      return {
+        success: false,
+        status: 400 as const,
+        error: DUPLICATE_PROJECT_NAME_MESSAGE,
+      };
     }
 
     let project;
     if (data.id) {
       project = await prisma.$transaction(async (tx) => {
+        const txProjects = await tx.project.findMany({
+          select: { id: true, name: true },
+        });
+        if (findDuplicateProjectByName(txProjects, validatedProject.name, data.id)) {
+          throw new Error(DUPLICATE_PROJECT_NAME_MESSAGE);
+        }
         const oldProject = await tx.project.findUnique({
           where: { id: data.id },
           select: { deliveryManagerId: true, offshoreLeadId: true, onsiteLeadId: true },
@@ -1258,6 +1325,13 @@ export async function upsertProject(data: {
       });
     } else {
       project = await prisma.$transaction(async (tx) => {
+        const txProjects = await tx.project.findMany({
+          select: { id: true, name: true },
+        });
+        if (findDuplicateProjectByName(txProjects, validatedProject.name)) {
+          throw new Error(DUPLICATE_PROJECT_NAME_MESSAGE);
+        }
+
         const createdProject = await tx.project.create({
           data: {
             projectCode: validatedProject.projectCode,
@@ -1338,7 +1412,18 @@ export async function upsertProject(data: {
   } catch (error: unknown) {
     console.error("upsertProject error:", error);
     if (error instanceof z.ZodError) {
-      return { success: false, error: error.issues[0]?.message || "Validation failed" };
+      return {
+        success: false,
+        status: 400 as const,
+        error: error.issues[0]?.message || "Validation failed",
+      };
+    }
+    if (error instanceof Error && error.message === DUPLICATE_PROJECT_NAME_MESSAGE) {
+      return {
+        success: false,
+        status: 400 as const,
+        error: DUPLICATE_PROJECT_NAME_MESSAGE,
+      };
     }
     return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }

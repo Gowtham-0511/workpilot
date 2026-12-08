@@ -33,7 +33,15 @@ import {
   type ActivityChoice,
 } from "../lib/ai/timesheetPlanning";
 import { getSystemSetting, getTimesheetStartDate } from "@/lib/settings";
-import { calculateDayHours, formatLocalDate, getWeekBoundaries } from "../lib/timesheets/calendar";
+import {
+  calculateDayHours,
+  formatLocalDate,
+  formatTimesheetActionError,
+  getWeekBoundaries,
+  roundHours,
+  validateDayWorkHours,
+  validateWeeklySubmission,
+} from "../lib/timesheets/calendar";
 import { coverageForDate, isWeekOff, leaveDescription, WEEK_OFF_CODE_PREFIX } from "../lib/leave/rules";
 import { readActiveLeave, readLeaveCalendar } from "../lib/leave/repository";
 import { bookTimeOff } from "../lib/leave/service";
@@ -76,7 +84,11 @@ const TimesheetEntrySchema = z.object({
   projectId: z.string().min(1, "Project is required"),
   projectActivityId: z.string().min(1, "Activity is required"),
   billingType: z.enum(["BILLABLE", "NON_BILLABLE"]),
-  hours: z.number().min(0).max(24),
+  hours: z
+    .number({ message: "Hours must be a valid number" })
+    .finite("Hours must be a valid number")
+    .min(0, "Hours cannot be negative")
+    .max(24, "A single entry cannot exceed 24 hours"),
   description: z.string().min(1, "Description is required"),
   workLocationId: z.string().min(1, "Location is required"),
   shiftId: z.string().min(1, "Shift is required"),
@@ -536,7 +548,6 @@ export async function getTimesheetForWeek(
     if (employeeId !== authorizedUser.id) await requireActionAccess("approvals");
 
     const baseDate = weekStartStr ? new Date(weekStartStr) : new Date();
-    const { weekStart, weekEnd } = getWeekBoundaries(baseDate);
 
     // Get employee + country policy
     const employee = await prisma.user.findUnique({
@@ -553,17 +564,22 @@ export async function getTimesheetForWeek(
     }
 
     const policy = employee.country.policies[0];
+    const { weekStart, weekEnd } = getWeekBoundaries(baseDate, policy?.weekStart);
     const weeklyHours = policy ? Number(policy.weeklyHours) : 40;
     const workingHoursPerDay = policy ? Number(policy.workingHoursPerDay) : 8;
+    const allowOvertime = Boolean(policy?.allowOvertime);
     const weekendDaysStr = policy?.weekendDays || "saturday,sunday";
     const weekendDays = weekendDaysStr.toLowerCase().split(",").map((d) => d.trim());
 
-    // Holidays for this week
+    // Holidays for this week (pad query by +-1 day to handle UTC-stored holiday dates across timezones)
     const holidays = await prisma.holidayCalendar.findMany({
       where: {
         countryId: employee.countryId,
         isActive: true,
-        holidayDate: { gte: weekStart, lte: weekEnd },
+        holidayDate: {
+          gte: new Date(weekStart.getTime() - 86400000),
+          lte: new Date(weekEnd.getTime() + 86400000),
+        },
       },
     });
 
@@ -1137,8 +1153,8 @@ export async function getTimesheetForWeek(
           id: header.id,
           weekStart: header.weekStart.toISOString(),
           weekEnd: header.weekEnd.toISOString(),
-          expectedHours: Number(header.expectedHours),
-          submittedHours: totalLoggedHours,
+          expectedHours: roundHours(Number(header.expectedHours)),
+          submittedHours: roundHours(totalLoggedHours),
           status: isOverdue ? "OVERDUE" : header.status,
           submittedAt: header.submittedAt?.toISOString() || null,
         },
@@ -1146,18 +1162,22 @@ export async function getTimesheetForWeek(
         timeline,
         days: header.days.map((d) => {
           const dateStr = formatLocalDate(d.workDate);
+          const isWeekend = weekendDays.includes(
+            d.workDate.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase()
+          );
           const isPreJoin = joiningDateStr ? dateStr < joiningDateStr : false;
           const isPostExit = exitDateStr ? dateStr > exitDateStr : false;
           const isBeforeAppStart = timesheetStartDateStr ? dateStr < timesheetStartDateStr : false;
           return {
             id: d.id,
             workDate: d.workDate.toISOString(),
-            expectedHours: Number(d.expectedHours),
-            loggedHours: Number(d.loggedHours),
+            expectedHours: roundHours(Number(d.expectedHours)),
+            loggedHours: roundHours(Number(d.loggedHours)),
             isHoliday: d.isHoliday,
             isLeave: d.isLeave,
+            isWeekend,
             isRestDay: coverageForDate(d.workDate, approvedLeaves).isRestDay,
-            leaveHours: calculateDayHours({ isOutOfEmployment: isPreJoin || isPostExit || isBeforeAppStart, isWeekend: weekendDays.includes(d.workDate.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase()), isHoliday: d.isHoliday, isLeave: d.isLeave, workingHoursPerDay, ...coverageForDate(d.workDate, approvedLeaves) }).leaveHours,
+            leaveHours: calculateDayHours({ isOutOfEmployment: isPreJoin || isPostExit || isBeforeAppStart, isWeekend, isHoliday: d.isHoliday, isLeave: d.isLeave, workingHoursPerDay, ...coverageForDate(d.workDate, approvedLeaves) }).leaveHours,
             holidayName: d.holidayName,
             isPreJoin,
             isPostExit,
@@ -1206,6 +1226,7 @@ export async function getTimesheetForWeek(
         isBench,
         weeklyHours,
         workingHoursPerDay,
+        allowOvertime,
         weekendDays,
         joiningDate: employee.joiningDate ? employee.joiningDate.toISOString() : null,
         exitDate: employee.exitDate ? employee.exitDate.toISOString() : null,
@@ -1276,16 +1297,30 @@ export async function saveTimesheetDraft(formData: unknown) {
     const activeLeaves = await readActiveLeave(header.employeeId, header.weekStart, header.weekEnd);
     const allDayIds = allDays.map((d) => d.id);
     if (entries.some((entry) => !allDayIds.includes(entry.dayId))) return { success: false, error: "An entry does not belong to this timesheet." };
+    const allowOvertime = Boolean(calendar.allowOvertime);
     const calculatedDays = new Map(allDays.map((day) => {
       const key = formatLocalDate(day.workDate);
       const coverage = coverageForDate(day.workDate, activeLeaves);
       const isWeekend = calendar.weekendDays.includes(day.workDate.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase());
       const entryHours = entries.filter((entry) => entry.dayId === day.id).reduce((sum, entry) => sum + entry.hours, 0);
       const isOutOfEmployment = key < calendar.joiningDate || !!(calendar.exitDate && key > calendar.exitDate) || !!(timesheetStartDate && key < formatLocalDate(timesheetStartDate));
-      const calculated = calculateDayHours({ ...coverage, isOutOfEmployment, isWeekend, isHoliday: calendar.holidays.includes(key), isLeave: coverage.leaveFraction > 0, workingHoursPerDay: calendar.workingHoursPerDay, entryHours });
-      return [day.id, { ...calculated, entryHours, limit: calculated.workCapacity }];
+      const calculated = calculateDayHours({ ...coverage, isOutOfEmployment, isWeekend, isHoliday: calendar.holidays.includes(key), isLeave: coverage.leaveFraction > 0, workingHoursPerDay: calendar.workingHoursPerDay, entryHours, allowOvertime });
+      const validation = validateDayWorkHours({
+        entryHours,
+        workingHoursPerDay: calendar.workingHoursPerDay,
+        leaveHours: calculated.leaveHours,
+        allowOvertime,
+        isBlocked: calculated.workCapacity === 0,
+      });
+      return [day.id, { ...calculated, key, entryHours, limit: calculated.workCapacity, validation }];
     }));
-    if ([...calculatedDays.values()].some((day) => day.entryHours > day.limit)) return { success: false, error: "Logged work exceeds the hours available after time off. A half day allows half your normal daily work hours." };
+    const invalidDay = [...calculatedDays.values()].find((day) => !day.validation.valid);
+    if (invalidDay) {
+      return {
+        success: false,
+        error: `${invalidDay.key}: ${invalidDay.validation.errorMessage}`,
+      };
+    }
 
     await prisma.$transaction(async (tx) => {
       await validateTaskAssignments(tx, entries);
@@ -1320,9 +1355,11 @@ export async function saveTimesheetDraft(formData: unknown) {
       let totalExpected = 0;
       for (const day of allDays) {
         const calculated = calculatedDays.get(day.id)!;
-        totalSubmitted += calculated.loggedHours;
-        totalExpected += calculated.expectedHours;
-        await tx.timesheetDay.update({ where: { id: day.id }, data: { loggedHours: calculated.loggedHours, expectedHours: calculated.expectedHours } });
+        const dayLogged = roundHours(calculated.loggedHours);
+        const dayExpected = roundHours(calculated.expectedHours);
+        totalSubmitted = roundHours(totalSubmitted + dayLogged);
+        totalExpected = roundHours(totalExpected + dayExpected);
+        await tx.timesheetDay.update({ where: { id: day.id }, data: { loggedHours: dayLogged, expectedHours: dayExpected } });
       }
       await tx.timesheetHeader.update({ where: { id: timesheetHeaderId }, data: { submittedHours: totalSubmitted, expectedHours: totalExpected } });
     });
@@ -1331,7 +1368,7 @@ export async function saveTimesheetDraft(formData: unknown) {
     return { success: true };
   } catch (error) {
     console.error("saveTimesheetDraft error:", error);
-    return { success: false, error: "Failed to save draft" };
+    return { success: false, error: formatTimesheetActionError(error, "Failed to save draft") };
   }
 }
 
@@ -1386,17 +1423,45 @@ export async function submitTimesheet(timesheetHeaderId: string) {
 
     const calendar = await readLeaveCalendar(header.employeeId);
     const activeLeaves = await readActiveLeave(header.employeeId, header.weekStart, header.weekEnd);
-    let totalLogged = 0;
-    for (const day of header.days) {
-      const key = formatLocalDate(day.workDate);
-      const coverage = coverageForDate(day.workDate, activeLeaves);
-      const workHours = day.entries.reduce((sum, entry) => sum + Number(entry.hours), 0);
-      const outside = key < calendar.joiningDate || !!(calendar.exitDate && key > calendar.exitDate) || !!(timesheetStartDate && key < formatLocalDate(timesheetStartDate));
-      const calculated = calculateDayHours({ ...coverage, isOutOfEmployment: outside, isWeekend: calendar.weekendDays.includes(day.workDate.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase()), isHoliday: calendar.holidays.includes(key), isLeave: coverage.leaveFraction > 0, workingHoursPerDay: calendar.workingHoursPerDay, entryHours: workHours });
-      const available = calculated.workCapacity;
-      if (workHours > available || workHours < calculated.expectedHours) return { success: false, error: `${key}: log ${calculated.expectedHours}–${available} work hours after accounting for time off.` };
-      totalLogged += calculated.loggedHours;
+    const allowOvertime = Boolean(calendar.allowOvertime);
+    const weeklySubmission = validateWeeklySubmission(
+      header.days.map((day) => {
+        const key = formatLocalDate(day.workDate);
+        const coverage = coverageForDate(day.workDate, activeLeaves);
+        const workHours = roundHours(day.entries.reduce((sum, entry) => sum + Number(entry.hours), 0));
+        const outside =
+          key < calendar.joiningDate ||
+          !!(calendar.exitDate && key > calendar.exitDate) ||
+          !!(timesheetStartDate && key < formatLocalDate(timesheetStartDate));
+        const isWeekend = calendar.weekendDays.includes(
+          day.workDate.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase()
+        );
+        const calculated = calculateDayHours({
+          ...coverage,
+          isOutOfEmployment: outside,
+          isWeekend,
+          isHoliday: calendar.holidays.includes(key),
+          isLeave: coverage.leaveFraction > 0,
+          workingHoursPerDay: calendar.workingHoursPerDay,
+          entryHours: workHours,
+          allowOvertime,
+        });
+        return {
+          dateKey: key,
+          workHours,
+          workingHoursPerDay: calendar.workingHoursPerDay,
+          expectedHours: calculated.expectedHours,
+          loggedHours: calculated.loggedHours,
+          leaveHours: calculated.leaveHours,
+          workCapacity: calculated.workCapacity,
+          allowOvertime,
+        };
+      })
+    );
+    if (!weeklySubmission.valid) {
+      return { success: false, error: weeklySubmission.error || "Timesheet does not meet weekly requirements." };
     }
+    const totalLogged = weeklySubmission.totalLoggedHours;
 
     const allEntries = header.days.flatMap(day => day.entries);
     await validateTaskAssignments(prisma, allEntries.map(entry => ({ ...entry, hours: Number(entry.hours) })));
@@ -1409,7 +1474,7 @@ export async function submitTimesheet(timesheetHeaderId: string) {
     return { success: true };
   } catch (error) {
     console.error("submitTimesheet error:", error);
-    return { success: false, error: error instanceof Error ? error.message : "Failed to submit timesheet" };
+    return { success: false, error: formatTimesheetActionError(error, "Failed to submit timesheet") };
   }
 }
 
@@ -1919,7 +1984,9 @@ export async function copyPreviousWeekTimesheet(formData: unknown) {
             (currentDay.isLeave && Number(currentDay.expectedHours) === 0);
 
           if (!isBlocked) {
-            row.dayHours[dayIndex] = Math.min(Number(entry.hours) || 0, Number(currentDay.expectedHours));
+            const allowOvertime = Boolean(currentHeader.employee.country.policies[0]?.allowOvertime);
+            const maxCopyHours = allowOvertime ? 24 : Number(currentDay.expectedHours);
+            row.dayHours[dayIndex] = Math.min(Number(entry.hours) || 0, maxCopyHours);
             row.dayNotes[dayIndex] = entry.description || "";
           }
         }

@@ -119,10 +119,13 @@ export async function resolveSubmissionRoute(
     let route: ApprovalRoute;
     let versionId: string | null = null;
     if (workflowId) {
-      const workflow = await tx.projectApprovalWorkflow.findUniqueOrThrow({ where: { id: workflowId }, include: { versions: { orderBy: { version: "desc" }, take: 1 } } });
+      const workflow = await tx.projectApprovalWorkflow.findUnique({ where: { id: workflowId }, include: { versions: { orderBy: { version: "desc" }, take: 1 } } });
+      if (!workflow) throw new Error("The assigned approval workflow could not be found. Ask Finance to update the project's approval workflow.");
       const version = workflow.versions[0];
       if (!workflow.isActive || !version) throw new Error("The selected approval workflow is inactive. Ask Finance to select an active workflow.");
-      const resolved = resolveWorkflowRoute(employeeId, countryCode, project, managerId, countryRulesSchema.parse(version.rules));
+      const parsedRules = countryRulesSchema.safeParse(version.rules);
+      if (!parsedRules.success) throw new Error("The assigned approval workflow configuration is invalid. Ask Finance to review the workflow.");
+      const resolved = resolveWorkflowRoute(employeeId, countryCode, project, managerId, parsedRules.data);
       route = { ...resolved, countryCode: countryCode, workflowName: workflow.name, version: version.version };
       versionId = version.id;
     } else {

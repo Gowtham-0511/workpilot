@@ -1,7 +1,14 @@
 "use client";
 
-import { useState, useTransition, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useTransition, useEffect, useMemo, useRef } from "react";
 import { cn } from "@/lib/utils";
+import {
+  hasMetExpectedHours,
+  MAX_HOURS_PER_DAY,
+  roundHours,
+  sanitizeHoursInput,
+  validateDayWorkHours,
+} from "@/lib/timesheets/calendar";
 import {
   saveTimesheetDraft,
   submitTimesheet,
@@ -87,6 +94,7 @@ interface TimesheetDay {
   loggedHours: number;
   isHoliday: boolean;
   isLeave: boolean;
+  isWeekend?: boolean;
   leaveHours?: number;
   isRestDay?: boolean;
   holidayName: string | null;
@@ -184,6 +192,7 @@ interface WeeklyTimesheetClientProps {
   isBench: boolean;
   weeklyHours: number;
   workingHoursPerDay: number;
+  allowOvertime?: boolean;
   weekendDays: string[];
   employeeId: string;
   leaveTypes: LeaveTypeOption[];
@@ -238,6 +247,59 @@ function statusStyle(status: string) {
     default:
       return "bg-muted text-muted-foreground border border-border";
   }
+}
+
+function getDayColumnMeta(day: TimesheetDay, weekendDays: string[]) {
+  const dayName = new Date(day.workDate)
+    .toLocaleDateString("en-US", { weekday: "long" })
+    .toLowerCase();
+  const isWeekend = day.isWeekend ?? weekendDays.includes(dayName);
+  const isPreJoin = Boolean(day.isPreJoin);
+  const isPostExit = Boolean(day.isPostExit);
+  const isBeforeAppStart = Boolean(day.isBeforeAppStart);
+  const isRestDay = Boolean(day.isRestDay);
+  const isFullLeave = Boolean(day.isLeave && !isRestDay && day.expectedHours === 0);
+  const isHalfDayLeave = Boolean(day.isLeave && !isRestDay && day.expectedHours > 0);
+  const isWeekOff = isRestDay || isWeekend;
+  const isBlocked =
+    isRestDay || isFullLeave || isPreJoin || isPostExit || isBeforeAppStart;
+
+  let headerBg = "";
+  let cellBg = "";
+  let footerBg = "";
+
+  if (isPreJoin || isPostExit || isBeforeAppStart) {
+    headerBg = "bg-muted/80 text-muted-foreground";
+    cellBg = "bg-muted/70 opacity-60";
+    footerBg = "bg-muted/80";
+  } else if (isRestDay || isFullLeave) {
+    headerBg = "bg-muted/90 text-muted-foreground";
+    cellBg = "bg-muted/75 opacity-70";
+    footerBg = "bg-muted/85";
+  } else if (day.isHoliday) {
+    headerBg = "bg-warning/15";
+    cellBg = "bg-warning/[0.08]";
+    footerBg = "bg-warning/12";
+  } else if (isWeekend) {
+    headerBg = "bg-muted/90 text-muted-foreground";
+    cellBg = "bg-muted/65";
+    footerBg = "bg-muted/80";
+  }
+
+  return {
+    isWeekend,
+    isPreJoin,
+    isPostExit,
+    isBeforeAppStart,
+    isRestDay,
+    isFullLeave,
+    isHalfDayLeave,
+    isWeekOff,
+    isBlocked,
+    headerBg,
+    cellBg,
+    footerBg,
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -336,6 +398,7 @@ export default function WeeklyTimesheetClient({
   isBench,
   weeklyHours,
   workingHoursPerDay,
+  allowOvertime: initialAllowOvertime = false,
   weekendDays,
   employeeId,
   leaveTypes,
@@ -352,6 +415,7 @@ export default function WeeklyTimesheetClient({
 }: WeeklyTimesheetClientProps) {
   const [header, setHeader] = useState<TimesheetHeader>(initialHeader);
   const [days, setDays] = useState<TimesheetDay[]>(initialDays);
+  const [allowOvertime, setAllowOvertime] = useState<boolean>(initialAllowOvertime);
   const [approvers, setApprovers] = useState<ApproverInfo[]>(initialApprovers);
   const [timeline, setTimeline] = useState<TimelineItem[]>(initialTimeline);
   const [showTimeline, setShowTimeline] = useState(true);
@@ -401,6 +465,7 @@ export default function WeeklyTimesheetClient({
     type: "success" | "error";
     text: string;
   } | null>(null);
+  const messageRef = useRef<HTMLDivElement | null>(null);
   const [savingIndicator, setSavingIndicator] = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState<"IDLE" | "SAVING" | "SAVED" | "ERROR">("IDLE");
   const [lastAutoSavedTime, setLastAutoSavedTime] = useState<string | null>(null);
@@ -451,9 +516,26 @@ export default function WeeklyTimesheetClient({
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed && Array.isArray(parsed.rows) && parsed.timestamp) {
-          // Check if the stored grid differs from current initial grid
+          const sanitizedRows: WeeklyGridRow[] = parsed.rows
+            .filter((r: unknown): r is Record<string, unknown> => Boolean(r && typeof r === "object"))
+            .map((r: Record<string, unknown>, idx: number) => ({
+              rowId: typeof r.rowId === "string" && r.rowId ? r.rowId : `restored-${idx}`,
+              projectId: typeof r.projectId === "string" ? r.projectId : "",
+              projectActivityId: typeof r.projectActivityId === "string" ? r.projectActivityId : "",
+              billingType: r.billingType === "NON_BILLABLE" ? "NON_BILLABLE" : "BILLABLE",
+              workLocationId: typeof r.workLocationId === "string" ? r.workLocationId : "",
+              shiftId: typeof r.shiftId === "string" ? r.shiftId : "",
+              categoryId: typeof r.categoryId === "string" ? r.categoryId : "",
+              dayHours: Array.from({ length: 7 }, (_, i) =>
+                sanitizeHoursInput(Array.isArray(r.dayHours) ? r.dayHours[i] : 0)
+              ),
+              dayNotes: Array.from({ length: 7 }, (_, i) =>
+                Array.isArray(r.dayNotes) && typeof r.dayNotes[i] === "string" ? r.dayNotes[i] : ""
+              ),
+            }));
+
           const hasCurrentHours = gridRows.some((r) => r.dayHours.some((h) => h > 0));
-          const hasStoredHours = parsed.rows.some((r: WeeklyGridRow) => r.dayHours.some((h: number) => h > 0));
+          const hasStoredHours = sanitizedRows.some((r) => r.dayHours.some((h) => h > 0));
 
           if (hasStoredHours && !hasCurrentHours) {
             setUnrestoredBackup({
@@ -463,7 +545,7 @@ export default function WeeklyTimesheetClient({
                 month: "short",
                 day: "numeric",
               }),
-              rows: parsed.rows,
+              rows: sanitizedRows,
             });
           }
         }
@@ -476,6 +558,23 @@ export default function WeeklyTimesheetClient({
   // 2. Debounced Smart Auto-Save effect
   const isInitialMount = useRef(true);
   const isAutoSavingRef = useRef(false);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeAutoSavePromiseRef = useRef<Promise<void> | null>(null);
+  const isSubmittingRef = useRef(false);
+
+  const cancelPendingAutoSave = async () => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    if (activeAutoSavePromiseRef.current) {
+      try {
+        await activeAutoSavePromiseRef.current;
+      } catch {
+        // Ignore background auto-save failure; manual save/submit will run cleanly next.
+      }
+    }
+  };
 
   useEffect(() => {
     // Skip on first render
@@ -484,7 +583,7 @@ export default function WeeklyTimesheetClient({
       return;
     }
 
-    if (!isEditable) return;
+    if (!isEditable || isSubmittingRef.current) return;
 
     // Immediately cache in localStorage for disaster recovery / offline protection
     try {
@@ -505,38 +604,77 @@ export default function WeeklyTimesheetClient({
       return;
     }
 
+    // Do not auto-save to server if any day violates the configured daily limit
+    const hasDailyLimitViolation = days.some((day, dayIndex) => {
+      if (!day) return false;
+      const isBlocked = Boolean(
+        day.isPreJoin ||
+          day.isPostExit ||
+          day.isBeforeAppStart ||
+          day.isRestDay ||
+          (day.isLeave && day.expectedHours === 0)
+      );
+      const entryHours = gridRows.reduce(
+        (sum, row) => sum + sanitizeHoursInput(row.dayHours[dayIndex]),
+        0
+      );
+      return !validateDayWorkHours({
+        entryHours,
+        workingHoursPerDay,
+        leaveHours: day.leaveHours ?? 0,
+        allowOvertime,
+        isBlocked,
+      }).valid;
+    });
+    if (hasDailyLimitViolation) {
+      setAutoSaveStatus("IDLE");
+      return;
+    }
+
     // Debounce server auto-save using admin-configured interval
     setAutoSaveStatus("SAVING");
     const delayMs = (autoSaveIntervalSeconds || 15) * 1000;
-    const timer = setTimeout(async () => {
-      if (isAutoSavingRef.current) return;
+    const timer = setTimeout(() => {
+      if (isAutoSavingRef.current || isSubmittingRef.current) return;
       isAutoSavingRef.current = true;
 
-      try {
-        const entries = buildEntriesPayload();
-        const result = await saveTimesheetDraft({
-          timesheetHeaderId: header.id,
-          entries,
-        });
+      const runAutoSave = (async () => {
+        try {
+          const entries = buildEntriesPayload();
+          const result = await saveTimesheetDraft({
+            timesheetHeaderId: header.id,
+            entries,
+          });
 
-        if (result.success) {
-          setAutoSaveStatus("SAVED");
-          setLastAutoSavedTime(
-            new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-          );
-        } else {
+          if (result.success) {
+            setAutoSaveStatus("SAVED");
+            setLastAutoSavedTime(
+              new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+            );
+          } else {
+            setAutoSaveStatus("ERROR");
+          }
+        } catch (err) {
+          console.error("Auto-save failed:", err);
           setAutoSaveStatus("ERROR");
+        } finally {
+          isAutoSavingRef.current = false;
+          activeAutoSavePromiseRef.current = null;
         }
-      } catch (err) {
-        console.error("Auto-save failed:", err);
-        setAutoSaveStatus("ERROR");
-      } finally {
-        isAutoSavingRef.current = false;
-      }
+      })();
+
+      activeAutoSavePromiseRef.current = runAutoSave;
     }, delayMs);
 
-    return () => clearTimeout(timer);
-  }, [gridRows, header.id, isEditable, localDraftStorageKey, autoSaveEnabled, autoSaveIntervalSeconds]);
+    autoSaveTimerRef.current = timer;
+
+    return () => {
+      clearTimeout(timer);
+      if (autoSaveTimerRef.current === timer) {
+        autoSaveTimerRef.current = null;
+      }
+    };
+  }, [gridRows, days, header.id, isEditable, localDraftStorageKey, autoSaveEnabled, autoSaveIntervalSeconds, workingHoursPerDay, allowOvertime]);
 
   // Handler to restore recovered local backup
   const handleRestoreBackup = () => {
@@ -648,51 +786,98 @@ export default function WeeklyTimesheetClient({
       if (day.isPreJoin || day.isPostExit || day.isBeforeAppStart) {
         return 0;
       }
-      const gridSum = gridRows.reduce(
-        (sum, row) => sum + (Number(row.dayHours[dayIndex]) || 0),
-        0
+      const gridSum = roundHours(
+        gridRows.reduce(
+          (sum, row) => sum + sanitizeHoursInput(row.dayHours[dayIndex]),
+          0
+        )
       );
       // If user manually logs hours on a holiday, count the manual hours.
       // Otherwise if it's an unworked public holiday, credit standard holiday hours.
-      const isWeekend = weekendDays.includes(
-        new Date(day.workDate)
-          .toLocaleDateString("en-US", { weekday: "long" })
-          .toLowerCase()
-      );
+      const isWeekend =
+        day.isWeekend ??
+        weekendDays.includes(
+          new Date(day.workDate)
+            .toLocaleDateString("en-US", { weekday: "long" })
+            .toLowerCase()
+        );
       if (day.isHoliday && !isWeekend && gridSum === 0) {
-        return workingHoursPerDay;
+        return roundHours(workingHoursPerDay);
       }
-      return day.isRestDay ? 0 : gridSum + (day.leaveHours ?? (day.isLeave ? workingHoursPerDay : 0));
+      return day.isRestDay
+        ? 0
+        : roundHours(gridSum + (day.leaveHours ?? (day.isLeave ? workingHoursPerDay : 0)));
     });
   }, [days, gridRows, weekendDays, workingHoursPerDay]);
 
+  const totalWorkHours = useMemo(() => {
+    return roundHours(
+      days.reduce((weekSum, day, dayIndex) => {
+        if (!day || day.isPreJoin || day.isPostExit || day.isBeforeAppStart || day.isRestDay || (day.isLeave && day.expectedHours === 0)) {
+          return weekSum;
+        }
+        return (
+          weekSum +
+          gridRows.reduce(
+            (sum, row) => sum + sanitizeHoursInput(row.dayHours[dayIndex]),
+            0
+          )
+        );
+      }, 0)
+    );
+  }, [days, gridRows]);
+
   const totalLoggedHours = useMemo(() => {
-    return dayLoggedHours.reduce((sum, h) => sum + h, 0);
+    return roundHours(dayLoggedHours.reduce((sum, h) => sum + h, 0));
   }, [dayLoggedHours]);
 
-  const expectedHours = header.expectedHours;
-  const remainingHours = Math.max(0, expectedHours - totalLoggedHours);
+  const expectedHours = roundHours(header.expectedHours);
+  const remainingHours = Math.max(0, roundHours(expectedHours - totalWorkHours));
   const weekPct =
     expectedHours > 0
-      ? Math.min(100, Math.round((totalLoggedHours / expectedHours) * 100))
+      ? Math.min(100, Math.round((totalWorkHours / expectedHours) * 100))
       : 0;
 
   // Check validation per day with detailed explanation
   const dayValidations = useMemo(() => {
     return days.map((day, dayIndex) => {
-      if (day.isPreJoin || day.isPostExit || day.isRestDay || (day.isLeave && day.expectedHours === 0)) return null;
-      const dayName = new Date(day.workDate)
-        .toLocaleDateString("en-US", { weekday: "long" })
-        .toLowerCase();
-      const isWeekend = weekendDays.includes(dayName);
-      const logged = dayLoggedHours[dayIndex];
+      if (!day || day.isPreJoin || day.isPostExit || day.isRestDay || (day.isLeave && day.expectedHours === 0)) {
+        return null;
+      }
+      const isWeekend =
+        day.isWeekend ??
+        weekendDays.includes(
+          new Date(day.workDate)
+            .toLocaleDateString("en-US", { weekday: "long" })
+            .toLowerCase()
+        );
+      const entryHours = roundHours(
+        gridRows.reduce(
+          (sum, row) => sum + sanitizeHoursInput(row.dayHours[dayIndex]),
+          0
+        )
+      );
+      const logged = dayLoggedHours[dayIndex] ?? 0;
+      const check = validateDayWorkHours({
+        entryHours,
+        workingHoursPerDay,
+        leaveHours: day.leaveHours ?? 0,
+        allowOvertime,
+        isBlocked: false,
+      });
 
-      if (logged > workingHoursPerDay) {
-        const excess = (logged - workingHoursPerDay).toFixed(1);
+      if (!check.valid) {
         return {
           type: "error" as const,
-          message: `Over by ${excess}h`,
-          tooltip: `Logged ${logged.toFixed(1)}h exceeds max daily allowance of ${workingHoursPerDay}h (over by ${excess}h).`,
+          message: `Max ${check.maxAllowed}h/day`,
+          tooltip: check.errorMessage || `Logged ${entryHours.toFixed(1)}h exceeds max ${check.maxAllowed}h/day.`,
+        };
+      }
+      if (check.isOvertime) {
+        return {
+          type: "overtime" as const,
+          message: `+${check.overtimeHours.toFixed(1)}h OT`,
+          tooltip: `Includes ${check.overtimeHours.toFixed(1)}h overtime (allowed up to ${check.maxAllowed}h/day).`,
         };
       }
       if (!isWeekend && !day.isHoliday && logged > 0 && logged < workingHoursPerDay) {
@@ -712,7 +897,7 @@ export default function WeeklyTimesheetClient({
       }
       return null;
     });
-  }, [days, dayLoggedHours, workingHoursPerDay, weekendDays]);
+  }, [days, gridRows, dayLoggedHours, workingHoursPerDay, weekendDays, allowOvertime]);
 
   // Comprehensive submission blockers list (shown proactively to the user)
   const submissionBlockers = useMemo(() => {
@@ -720,19 +905,21 @@ export default function WeeklyTimesheetClient({
     const blockers: { id: string; title: string; message: string; type: "error" | "warning" }[] = [];
 
     // 1. Missing hours vs expected weekly target
-    if (totalLoggedHours < expectedHours) {
+    if (!hasMetExpectedHours(totalWorkHours, expectedHours)) {
       blockers.push({
         id: "hours-shortage",
         type: "warning",
         title: "Target Hours Incomplete",
-        message: `You have logged ${totalLoggedHours.toFixed(1)}h of ${expectedHours}h (${(expectedHours - totalLoggedHours).toFixed(1)}h remaining).`,
+        message: `You have logged ${totalWorkHours.toFixed(1)}h of ${expectedHours}h (${Math.max(0, roundHours(expectedHours - totalWorkHours)).toFixed(1)}h remaining).`,
       });
     }
 
     // 2. Daily limits exceeded
     dayValidations.forEach((v, idx) => {
+      const day = days[idx];
+      if (!day) return;
       if (v?.type === "error") {
-        const dayName = formatDate(days[idx].workDate, "full");
+        const dayName = formatDate(day.workDate, "full");
         blockers.push({
           id: `daily-over-${idx}`,
           type: "error",
@@ -742,7 +929,11 @@ export default function WeeklyTimesheetClient({
       }
     });
 
-    // 3. Unselected project or activity in rows that have logged hours
+    // 3. Unselected project, activity, or classifications in rows that have logged hours
+    const hasDefaultLoc = Boolean(locationOptions[0]?.id);
+    const hasDefaultShift = Boolean(shiftOptions[0]?.id);
+    const hasDefaultCat = Boolean(categoryOptions[0]?.id);
+
     gridRows.forEach((r, rIdx) => {
       const rowHours = r.dayHours.reduce((sum, h) => sum + (Number(h) || 0), 0);
       if (rowHours > 0) {
@@ -760,16 +951,30 @@ export default function WeeklyTimesheetClient({
             title: `Row #${rIdx + 1} Missing Activity`,
             message: `Please select an activity code for row #${rIdx + 1} before submitting.`,
           });
+        } else if (
+          (!r.workLocationId && !hasDefaultLoc) ||
+          (!r.shiftId && !hasDefaultShift) ||
+          (!r.categoryId && !hasDefaultCat)
+        ) {
+          blockers.push({
+            id: `row-missing-meta-${rIdx}`,
+            type: "error",
+            title: `Row #${rIdx + 1} Missing Classification`,
+            message: `Location, shift, and category options must be configured before submitting.`,
+          });
         }
       }
     });
 
     return blockers;
-  }, [isEditable, totalLoggedHours, expectedHours, dayValidations, days, gridRows]);
+  }, [isEditable, totalWorkHours, expectedHours, dayValidations, days, gridRows, locationOptions, shiftOptions, categoryOptions]);
 
+  const hasDailyLimitErrors = dayValidations.some((v) => v?.type === "error");
   const hasValidationErrors = submissionBlockers.some((b) => b.type === "error");
   const canSubmit =
-    isEditable && totalLoggedHours >= expectedHours && !hasValidationErrors;
+    isEditable &&
+    hasMetExpectedHours(totalWorkHours, expectedHours) &&
+    !hasValidationErrors;
 
   // ─────────────────────────────────────────────────────────────────────────
   // Dynamically compute approvers for the currently selected project rows
@@ -894,9 +1099,11 @@ export default function WeeklyTimesheetClient({
     hoursVal: number
   ) => {
     const updated = [...gridRows];
-    const row = { ...updated[rowIndex] };
+    const target = updated[rowIndex];
+    if (!target) return;
+    const row = { ...target };
     const newDayHours = [...row.dayHours];
-    newDayHours[dayIndex] = Math.max(0, hoursVal);
+    newDayHours[dayIndex] = sanitizeHoursInput(hoursVal);
     row.dayHours = newDayHours;
     updated[rowIndex] = row;
     setGridRows(updated);
@@ -1040,29 +1247,46 @@ export default function WeeklyTimesheetClient({
   // Week Navigation
   // ─────────────────────────────────────────────────────────────────────────
 
-  const loadWeek = (isoDate?: string) => {
+  const loadWeek = (isoDate?: string, options?: { preserveMessage?: boolean }) => {
     startTransition(async () => {
-      const result = await getTimesheetForWeek(employeeId, isoDate);
-      if (result.success && result.data) {
-        setHeader(result.data.header);
-        setDays(result.data.days);
-        if (result.data.designatedApprovers) {
-          setApprovers(result.data.designatedApprovers);
+      try {
+        const result = await getTimesheetForWeek(employeeId, isoDate);
+        if (result.success && result.data) {
+          setHeader(result.data.header);
+          setDays(result.data.days);
+          setAllowOvertime(Boolean(result.data.allowOvertime));
+          if (result.data.designatedApprovers) {
+            setApprovers(result.data.designatedApprovers);
+          }
+          if (result.data.timeline) {
+            setTimeline(result.data.timeline);
+          }
+          if (!options?.preserveMessage) {
+            setMessage(null);
+          }
+        } else {
+          setMessage({
+            type: "error",
+            text: result.error || "Failed to load selected week.",
+          });
         }
-        if (result.data.timeline) {
-          setTimeline(result.data.timeline);
-        }
-        setMessage(null);
+      } catch (err) {
+        console.error("loadWeek error:", err);
+        setMessage({
+          type: "error",
+          text: "Unable to load selected week. Please try again.",
+        });
       }
     });
   };
 
   const navigateWeek = (direction: "prev" | "next") => {
     if (direction === "prev" && isPrevWeekDisabled) return;
-    const currentStart = new Date(header.weekStart);
-    const newStart = new Date(currentStart);
-    newStart.setDate(currentStart.getDate() + (direction === "next" ? 7 : -7));
-    loadWeek(newStart.toISOString());
+    // Shift to midday of the target week so DST and browser/server timezone offsets
+    // never land on the previous calendar day.
+    const offsetDays = direction === "next" ? 7 : -7;
+    const targetMs = new Date(header.weekStart).getTime() + offsetDays * 86400000 + 12 * 3600000;
+    loadWeek(new Date(targetMs).toISOString());
   };
 
   const [mountNow] = useState(() => Date.now());
@@ -1076,36 +1300,56 @@ export default function WeeklyTimesheetClient({
 
   const handleSaveDraft = () => {
     setMessage(null);
+    if (hasDailyLimitErrors) {
+      const firstDailyError = dayValidations.find((v) => v?.type === "error");
+      setMessage({
+        type: "error",
+        text: firstDailyError?.tooltip || "Resolve daily hour limit errors before saving.",
+      });
+      return;
+    }
+
     setSavingIndicator(true);
     startTransition(async () => {
-      const entries = buildEntriesPayload();
+      try {
+        await cancelPendingAutoSave();
+        const entries = buildEntriesPayload();
 
-      const result = await saveTimesheetDraft({
-        timesheetHeaderId: header.id,
-        entries,
-      });
+        const result = await saveTimesheetDraft({
+          timesheetHeaderId: header.id,
+          entries,
+        });
 
-      setSavingIndicator(false);
-      if (result.success) {
-        setMessage({ type: "success", text: "Weekly draft saved successfully." });
-        setTimeout(() => setMessage(null), 3000);
-        // Refresh week state so days & logged hours reflect the newly saved draft
-        const fresh = await getTimesheetForWeek(employeeId, header.weekStart);
-        if (fresh.success && fresh.data) {
-          setHeader(fresh.data.header);
-          setDays(fresh.data.days);
-          if (fresh.data.designatedApprovers) {
-            setApprovers(fresh.data.designatedApprovers);
+        if (result.success) {
+          setMessage({ type: "success", text: "Weekly draft saved successfully." });
+          setTimeout(() => setMessage(null), 3000);
+          // Refresh week state so days & logged hours reflect the newly saved draft
+          const fresh = await getTimesheetForWeek(employeeId, header.weekStart);
+          if (fresh.success && fresh.data) {
+            setHeader(fresh.data.header);
+            setDays(fresh.data.days);
+            setAllowOvertime(Boolean(fresh.data.allowOvertime));
+            if (fresh.data.designatedApprovers) {
+              setApprovers(fresh.data.designatedApprovers);
+            }
+            if (fresh.data.timeline) {
+              setTimeline(fresh.data.timeline);
+            }
           }
-          if (fresh.data.timeline) {
-            setTimeline(fresh.data.timeline);
-          }
+        } else {
+          setMessage({
+            type: "error",
+            text: result.error || "Failed to save weekly draft.",
+          });
         }
-      } else {
+      } catch (err) {
+        console.error("handleSaveDraft error:", err);
         setMessage({
           type: "error",
-          text: result.error || "Failed to save weekly draft.",
+          text: "An unexpected error occurred while saving your draft. Please try again.",
         });
+      } finally {
+        setSavingIndicator(false);
       }
     });
   };
@@ -1114,83 +1358,92 @@ export default function WeeklyTimesheetClient({
     setMessage(null);
     setIsSuggesting(true);
     startTransition(async () => {
-      const result = await suggestTimesheetEntries({
-        timesheetHeaderId: header.id,
-      });
-      setIsSuggesting(false);
-
-      if (!result.success || !result.data) {
-        setMessage({
-          type: "error",
-          text: result.error || "Failed to generate suggestions.",
+      try {
+        const result = await suggestTimesheetEntries({
+          timesheetHeaderId: header.id,
         });
-        return;
-      }
 
-      const { suggestions, filledDays, aiEnabled } = result.data;
-      if (filledDays === 0) {
+        if (!result.success || !result.data) {
+          setMessage({
+            type: "error",
+            text: result.error || "Failed to generate suggestions.",
+          });
+          return;
+        }
+
+        const { suggestions, filledDays, aiEnabled } = result.data;
+        if (filledDays === 0) {
+          setMessage({
+            type: "success",
+            text: "No empty working days to fill — all working days already have hours.",
+          });
+          return;
+        }
+
+        // Map suggestions directly into gridRows state
+        const defaultLocId =
+          locationOptions.find((lo) => lo.code === "OFFSHORE")?.id ||
+          locationOptions[0]?.id ||
+          "";
+        const defaultShiftId =
+          shiftOptions.find((so) => so.code === "DAY")?.id ||
+          shiftOptions[0]?.id ||
+          "";
+        const defaultCatId =
+          categoryOptions.find(
+            (co) => co.code === (isBench ? "BENCH" : "PROJECT_DELIVERY")
+          )?.id ||
+          categoryOptions[0]?.id ||
+          "";
+
+        const updatedRows = [...gridRows];
+
+        suggestions.forEach((sugDay) => {
+          const dayIdx = days.findIndex((d) => d.id === sugDay.dayId);
+          if (dayIdx < 0) return;
+
+          sugDay.entries.forEach((sugEntry) => {
+            let targetRow = updatedRows.find(
+              (r) =>
+                r.projectId === sugEntry.projectId &&
+                r.projectActivityId === sugEntry.projectActivityId
+            );
+
+            if (!targetRow) {
+              targetRow = {
+                rowId: `row-${Math.random().toString(36).substring(2, 9)}`,
+                projectId: sugEntry.projectId,
+                projectActivityId: sugEntry.projectActivityId,
+                billingType: sugEntry.billingType || "BILLABLE",
+                workLocationId: defaultLocId,
+                shiftId: defaultShiftId,
+                categoryId: defaultCatId,
+                dayHours: [0, 0, 0, 0, 0, 0, 0],
+                dayNotes: ["", "", "", "", "", "", ""],
+              };
+              updatedRows.push(targetRow);
+            }
+
+            targetRow.dayHours[dayIdx] = sanitizeHoursInput(sugEntry.hours);
+            targetRow.dayNotes[dayIdx] = sugEntry.description || "";
+          });
+        });
+
+        setGridRows(updatedRows);
+
         setMessage({
           type: "success",
-          text: "No empty working days to fill — all working days already have hours.",
+          text: `${aiEnabled ? "AI-drafted" : "Drafted"} ${filledDays} day(s) into your weekly matrix. You can review or save draft.`,
         });
-        return;
+      } catch (err) {
+        console.error("handleSuggest error:", err);
+        setMessage({
+          type: "error",
+          text: "Unable to generate suggestions right now. Please try again.",
+        });
+      } finally {
+        setIsSuggesting(false);
       }
-
-      // Map suggestions directly into gridRows state
-      const defaultLocId =
-        locationOptions.find((lo) => lo.code === "OFFSHORE")?.id ||
-        locationOptions[0]?.id ||
-        "";
-      const defaultShiftId =
-        shiftOptions.find((so) => so.code === "DAY")?.id ||
-        shiftOptions[0]?.id ||
-        "";
-      const defaultCatId =
-        categoryOptions.find(
-          (co) => co.code === (isBench ? "BENCH" : "PROJECT_DELIVERY")
-        )?.id ||
-        categoryOptions[0]?.id ||
-        "";
-
-      const updatedRows = [...gridRows];
-
-      suggestions.forEach((sugDay) => {
-        const dayIdx = days.findIndex((d) => d.id === sugDay.dayId);
-        if (dayIdx < 0) return;
-
-        sugDay.entries.forEach((sugEntry) => {
-          let targetRow = updatedRows.find(
-            (r) =>
-              r.projectId === sugEntry.projectId &&
-              r.projectActivityId === sugEntry.projectActivityId
-          );
-
-          if (!targetRow) {
-            targetRow = {
-              rowId: `row-${Math.random().toString(36).substring(2, 9)}`,
-              projectId: sugEntry.projectId,
-              projectActivityId: sugEntry.projectActivityId,
-              billingType: sugEntry.billingType || "BILLABLE",
-              workLocationId: defaultLocId,
-              shiftId: defaultShiftId,
-              categoryId: defaultCatId,
-              dayHours: [0, 0, 0, 0, 0, 0, 0],
-              dayNotes: ["", "", "", "", "", "", ""],
-            };
-            updatedRows.push(targetRow);
-          }
-
-          targetRow.dayHours[dayIdx] = sugEntry.hours;
-          targetRow.dayNotes[dayIdx] = sugEntry.description || "";
-        });
-      });
-
-      setGridRows(updatedRows);
-
-      setMessage({
-        type: "success",
-        text: `${aiEnabled ? "AI-drafted" : "Drafted"} ${filledDays} day(s) into your weekly matrix. You can review or save draft.`,
-      });
     });
   };
 
@@ -1198,63 +1451,103 @@ export default function WeeklyTimesheetClient({
     setMessage(null);
     setIsCopyPending(true);
     startTransition(async () => {
-      const result = await copyPreviousWeekTimesheet({
-        timesheetHeaderId: header.id,
-        mode: selectedMode,
-      });
-      setIsCopyPending(false);
-      setCopyModalOpen(false);
+      try {
+        const result = await copyPreviousWeekTimesheet({
+          timesheetHeaderId: header.id,
+          mode: selectedMode,
+        });
+        setCopyModalOpen(false);
 
-      if (!result.success || !result.data) {
+        if (!result.success || !result.data) {
+          setMessage({
+            type: "error",
+            text: result.error || "Failed to copy previous week timesheet.",
+          });
+          return;
+        }
+
+        const { rows, copiedRowsCount, previousWeekRange } = result.data;
+        setGridRows(rows);
+
+        setMessage({
+          type: "success",
+          text: `Successfully imported ${copiedRowsCount} project activity row(s) from previous week (${previousWeekRange}).`,
+        });
+        setTimeout(() => setMessage(null), 5000);
+      } catch (err) {
+        console.error("handleCopyPreviousWeek error:", err);
+        setCopyModalOpen(false);
         setMessage({
           type: "error",
-          text: result.error || "Failed to copy previous week timesheet.",
+          text: "Unable to copy previous week timesheet. Please try again.",
         });
-        return;
+      } finally {
+        setIsCopyPending(false);
       }
+    });
+  };
 
-      const { rows, copiedRowsCount, previousWeekRange } = result.data;
-      setGridRows(rows);
-
-      setMessage({
-        type: "success",
-        text: `Successfully imported ${copiedRowsCount} project activity row(s) from previous week (${previousWeekRange}).`,
-      });
-      setTimeout(() => setMessage(null), 5000);
+  const showErrorMessage = (text: string) => {
+    setMessage({ type: "error", text });
+    requestAnimationFrame(() => {
+      messageRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     });
   };
 
   const handleSubmit = () => {
     setMessage(null);
+    if (hasDailyLimitErrors) {
+      const firstDailyError = dayValidations.find((v) => v?.type === "error");
+      showErrorMessage(
+        firstDailyError?.tooltip || "Resolve daily hour limit errors before submitting."
+      );
+      return;
+    }
+
+    isSubmittingRef.current = true;
     startTransition(async () => {
-      const entries = buildEntriesPayload();
+      try {
+        await cancelPendingAutoSave();
+        const entries = buildEntriesPayload();
 
-      const saveResult = await saveTimesheetDraft({
-        timesheetHeaderId: header.id,
-        entries,
-      });
+        const saveResult = await saveTimesheetDraft({
+          timesheetHeaderId: header.id,
+          entries,
+        });
 
-      if (!saveResult.success) {
-        setMessage({
-          type: "error",
-          text: saveResult.error || "Failed to save before submit.",
-        });
-        return;
-      }
+        if (!saveResult.success) {
+          showErrorMessage(
+            saveResult.error || "Could not save your timesheet before submitting. Please check your entries and try again."
+          );
+          return;
+        }
 
-      const submitResult = await submitTimesheet(header.id);
-      if (submitResult.success) {
-        setHeader({ ...header, status: "SUBMITTED" });
-        loadWeek(header.weekStart);
-        setMessage({
-          type: "success",
-          text: "Weekly timesheet submitted for approval.",
-        });
-      } else {
-        setMessage({
-          type: "error",
-          text: submitResult.error || "Failed to submit weekly timesheet.",
-        });
+        const submitResult = await submitTimesheet(header.id);
+        if (submitResult.success) {
+          try {
+            localStorage.removeItem(localDraftStorageKey);
+          } catch {
+            // ignore storage cleanup errors
+          }
+          setAutoSaveStatus("IDLE");
+          setHeader({ ...header, status: "SUBMITTED" });
+          setMessage({
+            type: "success",
+            text: "Weekly timesheet submitted for approval.",
+          });
+          loadWeek(header.weekStart, { preserveMessage: true });
+        } else {
+          showErrorMessage(
+            submitResult.error || "Could not submit your weekly timesheet. Please verify your entries and try again."
+          );
+        }
+      } catch (err) {
+        console.error("handleSubmit error:", err);
+        showErrorMessage(
+          "An unexpected error occurred while submitting your timesheet. Please try again."
+        );
+      } finally {
+        isSubmittingRef.current = false;
       }
     });
   };
@@ -1299,25 +1592,30 @@ export default function WeeklyTimesheetClient({
     }
 
     startLeaveTransition(async () => {
-      const result = await applyLeave({
-        employeeId,
-        leaveTypeId,
-        fromDate: leaveFromDate,
-        toDate: leaveToDate,
-        totalDays: leaveTotalDays,
-        reason: leaveReason || undefined,
-      });
+      try {
+        const result = await applyLeave({
+          employeeId,
+          leaveTypeId,
+          fromDate: leaveFromDate,
+          toDate: leaveToDate,
+          totalDays: leaveTotalDays,
+          reason: leaveReason || undefined,
+        });
 
-      if (result.success) {
-        setLeaveSuccess("Leave request submitted successfully.");
-        resetLeaveForm();
-        loadWeek(header.weekStart);
-        setTimeout(() => {
-          setLeaveModalOpen(false);
-          setLeaveSuccess(null);
-        }, 1500);
-      } else {
-        setLeaveError(result.error || "Failed to apply for leave.");
+        if (result.success) {
+          setLeaveSuccess("Leave request submitted successfully.");
+          resetLeaveForm();
+          loadWeek(header.weekStart);
+          setTimeout(() => {
+            setLeaveModalOpen(false);
+            setLeaveSuccess(null);
+          }, 1500);
+        } else {
+          setLeaveError(result.error || "Failed to apply for leave.");
+        }
+      } catch (err) {
+        console.error("handleLeaveSubmit error:", err);
+        setLeaveError("An unexpected error occurred while applying for leave.");
       }
     });
   };
@@ -1326,7 +1624,9 @@ export default function WeeklyTimesheetClient({
     dateStr: string,
     format: "short" | "day" | "full" = "short"
   ) => {
+    if (!dateStr) return "—";
     const date = new Date(dateStr);
+    if (isNaN(date.getTime())) return "—";
     if (format === "day")
       return date.toLocaleDateString("en-US", { weekday: "long" });
     if (format === "full")
@@ -1382,8 +1682,9 @@ export default function WeeklyTimesheetClient({
       {/* Alert toast */}
       {message && (
         <div
-          role="status"
-          aria-live="polite"
+          ref={messageRef}
+          role={message.type === "error" ? "alert" : "status"}
+          aria-live={message.type === "error" ? "assertive" : "polite"}
           className={cn(
             "flex items-center gap-2.5 rounded-xl border p-3.5 text-sm animate-in fade-in slide-in-from-top-1 duration-200",
             message.type === "success"
@@ -1846,7 +2147,7 @@ export default function WeeklyTimesheetClient({
                   <p className="text-[11px] text-muted-foreground">
                     {hasValidationErrors
                       ? "Resolve daily limits or missing activity classifications to enable weekly submission."
-                      : `Log ${(expectedHours - totalLoggedHours).toFixed(1)}h more to reach your ${expectedHours}h standard weekly target.`}
+                      : `Log ${Math.max(0, roundHours(expectedHours - totalWorkHours)).toFixed(1)}h more to reach your ${expectedHours}h standard weekly target.`}
                   </p>
                 </div>
               </div>
@@ -1913,9 +2214,7 @@ export default function WeeklyTimesheetClient({
                     { weekday: "short" }
                   );
                   const dateNum = new Date(day.workDate).getDate();
-                  const isWeekend = weekendDays.includes(
-                    formatDate(day.workDate, "day").toLowerCase()
-                  );
+                  const col = getDayColumnMeta(day, weekendDays);
                   const isToday =
                     new Date(day.workDate).toDateString() ===
                     new Date(mountNow).toDateString();
@@ -1924,9 +2223,11 @@ export default function WeeklyTimesheetClient({
                     <th
                       key={day.id}
                       className={cn(
-                        "py-3 px-2 text-center w-[110px] border-l border-border/40",
-                        isWeekend ? "bg-muted/60" : "",
-                        isToday ? "bg-primary/5 text-primary" : ""
+                        "py-3 px-2 text-center w-[110px] border-l border-border/50",
+                        col.headerBg,
+                        isToday && !col.isWeekOff && !day.isHoliday
+                          ? "bg-primary/5 text-primary"
+                          : ""
                       )}
                     >
                       <div className="flex flex-col items-center">
@@ -1939,29 +2240,42 @@ export default function WeeklyTimesheetClient({
                         <span className="text-[0.6rem] font-normal opacity-75">
                           {dateNum}
                         </span>
-                        {day.isPreJoin && (
-                          <span className="mt-0.5 rounded px-1 text-[0.5rem] bg-muted text-muted-foreground border border-border/80 truncate max-w-[85px]">
+                        {col.isPreJoin && (
+                          <span className="mt-0.5 rounded px-1.5 py-0.2 text-[0.52rem] bg-muted text-muted-foreground border border-border truncate max-w-[90px]">
                             Pre-join
                           </span>
                         )}
-                        {day.isPostExit && (
-                          <span className="mt-0.5 rounded px-1 text-[0.5rem] bg-muted text-muted-foreground border border-border/80 truncate max-w-[85px]">
+                        {col.isPostExit && (
+                          <span className="mt-0.5 rounded px-1.5 py-0.2 text-[0.52rem] bg-muted text-muted-foreground border border-border truncate max-w-[90px]">
                             Post-exit
                           </span>
                         )}
-                        {day.isBeforeAppStart && (
-                          <span className="mt-0.5 rounded px-1 text-[0.5rem] bg-muted text-muted-foreground border border-border/80 truncate max-w-[85px]">
+                        {col.isBeforeAppStart && (
+                          <span className="mt-0.5 rounded px-1.5 py-0.2 text-[0.52rem] bg-muted text-muted-foreground border border-border truncate max-w-[90px]">
                             Pre-launch
                           </span>
                         )}
                         {day.isHoliday && (
-                          <span className="mt-0.5 rounded px-1 text-[0.5rem] bg-warning/20 text-warning truncate max-w-[85px]">
+                          <span
+                            title={day.holidayName || "Public Holiday"}
+                            className="mt-0.5 rounded px-1.5 py-0.2 text-[0.52rem] font-semibold bg-warning/20 text-warning border border-warning/30 truncate max-w-[90px]"
+                          >
                             Holiday
                           </span>
                         )}
-                        {day.isLeave && (
-                          <span className="mt-0.5 rounded px-1 text-[0.5rem] bg-primary/20 text-primary truncate max-w-[85px]">
-                            {day.isRestDay ? "Week Off" : day.expectedHours > 0 ? "Half Day" : "Leave"}
+                        {col.isRestDay && (
+                          <span className="mt-0.5 rounded px-1.5 py-0.2 text-[0.52rem] font-semibold bg-secondary text-muted-foreground border border-border truncate max-w-[90px]">
+                            Week Off
+                          </span>
+                        )}
+                        {!col.isRestDay && !day.isHoliday && col.isWeekend && (
+                          <span className="mt-0.5 rounded px-1.5 py-0.2 text-[0.52rem] font-semibold bg-secondary text-muted-foreground border border-border truncate max-w-[90px]">
+                            Week Off
+                          </span>
+                        )}
+                        {!col.isRestDay && day.isLeave && (
+                          <span className="mt-0.5 rounded px-1.5 py-0.2 text-[0.52rem] font-semibold bg-primary/15 text-primary border border-primary/25 truncate max-w-[90px]">
+                            {col.isHalfDayLeave ? "Half Day" : "Leave"}
                           </span>
                         )}
                       </div>
@@ -2095,13 +2409,7 @@ export default function WeeklyTimesheetClient({
 
                     {/* 7 Daily Input Columns (Hours + Note inline) */}
                     {days.map((day, dIdx) => {
-                      const isWeekend = weekendDays.includes(
-                        formatDate(day.workDate, "day").toLowerCase()
-                      );
-                      const isPreJoin = !!day.isPreJoin;
-                      const isPostExit = !!day.isPostExit;
-                      const isBeforeAppStart = !!day.isBeforeAppStart;
-                      const isBlocked = day.isRestDay || (day.isLeave && day.expectedHours === 0) || isPreJoin || isPostExit || isBeforeAppStart;
+                      const col = getDayColumnMeta(day, weekendDays);
                       const hours = row.dayHours[dIdx] || 0;
                       const note = row.dayNotes[dIdx] || "";
                       const dayFull = formatDate(day.workDate, "full");
@@ -2110,10 +2418,8 @@ export default function WeeklyTimesheetClient({
                         <td
                           key={day.id}
                           className={cn(
-                            "py-2.5 px-1.5 text-center border-l border-border/40 align-top",
-                            isWeekend ? "bg-muted/30" : "",
-                            day.isHoliday ? "bg-warning/[0.04]" : "",
-                            isBlocked ? "opacity-40 bg-muted/50" : ""
+                            "py-2.5 px-1.5 text-center border-l border-border/50 align-top",
+                            col.cellBg
                           )}
                         >
                           <div className="flex flex-col gap-1">
@@ -2122,41 +2428,68 @@ export default function WeeklyTimesheetClient({
                               type="number"
                               step="0.5"
                               min="0"
-                              max={Math.max(0, workingHoursPerDay - (day.leaveHours ?? 0))}
-                              disabled={!isEditable || isBlocked}
+                              max={
+                                allowOvertime
+                                  ? Math.max(0, MAX_HOURS_PER_DAY - (day.leaveHours ?? 0))
+                                  : Math.max(0, workingHoursPerDay - (day.leaveHours ?? 0))
+                              }
+                              disabled={!isEditable || col.isBlocked}
+                              aria-invalid={Boolean(dayValidations[dIdx]?.type === "error" && hours > 0)}
                               value={hours === 0 ? "" : hours}
-                              placeholder={isPreJoin || isPostExit || isBeforeAppStart ? "—" : "0h"}
+                              placeholder={col.isBlocked ? "—" : "0h"}
                               title={
-                                isBeforeAppStart
+                                col.isBeforeAppStart
                                   ? `${dayFull}: Prior to application start date`
-                                  : isPreJoin
+                                  : col.isPreJoin
                                   ? `${dayFull}: Not Employed (Prior to joining date)`
-                                  : isPostExit
+                                  : col.isPostExit
                                   ? `${dayFull}: Employment ended (Post-exit)`
+                                  : col.isRestDay
+                                  ? `${dayFull}: Week Off (non-editable)`
+                                  : col.isFullLeave
+                                  ? `${dayFull}: On Leave (non-editable)`
+                                  : day.isHoliday
+                                  ? `${dayFull}: Holiday${day.holidayName ? ` — ${day.holidayName}` : ""}`
+                                  : col.isWeekend
+                                  ? `${dayFull}: Week Off (Weekend)`
+                                  : dayValidations[dIdx]?.type === "error" && hours > 0
+                                  ? dayValidations[dIdx]?.tooltip
                                   : `${dayFull}: ${hours}h logged`
                               }
                               onChange={(e) =>
                                 updateDayHours(
                                   rIdx,
                                   dIdx,
-                                  parseFloat(e.target.value) || 0
+                                  sanitizeHoursInput(e.target.value)
                                 )
                               }
                               className={cn(
-                                "w-full rounded-md border border-input bg-background py-1 text-center font-clock text-xs font-bold text-foreground transition focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:bg-muted/40",
-                                hours > 0
+                                "w-full rounded-md border border-input bg-background py-1 text-center font-clock text-xs font-bold text-foreground transition focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground disabled:border-border/70",
+                                dayValidations[dIdx]?.type === "error" && hours > 0
+                                  ? "border-destructive bg-destructive/5 text-destructive focus:border-destructive focus:ring-destructive"
+                                  : hours > 0
                                   ? "border-primary/40 bg-primary/5 text-primary"
+                                  : col.isWeekend || day.isHoliday
+                                  ? "bg-muted/50 border-border/70 text-muted-foreground"
                                   : ""
                               )}
                             />
+                            {!col.isBlocked && dayValidations[dIdx]?.type === "error" && hours > 0 && (
+                              <span
+                                role="alert"
+                                className="text-[0.58rem] font-semibold leading-tight text-destructive"
+                              >
+                                {dayValidations[dIdx]?.message}
+                              </span>
+                            )}
 
                             {/* Direct Note Input per Day with Tooltip */}
-                            {!isBlocked && (
+                            {!col.isBlocked && (
                               <input
                                 type="text"
                                 disabled={!isEditable}
                                 value={note}
-                                placeholder="Note..."
+                                placeholder={col.isWeekend ? "Weekend note..." : day.isHoliday ? "Holiday note..." : "Note..."}
                                 title={
                                   note
                                     ? `${dayFull} Note: "${note}"`
@@ -2167,23 +2500,33 @@ export default function WeeklyTimesheetClient({
                                 }
                                 className={cn(
                                   "w-full rounded-md border border-input/60 bg-background px-1.5 py-0.5 text-[0.68rem] text-foreground transition placeholder:text-muted-foreground/40 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:bg-muted/40",
-                                  note ? "border-primary/30" : ""
+                                  note ? "border-primary/30" : col.isWeekend || day.isHoliday ? "bg-muted/40 border-border/60" : ""
                                 )}
                               />
                             )}
-                            {isPreJoin && (
+                            {col.isPreJoin && (
                               <span className="font-clock text-[0.55rem] text-muted-foreground italic py-0.5">
                                 Pre-join
                               </span>
                             )}
-                            {isPostExit && (
+                            {col.isPostExit && (
                               <span className="font-clock text-[0.55rem] text-muted-foreground italic py-0.5">
                                 Post-exit
                               </span>
                             )}
-                            {isBeforeAppStart && (
+                            {col.isBeforeAppStart && (
                               <span className="font-clock text-[0.55rem] text-muted-foreground italic py-0.5">
                                 Pre-launch
+                              </span>
+                            )}
+                            {col.isRestDay && (
+                              <span className="font-clock text-[0.55rem] font-medium text-muted-foreground py-0.5">
+                                Week Off
+                              </span>
+                            )}
+                            {col.isFullLeave && (
+                              <span className="font-clock text-[0.55rem] font-medium text-primary/80 py-0.5">
+                                Leave
                               </span>
                             )}
                           </div>
@@ -2273,21 +2616,28 @@ export default function WeeklyTimesheetClient({
                 {days.map((day, dIdx) => {
                   const logged = dayLoggedHours[dIdx];
                   const v = dayValidations[dIdx];
-                  const isWeekend = weekendDays.includes(
-                    formatDate(day.workDate, "day").toLowerCase()
-                  );
+                  const col = getDayColumnMeta(day, weekendDays);
 
                   return (
                     <td
                       key={day.id}
                       className={cn(
-                        "py-3 px-2 text-center border-l border-border/40",
-                        isWeekend ? "bg-muted/50" : ""
+                        "py-3 px-2 text-center border-l border-border/50",
+                        col.footerBg
                       )}
                     >
                       <div
                         className="flex flex-col items-center cursor-help group/daytotal"
-                        title={v?.tooltip || `${formatDate(day.workDate, "full")}: ${logged.toFixed(1)}h logged of ${workingHoursPerDay}h standard capacity`}
+                        title={
+                          v?.tooltip ||
+                          (col.isRestDay
+                            ? `${formatDate(day.workDate, "full")}: Week Off`
+                            : day.isHoliday
+                            ? `${formatDate(day.workDate, "full")}: ${day.holidayName || "Holiday"} (${logged.toFixed(1)}h)`
+                            : col.isWeekend
+                            ? `${formatDate(day.workDate, "full")}: Week Off (${logged.toFixed(1)}h logged)`
+                            : `${formatDate(day.workDate, "full")}: ${logged.toFixed(1)}h logged of ${workingHoursPerDay}h standard capacity`)
+                        }
                       >
                         <span
                           className={cn(
@@ -2303,12 +2653,14 @@ export default function WeeklyTimesheetClient({
                         >
                           {logged.toFixed(1)}h
                         </span>
-                        {v && (
+                        {v ? (
                           <span
                             className={cn(
                               "inline-flex items-center gap-0.5 text-[0.55rem] font-medium leading-tight mt-0.5 rounded px-1 py-0.2 border",
                               v.type === "error"
                                 ? "border-destructive/30 bg-destructive/10 text-destructive font-bold"
+                                : v.type === "overtime"
+                                ? "border-primary/30 bg-primary/10 text-primary font-bold"
                                 : v.type === "warning"
                                 ? "border-warning/30 bg-warning/10 text-warning"
                                 : "border-border bg-muted/40 text-muted-foreground"
@@ -2318,7 +2670,15 @@ export default function WeeklyTimesheetClient({
                             {v.type === "warning" && <Info className="size-2.5 shrink-0" />}
                             {v.message}
                           </span>
-                        )}
+                        ) : col.isRestDay || (col.isWeekend && logged === 0) ? (
+                          <span className="mt-0.5 rounded border border-border bg-secondary px-1 py-0.2 text-[0.55rem] font-medium leading-tight text-muted-foreground">
+                            Week Off
+                          </span>
+                        ) : day.isHoliday ? (
+                          <span className="mt-0.5 rounded border border-warning/30 bg-warning/10 px-1 py-0.2 text-[0.55rem] font-medium leading-tight text-warning">
+                            Holiday
+                          </span>
+                        ) : null}
                       </div>
                     </td>
                   );
@@ -2531,7 +2891,7 @@ export default function WeeklyTimesheetClient({
                     ? "Submit this completed weekly timesheet for managerial approval"
                     : hasValidationErrors
                     ? `Cannot submit: ${submissionBlockers.find((b) => b.type === "error")?.title || "Resolve action items"}`
-                    : `Cannot submit: ${totalLoggedHours.toFixed(1)}h logged of ${expectedHours}h required`
+                    : `Cannot submit: ${totalWorkHours.toFixed(1)}h logged of ${expectedHours}h required`
                 }
                 className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow hover:shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed"
               >

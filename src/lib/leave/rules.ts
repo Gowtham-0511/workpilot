@@ -29,6 +29,7 @@ export interface LeaveCalendar {
   joiningDate: string;
   exitDate: string | null;
   workingHoursPerDay: number;
+  allowOvertime?: boolean;
 }
 
 export function requestDays(value: LeaveFormValues, calendar: LeaveCalendar): number {

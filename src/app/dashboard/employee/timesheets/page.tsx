@@ -3,7 +3,8 @@ import { cn } from "@/lib/utils";
 import { getCurrentUser } from "@/lib/auth";
 import { getTimesheetForWeek, getTimesheetHistory, getLeaveTypes } from "@/actions/employee";
 import WeeklyTimesheetClient from "@/components/WeeklyTimesheetClient";
-import { Clock, History, AlertCircle } from "lucide-react";
+import TimesheetErrorBoundary from "@/components/TimesheetErrorBoundary";
+import { Clock, AlertCircle } from "lucide-react";
 
 function historyStatusStyle(status: string) {
   switch (status) {
@@ -26,14 +27,37 @@ export default async function EmployeeTimesheetsPage() {
   const user = await getCurrentUser();
   if (!user) return null;
 
-  const result = await getTimesheetForWeek(user.id);
-  const historyResult = await getTimesheetHistory(user.id);
-  const history =
-    historyResult.success && historyResult.data ? historyResult.data : [];
+  let result: Awaited<ReturnType<typeof getTimesheetForWeek>>;
+  let history: {
+    id: string;
+    weekStart: string;
+    weekEnd: string;
+    expectedHours: number;
+    submittedHours: number;
+    coveredHours: number;
+    status: string;
+    submittedAt?: string | null;
+  }[] = [];
+  let leaveTypes: {
+    id: string;
+    code: string;
+    name: string;
+    isPaid: boolean;
+  }[] = [];
 
-  const leaveTypesResult = await getLeaveTypes(user.countryId);
-  const leaveTypes =
-    leaveTypesResult.success && leaveTypesResult.data ? leaveTypesResult.data : [];
+  try {
+    const [weekRes, historyResult, leaveTypesResult] = await Promise.all([
+      getTimesheetForWeek(user.id),
+      getTimesheetHistory(user.id),
+      getLeaveTypes(user.countryId),
+    ]);
+    result = weekRes;
+    history = historyResult.success && historyResult.data ? historyResult.data : [];
+    leaveTypes = leaveTypesResult.success && leaveTypesResult.data ? leaveTypesResult.data : [];
+  } catch (error) {
+    console.error("EmployeeTimesheetsPage load error:", error);
+    result = { success: false, error: "We couldn't load your timesheet. Please try again." };
+  }
 
   return (
     <div className="space-y-7">
@@ -60,31 +84,34 @@ export default async function EmployeeTimesheetsPage() {
           {result.error || "We couldn't load your timesheet. Please try again."}
         </div>
       ) : (
-        <WeeklyTimesheetClient
-          initialHeader={result.data.header}
-          initialDays={result.data.days}
-          initialApprovers={result.data.designatedApprovers || []}
-          initialTimeline={result.data.timeline || []}
-          history={history}
-          allocatedProjects={result.data.allocatedProjects}
-          projectActivities={result.data.projectActivities}
-          isBench={result.data.isBench}
-          weeklyHours={result.data.weeklyHours}
-          workingHoursPerDay={result.data.workingHoursPerDay}
-          weekendDays={result.data.weekendDays}
-          employeeId={user.id}
-          leaveTypes={leaveTypes}
-          shiftOptions={result.data.shiftOptions || []}
-          locationOptions={result.data.locationOptions || []}
-          categoryOptions={result.data.categoryOptions || []}
-          joiningDate={result.data.joiningDate || user.joiningDate?.toISOString() || null}
-          exitDate={result.data.exitDate || user.exitDate?.toISOString() || null}
-          timesheetStartDate={result.data.timesheetStartDate || null}
-          aiSuggestionsEnabled={result.data.aiSuggestionsEnabled ?? true}
-          copyPreviousWeekEnabled={result.data.copyPreviousWeekEnabled ?? true}
-          autoSaveEnabled={result.data.autoSaveEnabled ?? true}
-          autoSaveIntervalSeconds={result.data.autoSaveIntervalSeconds ?? 15}
-        />
+        <TimesheetErrorBoundary employeeId={user.id}>
+          <WeeklyTimesheetClient
+            initialHeader={result.data.header}
+            initialDays={result.data.days}
+            initialApprovers={result.data.designatedApprovers || []}
+            initialTimeline={result.data.timeline || []}
+            history={history}
+            allocatedProjects={result.data.allocatedProjects}
+            projectActivities={result.data.projectActivities}
+            isBench={result.data.isBench}
+            weeklyHours={result.data.weeklyHours}
+            workingHoursPerDay={result.data.workingHoursPerDay}
+            allowOvertime={result.data.allowOvertime ?? false}
+            weekendDays={result.data.weekendDays}
+            employeeId={user.id}
+            leaveTypes={leaveTypes}
+            shiftOptions={result.data.shiftOptions || []}
+            locationOptions={result.data.locationOptions || []}
+            categoryOptions={result.data.categoryOptions || []}
+            joiningDate={result.data.joiningDate || user.joiningDate?.toISOString() || null}
+            exitDate={result.data.exitDate || user.exitDate?.toISOString() || null}
+            timesheetStartDate={result.data.timesheetStartDate || null}
+            aiSuggestionsEnabled={result.data.aiSuggestionsEnabled ?? true}
+            copyPreviousWeekEnabled={result.data.copyPreviousWeekEnabled ?? true}
+            autoSaveEnabled={result.data.autoSaveEnabled ?? true}
+            autoSaveIntervalSeconds={result.data.autoSaveIntervalSeconds ?? 15}
+          />
+        </TimesheetErrorBoundary>
       )}
     </div>
   );
