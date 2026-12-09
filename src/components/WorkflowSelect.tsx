@@ -25,6 +25,15 @@ export default function WorkflowSelect({ options, value, onChange, disabled, inh
         : selected ? selected.rules.map(rule => <p key={rule.countryCode}>{rule.countryCode === "*" ? "Other countries" : rule.countryCode}: {approverLabels[rule.approver]}</p>) : <p>{inheritedLabel}.</p>}
       <p>Delivery Manager → Project Manager. Project Manager → reporting manager.</p>
     </div>
-    {!options.length && <Link href="/dashboard/finance/workflows" className="text-xs text-primary underline">Create an approval workflow</Link>}
+    {!options.length && (
+      <Link
+        href="/dashboard/finance/workflows"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-xs text-primary underline"
+      >
+        Create an approval workflow (New Tab)
+      </Link>
+    )}
   </div>;
 }

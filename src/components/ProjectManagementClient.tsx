@@ -30,6 +30,12 @@ import {
   projectFormSchema,
   type ProjectFormInput,
 } from "@/lib/projects/rules";
+import {
+  clearProjectDraft,
+  readProjectDraft,
+  saveProjectDraft,
+  type ProjectDraftPayload,
+} from "@/lib/projects/draft";
 import { upsertProject } from "@/actions/admin";
 import { csvCell } from "@/lib/reports/analytics";
 import { Button } from "@/components/ui/button";
@@ -182,6 +188,9 @@ export default function ProjectManagementClient({
   const [editProjectId, setEditProjectId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+  const [pendingDraft, setPendingDraft] = useState<ProjectDraftPayload | null>(null);
+  const [hasRestoredDraft, setHasRestoredDraft] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
   // Form State using React Hook Form & Zod
   const {
@@ -191,7 +200,7 @@ export default function ProjectManagementClient({
     control,
     setValue,
     trigger,
-    formState: { errors, touchedFields, isSubmitted },
+    formState: { errors, touchedFields, isSubmitted, isDirty },
   } = useForm<ProjectFormInput>({
     mode: "all",
     resolver: zodResolver(projectFormSchema),
@@ -220,6 +229,38 @@ export default function ProjectManagementClient({
   });
 
   const formData = useWatch({ control }) as ProjectFormInput;
+  const customFormValues = useWatch({ control: customForm.control });
+  const hasUnsavedChanges =
+    isDirty || customForm.formState.isDirty || hasRestoredDraft;
+
+  // Check for any previously saved draft when returning to this page.
+  React.useEffect(() => {
+    setPendingDraft(readProjectDraft());
+  }, []);
+
+  // Persist unsaved Create/Edit form changes to sessionStorage so navigation/refresh does not lose input.
+  React.useEffect(() => {
+    if (!isModalOpen || !hasUnsavedChanges) return;
+    const draft: ProjectDraftPayload = {
+      editProjectId,
+      values: formData,
+      customFields: customForm.getValues().customFields ?? [],
+      savedAt: new Date().toISOString(),
+    };
+    saveProjectDraft(draft);
+    setPendingDraft(draft);
+  }, [isModalOpen, hasUnsavedChanges, editProjectId, formData, customFormValues]);
+
+  // Warn the user before leaving/reloading the tab if the project form has unsaved edits.
+  React.useEffect(() => {
+    if (!isModalOpen || !hasUnsavedChanges) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isModalOpen, hasUnsavedChanges]);
   const duplicateNameProject = useMemo(
     () => findDuplicateProjectByName(projects, formData.name ?? "", editProjectId),
     [projects, formData.name, editProjectId]
@@ -317,60 +358,117 @@ export default function ProjectManagementClient({
   /* ------------------------------------------------------------------ */
 
   const openAddModal = () => {
+    const savedDraft = readProjectDraft(null);
     setEditProjectId(null);
-    customForm.reset({ customFields: [] });
-    reset({
-      approvalWorkflowId: workflowOptions.find(workflow => workflow.name === "Country-based project approvals")?.id ?? "",
-      projectCode: "",
-      name: "",
-      description: "",
-      clientId: clients[0]?.id || "",
-      offshoreLeadId: null,
-      onsiteLeadId: null,
-      projectManagerId: "",
-      deliveryManagerId: "",
-      billingModelId: defaultBillingModelId(clients[0]?.id || ""),
-      startDate: new Date().toISOString().split("T")[0],
-      endDate: "",
-      status: "ACTIVE",
-      isActive: true,
-      taskIds: [],
-      includeDefaultTasks: true,
-    });
+    setShowDiscardConfirm(false);
+    if (savedDraft) {
+      customForm.reset({ customFields: savedDraft.customFields });
+      reset(savedDraft.values);
+      setHasRestoredDraft(true);
+    } else {
+      customForm.reset({ customFields: [] });
+      reset({
+        approvalWorkflowId: workflowOptions.find(workflow => workflow.name === "Country-based project approvals")?.id ?? "",
+        projectCode: "",
+        name: "",
+        description: "",
+        clientId: clients[0]?.id || "",
+        offshoreLeadId: null,
+        onsiteLeadId: null,
+        projectManagerId: "",
+        deliveryManagerId: "",
+        billingModelId: defaultBillingModelId(clients[0]?.id || ""),
+        startDate: new Date().toISOString().split("T")[0],
+        endDate: "",
+        status: "ACTIVE",
+        isActive: true,
+        taskIds: [],
+        includeDefaultTasks: true,
+      });
+      setHasRestoredDraft(false);
+    }
     setErrorMsg("");
     setSuccessMsg("");
     setIsModalOpen(true);
   };
 
   const openEditModal = (proj: EnrichedProject) => {
+    const savedDraft = readProjectDraft(proj.id);
     setEditProjectId(proj.id);
-    customForm.reset({ customFields: readCustomFields(proj.customFields) });
-    reset({
-      id: proj.id,
-      approvalWorkflowId: proj.approvalWorkflowId ?? "",
-      projectCode: proj.projectCode,
-      name: proj.name,
-      description: proj.description || "",
-      clientId: proj.clientId,
-      offshoreLeadId: proj.offshoreLeadId ?? null,
-      onsiteLeadId: proj.onsiteLeadId ?? null,
-      projectManagerId: proj.projectManagerId ?? "",
-      deliveryManagerId: proj.deliveryManagerId ?? "",
-      billingModelId: proj.billingModelId,
-      startDate: new Date(proj.startDate).toISOString().split("T")[0],
-      endDate: proj.endDate
-        ? new Date(proj.endDate).toISOString().split("T")[0]
-        : "",
-      status: proj.status,
-      isActive: proj.isActive,
-      taskIds: proj.projectActivities.flatMap((activity) =>
-        activity.taskId ? [activity.taskId] : []
-      ),
-      includeDefaultTasks: false,
-    });
+    setShowDiscardConfirm(false);
+    if (savedDraft) {
+      customForm.reset({ customFields: savedDraft.customFields });
+      reset({ ...savedDraft.values, id: proj.id });
+      setHasRestoredDraft(true);
+    } else {
+      customForm.reset({ customFields: readCustomFields(proj.customFields) });
+      reset({
+        id: proj.id,
+        approvalWorkflowId: proj.approvalWorkflowId ?? "",
+        projectCode: proj.projectCode,
+        name: proj.name,
+        description: proj.description || "",
+        clientId: proj.clientId,
+        offshoreLeadId: proj.offshoreLeadId ?? null,
+        onsiteLeadId: proj.onsiteLeadId ?? null,
+        projectManagerId: proj.projectManagerId ?? "",
+        deliveryManagerId: proj.deliveryManagerId ?? "",
+        billingModelId: proj.billingModelId,
+        startDate: new Date(proj.startDate).toISOString().split("T")[0],
+        endDate: proj.endDate
+          ? new Date(proj.endDate).toISOString().split("T")[0]
+          : "",
+        status: proj.status,
+        isActive: proj.isActive,
+        taskIds: proj.projectActivities.flatMap((activity) =>
+          activity.taskId ? [activity.taskId] : []
+        ),
+        includeDefaultTasks: false,
+      });
+      setHasRestoredDraft(false);
+    }
     setErrorMsg("");
     setSuccessMsg("");
     setIsModalOpen(true);
+  };
+
+  const resumeSavedDraft = () => {
+    const draft = readProjectDraft();
+    if (!draft) {
+      setPendingDraft(null);
+      return;
+    }
+    setEditProjectId(draft.editProjectId);
+    customForm.reset({ customFields: draft.customFields });
+    reset(draft.values);
+    setHasRestoredDraft(true);
+    setShowDiscardConfirm(false);
+    setErrorMsg("");
+    setSuccessMsg("");
+    setIsModalOpen(true);
+  };
+
+  const discardSavedDraft = () => {
+    clearProjectDraft();
+    setPendingDraft(null);
+    setHasRestoredDraft(false);
+  };
+
+  const requestCloseModal = () => {
+    if (isPending) return;
+    if (hasUnsavedChanges) {
+      setShowDiscardConfirm(true);
+      return;
+    }
+    setIsModalOpen(false);
+  };
+
+  const confirmDiscardModal = () => {
+    clearProjectDraft();
+    setPendingDraft(null);
+    setHasRestoredDraft(false);
+    setShowDiscardConfirm(false);
+    setIsModalOpen(false);
   };
 
   /* ------------------------------------------------------------------ */
@@ -414,6 +512,10 @@ export default function ProjectManagementClient({
         });
 
         if (res.success && res.project) {
+          clearProjectDraft();
+          setPendingDraft(null);
+          setHasRestoredDraft(false);
+          setShowDiscardConfirm(false);
           setSuccessMsg(
             editProjectId
               ? `Project "${values.name}" successfully updated.`
@@ -540,6 +642,35 @@ export default function ProjectManagementClient({
 
   return (
     <div className="space-y-6">
+      {pendingDraft && !isModalOpen && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-xs"
+        >
+          <span className="text-foreground">
+            You have an unsaved{" "}
+            <strong>
+              {pendingDraft.editProjectId ? "project edit" : "new project"}
+            </strong>{" "}
+            draft
+            {pendingDraft.values.name ? ` ("${pendingDraft.values.name}")` : ""}.
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={discardSavedDraft}
+            >
+              Discard Draft
+            </Button>
+            <Button type="button" size="sm" onClick={resumeSavedDraft}>
+              Resume Draft
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* ─── Filter & Workspace Controls Bar ─── */}
       <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 shadow-xs">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -1596,7 +1727,16 @@ export default function ProjectManagementClient({
       </Dialog>
 
       {/* ─── Project Provisioning & Edit Modal (CRUD Dialog) ─── */}
-      <Dialog open={isModalOpen} onOpenChange={(open) => !isPending && setIsModalOpen(open)}>
+      <Dialog
+        open={isModalOpen}
+        onOpenChange={(open) => {
+          if (open) {
+            setIsModalOpen(true);
+          } else {
+            requestCloseModal();
+          }
+        }}
+      >
         <DialogContent className="w-[calc(100%-2rem)] sm:max-w-3xl md:max-w-4xl max-h-[90dvh] overflow-y-auto overflow-x-hidden p-6 sm:p-7">
           <DialogHeader className="text-left">
             <DialogTitle className="flex items-center gap-2 text-lg font-bold">
@@ -1694,9 +1834,11 @@ export default function ProjectManagementClient({
                   </label>
                   <Link
                     href="/dashboard/finance/lookups?section=billingModels"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="text-[11px] font-medium text-primary hover:underline"
                   >
-                    Manage
+                    Manage (New Tab)
                   </Link>
                 </div>
                 <select
@@ -1859,9 +2001,11 @@ export default function ProjectManagementClient({
               </span>
               <Link
                 href="/dashboard/finance/allocations"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="font-semibold text-primary hover:underline shrink-0"
               >
-                Go to Allocations →
+                Go to Allocations (New Tab) →
               </Link>
             </div>
 
@@ -1928,7 +2072,10 @@ export default function ProjectManagementClient({
                             const newIds = e.target.checked
                               ? [...currentTaskIds, task.id]
                               : currentTaskIds.filter((id) => id !== task.id);
-                            reset({ ...formData, taskIds: newIds });
+                            setValue("taskIds", newIds, {
+                              shouldDirty: true,
+                              shouldTouch: true,
+                            });
                           }}
                           className="mt-0.5 size-4 rounded border-input text-primary focus:ring-primary/40"
                         />
@@ -1981,12 +2128,53 @@ export default function ProjectManagementClient({
               </div>
             )}
 
+            {hasRestoredDraft && !successMsg && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs text-foreground">
+                <span>Restored your unsaved project draft.</span>
+                <button
+                  type="button"
+                  onClick={confirmDiscardModal}
+                  className="font-semibold text-primary hover:underline"
+                >
+                  Discard Draft
+                </button>
+              </div>
+            )}
+            {showDiscardConfirm && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-foreground"
+              >
+                <span className="font-medium">
+                  You have unsaved changes. Discard them?
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowDiscardConfirm(false)}
+                  >
+                    Keep Editing
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    onClick={confirmDiscardModal}
+                  >
+                    Discard Changes
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <DialogFooter className="mx-0 mb-0 mt-6 flex flex-row items-center justify-end gap-2 border-t border-border pt-4 bg-transparent p-0 w-full">
               <Button
                 type="button"
                 variant="outline"
                 disabled={isPending}
-                onClick={() => setIsModalOpen(false)}
+                onClick={requestCloseModal}
               >
                 Cancel
               </Button>

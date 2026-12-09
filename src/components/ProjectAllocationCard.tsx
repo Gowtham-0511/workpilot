@@ -855,34 +855,44 @@ export default function ProjectAllocationCard({
                       %
                     </span>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setAddForm((f) => ({
-                          ...f,
-                          allocationPercentage: 100,
-                        }))
-                      }
-                      disabled={!hasDm || isPending}
-                      className="rounded-md border border-border bg-background px-1.5 py-1 text-[10px] font-semibold hover:bg-muted"
-                      title="100% Full-time allocation"
+                    <div
+                      role="group"
+                      aria-label="Allocation percentage presets"
+                      className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-0.5"
                     >
-                      100%
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setAddForm((f) => ({
-                          ...f,
-                          allocationPercentage: 50,
-                        }))
-                      }
-                      disabled={!hasDm || isPending}
-                      className="rounded-md border border-border bg-background px-1.5 py-1 text-[10px] font-semibold hover:bg-muted"
-                      title="50% Half-time allocation"
-                    >
-                      50%
-                    </button>
+                      {([100, 50] as const).map((presetPct) => {
+                        const isSelected = addForm.allocationPercentage === presetPct;
+                        return (
+                          <Button
+                            key={presetPct}
+                            type="button"
+                            size="sm"
+                            variant={isSelected ? "default" : "outline"}
+                            aria-pressed={isSelected}
+                            disabled={!hasDm || isPending}
+                            onClick={() =>
+                              setAddForm((f) => ({
+                                ...f,
+                                allocationPercentage: presetPct,
+                              }))
+                            }
+                            title={
+                              presetPct === 100
+                                ? "100% Full-time allocation"
+                                : "50% Half-time allocation"
+                            }
+                            className={cn(
+                              "h-7 cursor-pointer px-2.5 text-xs font-semibold",
+                              isSelected
+                                ? "border-primary shadow-2xs"
+                                : "border-border bg-background text-foreground hover:bg-muted"
+                            )}
+                          >
+                            {presetPct}%
+                          </Button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 

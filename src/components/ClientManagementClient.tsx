@@ -1683,6 +1683,8 @@ export default function ClientManagementClient({
                   </label>
                   <Link
                     href="/dashboard/finance/lookups?section=billingModels"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="text-[11px] font-medium text-primary hover:underline"
                   >
                     Manage
