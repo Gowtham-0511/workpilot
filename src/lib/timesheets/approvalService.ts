@@ -104,22 +104,45 @@ export async function actOnTimesheetInTransaction(tx: ApprovalDatabase, id: stri
     await tx.auditLog.create({ data: { userId: actorId, entity: "Timesheet", entityId: id, action, newValue: { entryIds, status: nextStatus } } });
 }
 
-export async function resolveSubmissionRoute(
+type RouteProject = Header["days"][number]["entries"][number]["project"];
+
+/**
+ * Resolves approval routes for one employee, reusing database reads across
+ * entries: allocations are loaded once, and each workflow and approver set is
+ * read once. Submitting a week makes one round trip per distinct item instead
+ * of several per entry, which matters on a high-latency database.
+ */
+export function createRouteResolver(
   tx: ApprovalDatabase,
   employeeId: string,
   countryCode: string,
   managerId: string | null,
-  project: Header["days"][number]["entries"][number]["project"],
-  workDate: Date,
 ) {
-    const allocations = await tx.employeeAllocation.findMany({ where: { employeeId: employeeId, projectId: project.id, isActive: true, startDate: { lte: workDate }, OR: [{ endDate: null }, { endDate: { gte: workDate } }] }, select: { approvalWorkflowId: true } });
-    const overrides = [...new Set(allocations.map(allocation => allocation.approvalWorkflowId).filter((id): id is string => !!id))];
+  let allocations: Promise<{ projectId: string | null; startDate: Date; endDate: Date | null; approvalWorkflowId: string | null }[]> | null = null;
+  const workflows = new Map<string, ReturnType<typeof loadWorkflow>>();
+  const activeApproverSets = new Map<string, Promise<boolean>>();
+
+  function loadWorkflow(id: string) {
+    return tx.projectApprovalWorkflow.findUniqueOrThrow({ where: { id }, include: { versions: { orderBy: { version: "desc" }, take: 1 } } });
+  }
+
+  return async function resolve(project: RouteProject, workDate: Date) {
+    allocations ??= tx.employeeAllocation.findMany({
+      where: { employeeId, isActive: true },
+      select: { projectId: true, startDate: true, endDate: true, approvalWorkflowId: true },
+    });
+    const covering = (await allocations).filter(allocation =>
+      allocation.projectId === project.id &&
+      allocation.startDate <= workDate &&
+      (allocation.endDate === null || allocation.endDate >= workDate));
+    const overrides = [...new Set(covering.map(allocation => allocation.approvalWorkflowId).filter((id): id is string => !!id))];
     if (overrides.length > 1) throw new Error("Overlapping allocations have different approval workflows. Ask Finance to resolve them.");
     const workflowId = overrides[0] ?? project.approvalWorkflowId;
     let route: ApprovalRoute;
     let versionId: string | null = null;
     if (workflowId) {
-      const workflow = await tx.projectApprovalWorkflow.findUniqueOrThrow({ where: { id: workflowId }, include: { versions: { orderBy: { version: "desc" }, take: 1 } } });
+      if (!workflows.has(workflowId)) workflows.set(workflowId, loadWorkflow(workflowId));
+      const workflow = await workflows.get(workflowId)!;
       const version = workflow.versions[0];
       if (!workflow.isActive || !version) throw new Error("The selected approval workflow is inactive. Ask Finance to select an active workflow.");
       const resolved = resolveWorkflowRoute(employeeId, countryCode, project, managerId, countryRulesSchema.parse(version.rules));
@@ -129,24 +152,51 @@ export async function resolveSubmissionRoute(
       route = { approverIds: resolveEntryApprovers(employeeId, project, managerId), mode: "ANY", countryCode: countryCode, workflowName: "Existing manager approval rules", version: 0 };
     }
     if (!route.approverIds.length) throw new Error("A reporting manager or project approver must be assigned before submission.");
-    const active = await tx.user.count({ where: { id: { in: route.approverIds }, isActive: true, status: { notIn: ["INACTIVE", "TERMINATED"] } } });
-    if (active !== route.approverIds.length) throw new Error("An approver is inactive. Ask Finance to update the project managers or reporting manager.");
+    const key = [...new Set(route.approverIds)].sort().join(",");
+    if (!activeApproverSets.has(key)) {
+      const ids = key.split(",");
+      activeApproverSets.set(key, tx.user.count({ where: { id: { in: ids }, isActive: true, status: { notIn: ["INACTIVE", "TERMINATED"] } } }).then(active => active === ids.length));
+    }
+    if (!(await activeApproverSets.get(key)!)) throw new Error("An approver is inactive. Ask Finance to update the project managers or reporting manager.");
     return { route, versionId };
+  };
+}
+
+export async function resolveSubmissionRoute(
+  tx: ApprovalDatabase,
+  employeeId: string,
+  countryCode: string,
+  managerId: string | null,
+  project: RouteProject,
+  workDate: Date,
+) {
+  return createRouteResolver(tx, employeeId, countryCode, managerId)(project, workDate);
 }
 
 export async function createSubmissionApprovals(tx: ApprovalDatabase, id: string) {
   const header = await readApprovalHeader(id, tx);
   const reporting = header.employee.employeeReporting[0];
   const managerId = reporting?.manager.isActive ? reporting.managerId : null;
+  const resolve = createRouteResolver(tx, header.employeeId, header.employee.country.code, managerId);
   const assignments: { entry: Header["days"][number]["entries"][number]; ids: string[]; route: ApprovalRoute; versionId: string | null }[] = [];
   for (const day of header.days) for (const entry of day.entries) {
-    const { route, versionId } = await resolveSubmissionRoute(tx, header.employeeId, header.employee.country.code, managerId, entry.project, day.workDate);
+    const { route, versionId } = await resolve(entry.project, day.workDate);
     assignments.push({ entry, ids: route.mode === "SEQUENTIAL" ? route.approverIds.slice(0, 1) : route.approverIds, route, versionId });
   }
   if (assignments.some(item => !item.ids.length)) throw new Error("A reporting manager or project approver must be assigned before submission.");
   await tx.timesheetApproval.updateMany({ where: { OR: [{ timesheetHeaderId: id }, { timesheetEntryId: { in: assignments.map(item => item.entry.id) } }], isActive: true }, data: { isActive: false } });
-  for (const { entry, ids, route, versionId } of assignments) {
-    await tx.timesheetEntry.update({ where: { id: entry.id }, data: { approvalStatus: "PENDING", approvalRoute: route, approvalWorkflowVersionId: versionId } });
-    await tx.timesheetApproval.createMany({ data: ids.map(approverId => ({ timesheetEntryId: entry.id, approverId, status: "PENDING" as const })) });
+  // Entries sharing a route are updated together; usually that is the whole week.
+  const byRoute = new Map<string, { route: ApprovalRoute; versionId: string | null; entryIds: string[] }>();
+  for (const { entry, route, versionId } of assignments) {
+    const key = JSON.stringify([route, versionId]);
+    const group = byRoute.get(key) ?? { route, versionId, entryIds: [] };
+    group.entryIds.push(entry.id);
+    byRoute.set(key, group);
   }
+  for (const { route, versionId, entryIds } of byRoute.values()) {
+    await tx.timesheetEntry.updateMany({ where: { id: { in: entryIds } }, data: { approvalStatus: "PENDING", approvalRoute: route, approvalWorkflowVersionId: versionId } });
+  }
+  await tx.timesheetApproval.createMany({
+    data: assignments.flatMap(({ entry, ids }) => ids.map(approverId => ({ timesheetEntryId: entry.id, approverId, status: "PENDING" as const }))),
+  });
 }

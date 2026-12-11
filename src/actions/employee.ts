@@ -1493,7 +1493,7 @@ export async function submitTimesheet(timesheetHeaderId: string) {
     await prisma.$transaction(async tx => {
       await createSubmissionApprovals(tx, header.id);
       await tx.timesheetHeader.update({ where: { id: header.id }, data: { status: TimesheetStatus.SUBMITTED, submittedAt: new Date(), submittedHours: totalLogged } });
-    });
+    }, { maxWait: 10_000, timeout: 30_000 }); // headroom for a high-latency database
 
     revalidatePath("/dashboard/employee/timesheets");
     return { success: true };
