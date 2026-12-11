@@ -49,25 +49,17 @@ import {
   Search,
   Mail,
   Phone,
-  User,
   Users,
   Check,
   Copy,
   Download,
-  LayoutGrid,
-  Table as TableIcon,
   Eye,
   Globe2,
-  Coins,
   FolderKanban,
   Building2,
   ArrowUpDown,
-  Calendar,
   Sparkles,
-  ExternalLink,
-  ShieldCheck,
   CheckCircle2,
-  Briefcase,
   AlertTriangle,
 } from "lucide-react";
 
@@ -115,7 +107,6 @@ export default function ClientManagementClient({
   const [sortBy, setSortBy] = useState<
     "name-asc" | "name-desc" | "code-asc" | "projects-desc" | "updated-desc"
   >("name-asc");
-  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   // Transitions
@@ -645,34 +636,6 @@ export default function ClientManagementClient({
               </select>
             </div>
 
-            {/* View Mode Toggle */}
-            <div className="flex items-center rounded-lg border border-border bg-muted/40 p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode("grid")}
-                aria-label="Grid view"
-                className={`rounded-md p-1.5 transition ${
-                  viewMode === "grid"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <LayoutGrid className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("table")}
-                aria-label="Table view"
-                className={`rounded-md p-1.5 transition ${
-                  viewMode === "table"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <TableIcon className="size-4" />
-              </button>
-            </div>
-
             {/* Export CSV Button */}
             <Button
               type="button"
@@ -812,220 +775,6 @@ export default function ClientManagementClient({
               </Button>
             )}
           </div>
-        </div>
-      ) : viewMode === "grid" ? (
-        /* ─── Grid / Bento Dossier View ─── */
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {filteredClients.map((client) => {
-            const primaryContact = client.contacts?.find((c) => c.isPrimary);
-            const secondaryContactsCount = client.contacts
-              ? client.contacts.filter((c) => !c.isPrimary).length
-              : 0;
-            const customFieldsList = readCustomFields(client.customFields);
-
-            return (
-              <div
-                key={client.id}
-                className="group relative flex flex-col justify-between rounded-2xl border border-border bg-card p-6 shadow-xs transition duration-200 hover:border-primary/40 hover:shadow-md"
-              >
-                <div>
-                  {/* Top Bar: Code, Status & Actions */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {/* Client Code Pill with Copy Action */}
-                      <button
-                        type="button"
-                        onClick={() => copyClientCode(client.clientCode)}
-                        title="Click to copy client code"
-                        className="inline-flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-1 font-mono text-xs font-bold text-primary transition hover:bg-primary/10"
-                      >
-                        <span>{client.clientCode}</span>
-                        {copiedCode === client.clientCode ? (
-                          <Check className="size-3 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <Copy className="size-3 text-primary/60 opacity-0 group-hover:opacity-100 transition" />
-                        )}
-                      </button>
-
-                      {/* Active Status Badge */}
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                          client.isActive
-                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 ring-1 ring-inset ring-emerald-500/20"
-                            : "bg-muted text-muted-foreground ring-1 ring-inset ring-border"
-                        }`}
-                      >
-                        <span
-                          className={`size-1.5 rounded-full ${
-                            client.isActive ? "bg-emerald-500" : "bg-muted-foreground"
-                          }`}
-                        />
-                        {client.isActive ? "Active" : "Inactive"}
-                      </span>
-                    </div>
-
-                    {/* Quick Card Actions */}
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setInspectClient(client)}
-                        title="View Full Client Dossier"
-                        className="rounded-lg border border-border bg-muted/40 p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                      >
-                        <Eye className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(client)}
-                        title="Edit Client Profile"
-                        className="rounded-lg border border-border bg-muted/40 p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                      >
-                        <Edit2 className="size-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Client Name & Legal Name */}
-                  <div className="mt-3.5">
-                    <h3 className="font-display text-lg font-bold tracking-tight text-foreground group-hover:text-primary transition-colors">
-                      {client.name}
-                    </h3>
-                    {client.legalName && client.legalName !== client.name && (
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        <span className="font-medium text-foreground/70">Legal:</span>{" "}
-                        {client.legalName}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Financial & Regional Attributes Strip */}
-                  <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/30 px-2.5 py-1 text-foreground">
-                      <Globe2 className="size-3.5 text-muted-foreground" />
-                      <span>{client.country?.name || "Global"}</span>
-                    </span>
-
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/30 px-2.5 py-1 font-mono font-semibold text-foreground">
-                      <Coins className="size-3.5 text-muted-foreground" />
-                      <span>{client.currency}</span>
-                    </span>
-
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium ${
-                        billingModelBadgeClass(client.billingModel.behavior)
-                      }`}
-                    >
-                      <span>{client.billingModel.name}</span>
-                    </span>
-                  </div>
-
-                  {/* Primary Liaison Contact Card */}
-                  <div className="mt-4 rounded-xl border border-border bg-muted/30 p-3.5">
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
-                      <span className="flex items-center gap-1.5 uppercase tracking-wider">
-                        <User className="size-3 text-primary" />
-                        Primary Liaison Contact
-                      </span>
-                      {secondaryContactsCount > 0 && (
-                        <span className="text-[10px] text-muted-foreground">
-                          +{secondaryContactsCount} additional
-                        </span>
-                      )}
-                    </div>
-
-                    {primaryContact ? (
-                      <div className="mt-2 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold text-foreground">
-                            {primaryContact.name}
-                          </span>
-                          {primaryContact.designation && (
-                            <span className="text-[11px] text-muted-foreground">
-                              · {primaryContact.designation}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-muted-foreground">
-                          <a
-                            href={`mailto:${primaryContact.email}`}
-                            className="inline-flex items-center gap-1 hover:text-primary transition"
-                          >
-                            <Mail className="size-3" />
-                            <span>{primaryContact.email}</span>
-                          </a>
-                          {primaryContact.phone && (
-                            <a
-                              href={`tel:${primaryContact.phone}`}
-                              className="inline-flex items-center gap-1 hover:text-primary transition"
-                            >
-                              <Phone className="size-3" />
-                              <span>{primaryContact.phone}</span>
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="mt-1.5 text-xs italic text-amber-600 dark:text-amber-400">
-                        No primary liaison designated.
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Custom Metadata Chips */}
-                  {customFieldsList.length > 0 && (
-                    <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-                      {customFieldsList.slice(0, 3).map((field) => (
-                        <span
-                          key={field.name}
-                          className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-[10px] text-muted-foreground"
-                          title={`${field.name}: ${field.value}`}
-                        >
-                          <span className="font-medium text-foreground">{field.name}:</span>
-                          <span className="truncate max-w-[120px]">{field.value || "—"}</span>
-                        </span>
-                      ))}
-                      {customFieldsList.length > 3 && (
-                        <span className="text-[10px] font-medium text-muted-foreground">
-                          +{customFieldsList.length - 3} more
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Card Footer: Project Count & Action Trigger */}
-                <div className="mt-5 flex items-center justify-between border-t border-border pt-4 text-xs">
-                  <span className="flex items-center gap-1.5 text-muted-foreground">
-                    <FolderKanban className="size-3.5 text-primary" />
-                    <strong className="font-semibold text-foreground tabular-nums">
-                      {client.projects?.length || 0}
-                    </strong>{" "}
-                    Active {client.projects?.length === 1 ? "Project" : "Projects"}
-                  </span>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openStatusConfirm(client)}
-                      disabled={isPending}
-                      className="cursor-pointer text-[11px] font-medium text-muted-foreground transition hover:text-foreground"
-                    >
-                      {client.isActive ? "Deactivate" : "Activate"}
-                    </button>
-                    <span className="text-border">·</span>
-                    <button
-                      type="button"
-                      onClick={() => setInspectClient(client)}
-                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-primary transition hover:underline"
-                    >
-                      <span>View Dossier</span>
-                      <ExternalLink className="size-3" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
         </div>
       ) : (
         /* ─── High-Density Ledger Table View ─── */
