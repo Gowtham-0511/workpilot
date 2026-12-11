@@ -14,7 +14,7 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
   const { role } = await params;
 
   if (!user) {
-    redirect("/login");
+    redirect("/session-expired");
   }
 
   const userRoles = user.userRoles || [];

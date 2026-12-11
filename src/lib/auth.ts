@@ -2,10 +2,10 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function getCurrentUser() {
-  const session = await auth();
-  if (!session?.user?.id) return null;
-
   try {
+    const session = await auth();
+    if (!session?.user?.id) return null;
+
     return await prisma.user.findUnique({
       where: { id: session.user.id, isActive: true, status: { notIn: ["INACTIVE", "TERMINATED"] } },
       include: {

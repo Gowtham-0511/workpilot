@@ -27,13 +27,9 @@ export default auth((req) => {
     return NextResponse.redirect(new URL(withBasePath("/login"), req.nextUrl.origin));
   }
 
-  if (pathname === "/login" && isAuthenticated) {
-    return NextResponse.redirect(new URL(withBasePath("/dashboard"), req.nextUrl.origin));
-  }
-
   return NextResponse.next();
 });
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/login"],
+  matcher: ["/dashboard/:path*"],
 };

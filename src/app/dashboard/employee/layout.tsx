@@ -14,7 +14,7 @@ export default async function EmployeeLayout({
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect("/login");
+    redirect("/session-expired");
   }
 
   // Allow Employee and Admin roles to view the dashboard
