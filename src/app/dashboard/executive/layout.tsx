@@ -11,7 +11,7 @@ export default async function ExecutiveLayout({
 }) {
   const user = await getCurrentUser();
   if (!user) {
-    redirect("/login");
+    redirect("/session-expired");
   }
 
   // Authorize: Admin, Finance, Delivery Manager, or Designation Level <= 3

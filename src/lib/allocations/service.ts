@@ -9,6 +9,7 @@ import type { AllocationTelemetryMetrics } from "./rules";
 import type { FinanceProjectRow, FinanceProjectMember } from "@/actions/finance-project-allocations";
 import type { FinanceEmployeeAllocations, FinanceAllocationLine } from "@/actions/finance-allocations";
 import { countryRulesSchema } from "@/lib/workflows/rules";
+import { toDateOnly } from "@/lib/finance/projectResourcing";
 
 export async function loadAllocationsWorkspaceData(): Promise<{
   projects: FinanceProjectRow[];
@@ -113,6 +114,8 @@ export async function loadAllocationsWorkspaceData(): Promise<{
           id: a.id,
           pct: Number(a.allocationPercentage),
           workflowId: a.approvalWorkflowId,
+          startDate: toDateOnly(a.startDate),
+          endDate: toDateOnly(a.endDate),
         },
       ])
     );
@@ -129,6 +132,8 @@ export async function loadAllocationsWorkspaceData(): Promise<{
           name: m.user.displayName,
           roleName: m.projectRole.name,
           allocationPercentage: alloc?.pct ?? 0,
+          startDate: alloc?.startDate ?? null,
+          endDate: alloc?.endDate ?? null,
         };
       });
 
@@ -150,6 +155,8 @@ export async function loadAllocationsWorkspaceData(): Promise<{
             name: user.displayName || `${user.firstName} ${user.lastName}`,
             roleName: "Team Member",
             allocationPercentage: Number(a.allocationPercentage),
+            startDate: toDateOnly(a.startDate),
+            endDate: toDateOnly(a.endDate),
           });
           memberUserIds.add(a.employeeId);
         }
@@ -172,6 +179,7 @@ export async function loadAllocationsWorkspaceData(): Promise<{
       deliveryManagerId: p.deliveryManagerId,
       deliveryManagerName: p.deliveryManager?.displayName ?? null,
       members,
+      projectEndDate: toDateOnly(p.endDate),
       totalAllocated:
         Math.round(
           members.reduce((s, m) => s + m.allocationPercentage, 0) * 100

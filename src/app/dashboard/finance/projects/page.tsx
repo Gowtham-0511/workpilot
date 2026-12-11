@@ -3,7 +3,6 @@ import Link from "next/link";
 import { requireActionAccess } from "@/lib/auth/actionAuthorization";
 import { loadProjectsWorkspaceData } from "@/lib/projects/service";
 import ProjectManagementClient from "@/components/ProjectManagementClient";
-import BillingModelMix, { billableSharePercent } from "@/components/BillingModelMix";
 import {
   FolderKanban,
   Building2,
@@ -11,12 +10,6 @@ import {
   Coins,
   ListChecks,
   ArrowRight,
-  ShieldCheck,
-  Scale,
-  Sparkles,
-  CheckCircle2,
-  Briefcase,
-  Users,
 } from "lucide-react";
 
 export const metadata = {
@@ -30,20 +23,6 @@ export default async function FinanceProjectsPage() {
 
   const { projects, clients, tasks, deliveryManagers, metrics, workflowOptions, billingModels } =
     await loadProjectsWorkspaceData();
-
-  const totalProjects = metrics.totalProjects;
-  const activeProjects = metrics.activeProjects;
-  const activePercent =
-    totalProjects > 0 ? Math.round((activeProjects / totalProjects) * 100) : 0;
-
-  const billablePercent = billableSharePercent(metrics.billingModelBreakdown, totalProjects);
-
-  const dmCoveragePercent =
-    totalProjects > 0
-      ? Math.round(
-          (metrics.projectsWithDeliveryManagerCount / totalProjects) * 100
-        )
-      : 0;
 
   return (
     <div className="space-y-8">
@@ -61,10 +40,6 @@ export default async function FinanceProjectsPage() {
               </span>
               Project Management
             </h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-              Manage project contracts, contractual billing classifications, client
-              assignments, delivery managers, and task packages.
-            </p>
           </div>
 
           {/* Quick Cross-Module Shortcuts */}
@@ -104,211 +79,6 @@ export default async function FinanceProjectsPage() {
           </div>
         </div>
       </header>
-
-      {/* ─── Executive Telemetry & Governance Overview ─── */}
-      <section
-        className="wp-rise rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-7"
-        style={{ animationDelay: "90ms" }}
-        aria-label="Project portfolio governance metrics"
-      >
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          {/* Panel 1: Lifecycle & Status Breakdown */}
-          <div>
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 ring-1 ring-inset ring-emerald-500/20 dark:text-emerald-400">
-                  <Briefcase className="size-5" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-semibold text-foreground">
-                    Project Lifecycle &amp; Status
-                  </h2>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Real-time operational distribution across project lifecycles.
-                  </p>
-                </div>
-              </div>
-              <div className="text-right">
-                <span className="block font-display text-2xl font-bold leading-none tracking-tight text-foreground tabular-nums">
-                  {totalProjects}
-                </span>
-                <span className="text-[10px] font-medium text-muted-foreground">
-                  {activePercent}% active
-                </span>
-              </div>
-            </div>
-
-            {/* Segmented bar */}
-            <div className="mt-5 space-y-3">
-              {totalProjects > 0 ? (
-                <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full bg-emerald-500 transition-[width] duration-500"
-                    style={{
-                      width: `${Math.round(
-                        (metrics.statusBreakdown.active / totalProjects) * 100
-                      )}%`,
-                    }}
-                    title={`${metrics.statusBreakdown.active} Active`}
-                  />
-                  <div
-                    className="h-full bg-sky-500 transition-[width] duration-500"
-                    style={{
-                      width: `${Math.round(
-                        (metrics.statusBreakdown.planning / totalProjects) * 100
-                      )}%`,
-                    }}
-                    title={`${metrics.statusBreakdown.planning} Planning`}
-                  />
-                  <div
-                    className="h-full bg-violet-500 transition-[width] duration-500"
-                    style={{
-                      width: `${Math.round(
-                        (metrics.statusBreakdown.completed / totalProjects) * 100
-                      )}%`,
-                    }}
-                    title={`${metrics.statusBreakdown.completed} Completed`}
-                  />
-                  <div
-                    className="h-full flex-1 bg-amber-500/60"
-                    title={`${
-                      metrics.statusBreakdown.draft +
-                      metrics.statusBreakdown.onHold +
-                      metrics.statusBreakdown.cancelled
-                    } Other`}
-                  />
-                </div>
-              ) : (
-                <div className="flex h-3 w-full items-center justify-center rounded-full bg-muted text-[10px] text-muted-foreground">
-                  No projects created
-                </div>
-              )}
-
-              <div className="grid grid-cols-3 gap-2 pt-1 text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-emerald-500" />
-                  <span className="text-muted-foreground">Active:</span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {metrics.statusBreakdown.active}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-sky-500" />
-                  <span className="text-muted-foreground">Planning:</span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {metrics.statusBreakdown.planning}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-violet-500" />
-                  <span className="text-muted-foreground">Done:</span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {metrics.statusBreakdown.completed}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-2 flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
-                <span>Enterprise Client Footprint</span>
-                <span className="font-semibold text-foreground tabular-nums">
-                  {metrics.activeClientsCount} Clients Represented
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Panel 2: Contractual Billing Classification */}
-          <div className="lg:border-l lg:border-border lg:pl-6">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 ring-1 ring-inset ring-sky-500/20 dark:text-sky-400">
-                  <Scale className="size-5" />
-                </span>
-                <div>
-                  <h2 className="text-sm font-semibold text-foreground">
-                    Billing Model Classification
-                  </h2>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Contractual revenue models enforced on timesheet bookings.
-                  </p>
-                </div>
-              </div>
-              <div className="text-right">
-                <span className="block font-display text-2xl font-bold leading-none tracking-tight text-foreground tabular-nums">
-                  {billablePercent}
-                  <span className="text-base text-muted-foreground">%</span>
-                </span>
-                <span className="text-[10px] font-medium text-muted-foreground">
-                  Billable models
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-5 space-y-3">
-              <BillingModelMix
-                breakdown={metrics.billingModelBreakdown}
-                total={totalProjects}
-                emptyLabel="No billing models assigned"
-              />
-
-              <div className="mt-2 flex items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
-                <span>Task Catalog Mappings</span>
-                <span className="font-semibold text-foreground tabular-nums">
-                  {metrics.totalTasksMapped} Active Project Activities
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Panel 3: Staffing & Delivery Governance */}
-          <div className="lg:border-l lg:border-border lg:pl-6">
-            <div className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600 ring-1 ring-inset ring-violet-500/20 dark:text-violet-400">
-                <ShieldCheck className="size-5" />
-              </span>
-              <div>
-                <h2 className="text-sm font-semibold text-foreground">
-                  Staffing &amp; Delivery Health
-                </h2>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Leadership oversight and team resource mapping.
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 space-y-2.5 text-xs">
-              <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/30 p-2.5">
-                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <div>
-                  <span className="font-semibold text-foreground">
-                    Delivery Manager Coverage: {dmCoveragePercent}%
-                  </span>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    <strong className="font-semibold text-foreground tabular-nums">
-                      {metrics.projectsWithDeliveryManagerCount}
-                    </strong>{" "}
-                    of {totalProjects} projects have an assigned Delivery Manager
-                    governing reporting allocations.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/30 p-2.5">
-                <Users className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                <div>
-                  <span className="font-semibold text-foreground">
-                    Active Staffed Resources: {metrics.totalStaffedMembers}
-                  </span>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    Delivery resources currently mapped to active delivery
-                    projects with time logging privileges.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
 
       {/* ─── Interactive Project Management Workspace ─── */}
       <section className="wp-rise" style={{ animationDelay: "140ms" }}>

@@ -12,7 +12,7 @@ export default async function FinanceLayout({
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect("/login");
+    redirect("/session-expired");
   }
 
   // Ensure user has Finance role (case-insensitive checks)

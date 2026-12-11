@@ -12,7 +12,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect("/login");
+    redirect("/session-expired");
   }
 
   // Check if the user has 'admin' role

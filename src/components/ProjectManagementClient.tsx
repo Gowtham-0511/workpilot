@@ -47,27 +47,16 @@ import {
   X,
   Loader2,
   Search,
-  Calendar,
-  User,
   Users,
   FolderKanban,
   Check,
   Copy,
   Download,
-  LayoutGrid,
-  Table as TableIcon,
   Eye,
-  Coins,
-  Briefcase,
-  ShieldCheck,
-  Scale,
-  Building2,
-  ExternalLink,
   ArrowUpDown,
   Sparkles,
   AlertTriangle,
   CheckCircle2,
-  Clock,
 } from "lucide-react";
 
 /* ------------------------------------------------------------------ */
@@ -159,7 +148,6 @@ export default function ProjectManagementClient({
   const [sortBy, setSortBy] = useState<
     "code-asc" | "name-asc" | "name-desc" | "start-desc" | "members-desc"
   >("code-asc");
-  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   // Transitions
@@ -628,34 +616,6 @@ export default function ProjectManagementClient({
               </select>
             </div>
 
-            {/* View Mode Toggle */}
-            <div className="flex items-center rounded-lg border border-border bg-muted/40 p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode("grid")}
-                aria-label="Grid view"
-                className={`rounded-md p-1.5 transition ${
-                  viewMode === "grid"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <LayoutGrid className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("table")}
-                aria-label="Table view"
-                className={`rounded-md p-1.5 transition ${
-                  viewMode === "table"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <TableIcon className="size-4" />
-              </button>
-            </div>
-
             {/* Export CSV Button */}
             <Button
               type="button"
@@ -797,209 +757,6 @@ export default function ProjectManagementClient({
               </Button>
             )}
           </div>
-        </div>
-      ) : viewMode === "grid" ? (
-        /* ─── Grid / Bento Dossier View ─── */
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {filteredProjects.map((proj) => {
-            const statusConfig = STATUS_BADGES[proj.status] || {
-              label: proj.status,
-              badgeClass: "bg-muted text-muted-foreground",
-              dotClass: "bg-muted-foreground",
-            };
-            const activeMembers = proj.members?.filter((m) => m.isActive) || [];
-
-            return (
-              <div
-                key={proj.id}
-                className="group relative flex flex-col justify-between rounded-2xl border border-border bg-card p-6 shadow-xs transition duration-200 hover:border-primary/40 hover:shadow-md"
-              >
-                <div>
-                  {/* Top Bar: Code, Status & Actions */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {/* Project Code Pill with Copy Action */}
-                      <button
-                        type="button"
-                        onClick={() => copyProjectCode(proj.projectCode)}
-                        title="Click to copy project code"
-                        className="inline-flex items-center gap-1.5 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-1 font-mono text-xs font-bold text-primary transition hover:bg-primary/10"
-                      >
-                        <span>{proj.projectCode}</span>
-                        {copiedCode === proj.projectCode ? (
-                          <Check className="size-3 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          <Copy className="size-3 text-primary/60 opacity-0 group-hover:opacity-100 transition" />
-                        )}
-                      </button>
-
-                      {/* Status Badge */}
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusConfig.badgeClass}`}
-                      >
-                        <span className={`size-1.5 rounded-full ${statusConfig.dotClass}`} />
-                        {statusConfig.label}
-                      </span>
-
-                      {!proj.isActive && (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-inset ring-border">
-                          Inactive Contract
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Quick Actions */}
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setInspectProject(proj)}
-                        title="View Full Project Dossier"
-                        className="rounded-lg border border-border bg-muted/40 p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                      >
-                        <Eye className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(proj)}
-                        title="Edit Project Configuration"
-                        className="rounded-lg border border-border bg-muted/40 p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                      >
-                        <Edit2 className="size-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Project Name & Client */}
-                  <div className="mt-3.5">
-                    <h3 className="font-display text-lg font-bold tracking-tight text-foreground group-hover:text-primary transition-colors">
-                      {proj.name}
-                    </h3>
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Building2 className="size-3.5 text-muted-foreground" />
-                      <span className="font-medium text-foreground">
-                        {proj.client?.name || "Unassigned Client"}
-                      </span>
-                      {proj.client?.currency && (
-                        <span className="font-mono text-[11px] text-muted-foreground">
-                          ({proj.client.currency})
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Description */}
-                  <p className="mt-2.5 line-clamp-2 text-xs text-muted-foreground leading-relaxed">
-                    {proj.description || "No project scope details provided."}
-                  </p>
-
-                  {/* Attributes Strip */}
-                  <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium ${
-                        billingModelBadgeClass(proj.billingModel.behavior)
-                      }`}
-                    >
-                      <span>{proj.billingModel.name}</span>
-                    </span>
-
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/30 px-2.5 py-1 text-foreground">
-                      <Calendar className="size-3.5 text-muted-foreground" />
-                      <span>{new Date(proj.startDate).toLocaleDateString()}</span>
-                      <span className="text-muted-foreground">→</span>
-                      <span>
-                        {proj.endDate
-                          ? new Date(proj.endDate).toLocaleDateString()
-                          : "Ongoing"}
-                      </span>
-                    </span>
-                  </div>
-
-                  {/* Delivery Manager Card */}
-                  <div className="mt-4 rounded-xl border border-border bg-muted/30 p-3.5">
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-muted-foreground">
-                      <span className="flex items-center gap-1.5 uppercase tracking-wider">
-                        <User className="size-3 text-primary" />
-                        Delivery Leadership
-                      </span>
-                      <Link
-                        href="/dashboard/finance/allocations"
-                        className="text-[10px] font-medium text-primary hover:underline"
-                      >
-                        Manage Staffing →
-                      </Link>
-                    </div>
-
-                    {proj.deliveryManager ? (
-                      <div className="mt-2 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-foreground truncate">
-                            {proj.deliveryManager.displayName}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground truncate">
-                            {proj.deliveryManager.email}
-                          </div>
-                        </div>
-                        <Badge variant="secondary" className="text-[10px] shrink-0">
-                          Delivery Manager
-                        </Badge>
-                      </div>
-                    ) : (
-                      <div className="mt-1.5 flex items-center justify-between text-xs text-amber-600 dark:text-amber-400">
-                        <span>No Delivery Manager assigned.</span>
-                        <Link
-                          href="/dashboard/finance/allocations"
-                          className="font-semibold underline underline-offset-2 hover:text-amber-700"
-                        >
-                          Assign in Allocations
-                        </Link>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Card Footer: Staffing, Tasks & Actions */}
-                <div className="mt-5 flex items-center justify-between border-t border-border pt-4 text-xs">
-                  <div className="flex items-center gap-3 text-muted-foreground">
-                    <span className="flex items-center gap-1">
-                      <Users className="size-3.5 text-primary" />
-                      <strong className="font-semibold text-foreground tabular-nums">
-                        {activeMembers.length}
-                      </strong>{" "}
-                      {activeMembers.length === 1 ? "Staffed" : "Staffed"}
-                    </span>
-                    <span className="text-border">·</span>
-                    <span className="flex items-center gap-1">
-                      <Sparkles className="size-3.5 text-sky-500" />
-                      <strong className="font-semibold text-foreground tabular-nums">
-                        {proj.projectActivities?.length || 0}
-                      </strong>{" "}
-                      Tasks
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openStatusConfirm(proj)}
-                      disabled={isPending}
-                      className="cursor-pointer text-[11px] font-medium text-muted-foreground transition hover:text-foreground"
-                    >
-                      {proj.isActive ? "Deactivate" : "Activate"}
-                    </button>
-                    <span className="text-border">·</span>
-                    <button
-                      type="button"
-                      onClick={() => setInspectProject(proj)}
-                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-primary transition hover:underline"
-                    >
-                      <span>View Dossier</span>
-                      <ExternalLink className="size-3" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
         </div>
       ) : (
         /* ─── High-Density Ledger Table View ─── */

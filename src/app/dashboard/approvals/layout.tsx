@@ -14,7 +14,7 @@ export default async function ApprovalsLayout({
 }: ApprovalsLayoutProps) {
   const user = await getCurrentUser();
   if (!user) {
-    redirect("/login");
+    redirect("/session-expired");
   }
 
   // Resolve the user's role to decide which navigation to surface here.

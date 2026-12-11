@@ -14,7 +14,7 @@ export default async function DeliveryManagerLayout({
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect("/login");
+    redirect("/session-expired");
   }
 
   // Only users with approval duties may use the approval workspace.
