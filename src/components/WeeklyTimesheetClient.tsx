@@ -151,6 +151,10 @@ interface ProjectOption {
   name: string;
   projectCode: string;
   deliveryManagerName?: string | null;
+  /** "YYYY-MM-DD" the employee's allocation ends; null when open-ended. */
+  allocationEndDate?: string | null;
+  /** Timesheet day ids after the allocation ended. */
+  closedDayIds?: string[];
 }
 
 interface ProjectActivityOption {
@@ -2101,10 +2105,14 @@ export default function WeeklyTimesheetClient({
                       const isPreJoin = !!day.isPreJoin;
                       const isPostExit = !!day.isPostExit;
                       const isBeforeAppStart = !!day.isBeforeAppStart;
-                      const isBlocked = day.isRestDay || (day.isLeave && day.expectedHours === 0) || isPreJoin || isPostExit || isBeforeAppStart;
                       const hours = row.dayHours[dIdx] || 0;
                       const note = row.dayNotes[dIdx] || "";
                       const dayFull = formatDate(day.workDate, "full");
+                      const rowProject = allocatedProjects.find((p) => p.id === row.projectId);
+                      const isAllocationEnded = !!rowProject?.closedDayIds?.includes(day.id);
+                      // Hours saved before the end date was set stay editable so they can be cleared.
+                      const isEndedBlocked = isAllocationEnded && hours === 0;
+                      const isBlocked = day.isRestDay || (day.isLeave && day.expectedHours === 0) || isPreJoin || isPostExit || isBeforeAppStart || isEndedBlocked;
 
                       return (
                         <td
@@ -2125,9 +2133,12 @@ export default function WeeklyTimesheetClient({
                               max={Math.max(0, workingHoursPerDay - (day.leaveHours ?? 0))}
                               disabled={!isEditable || isBlocked}
                               value={hours === 0 ? "" : hours}
-                              placeholder={isPreJoin || isPostExit || isBeforeAppStart ? "—" : "0h"}
+                              placeholder={isPreJoin || isPostExit || isBeforeAppStart || isAllocationEnded ? "—" : "0h"}
+                              aria-invalid={isAllocationEnded && hours > 0 ? true : undefined}
                               title={
-                                isBeforeAppStart
+                                isAllocationEnded
+                                  ? `${dayFull}: Your allocation to ${rowProject?.projectCode ?? "this project"} ended on ${rowProject?.allocationEndDate ?? "an earlier date"}${hours > 0 ? ". Remove these hours." : ""}`
+                                  : isBeforeAppStart
                                   ? `${dayFull}: Prior to application start date`
                                   : isPreJoin
                                   ? `${dayFull}: Not Employed (Prior to joining date)`
@@ -2145,7 +2156,9 @@ export default function WeeklyTimesheetClient({
                               className={cn(
                                 "w-full rounded-md border border-input bg-background py-1 text-center font-clock text-xs font-bold text-foreground transition focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:bg-muted/40",
                                 hours > 0
-                                  ? "border-primary/40 bg-primary/5 text-primary"
+                                  ? isAllocationEnded
+                                    ? "border-destructive bg-destructive/5 text-destructive"
+                                    : "border-primary/40 bg-primary/5 text-primary"
                                   : ""
                               )}
                             />

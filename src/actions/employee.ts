@@ -39,6 +39,13 @@ import { readActiveLeave, readLeaveCalendar } from "../lib/leave/repository";
 import { bookTimeOff } from "../lib/leave/service";
 import { loadTimesheetHistory } from "../lib/timesheets/loadHistory";
 import { countOverdueTimesheets } from "../lib/timesheets/historyService";
+import {
+  buildProjectDayRules,
+  entriesAfterAllocationEnd,
+  isProjectOpenOn,
+  lastAllocatedDay,
+  type ProjectDayRules,
+} from "../lib/timesheets/allocationEndDates";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -527,6 +534,52 @@ export async function markAllNotificationsRead(employeeId: string) {
  * Get or create a timesheet for the given week.
  * Auto-fills holidays and approved leaves.
  */
+/** "YYYY-MM-DD" of a stored allocation date (saved as UTC midnight). */
+function allocationDayKey(date: Date | null): string | null {
+  return date ? date.toISOString().slice(0, 10) : null;
+}
+
+/** End-date rules for the projects this employee can log time on. */
+async function loadProjectDayRules(employeeId: string): Promise<ProjectDayRules> {
+  const [allocations, ledProjects, benchProject] = await Promise.all([
+    prisma.employeeAllocation.findMany({
+      where: { employeeId, isActive: true, allocationStatus: AllocationStatus.PROJECT, projectId: { not: null } },
+      select: { projectId: true, endDate: true },
+    }),
+    findActiveProjectsLedBy(employeeId),
+    prisma.project.findFirst({ where: { projectCode: "BENCH", isActive: true }, select: { id: true } }),
+  ]);
+  return buildProjectDayRules(
+    allocations.map((a) => ({ projectId: a.projectId!, endDate: allocationDayKey(a.endDate) })),
+    [...ledProjects.map((p) => p.id), ...(benchProject ? [benchProject.id] : [])]
+  );
+}
+
+/**
+ * An error message when any entry falls after the employee's allocation to
+ * that project ended, otherwise null.
+ */
+async function describeEntriesAfterAllocationEnd(
+  employeeId: string,
+  entries: { projectId: string; dayKey: string; hours: number }[]
+): Promise<string | null> {
+  const rules = await loadProjectDayRules(employeeId);
+  const late = entriesAfterAllocationEnd(rules, entries);
+  if (late.length === 0) return null;
+  const projects = await prisma.project.findMany({
+    where: { id: { in: [...new Set(late.map((e) => e.projectId))] } },
+    select: { id: true, projectCode: true },
+  });
+  const codeOf = new Map(projects.map((p) => [p.id, p.projectCode]));
+  const byProject = new Map<string, string[]>();
+  for (const e of late) byProject.set(e.projectId, [...(byProject.get(e.projectId) ?? []), e.dayKey]);
+  return [...byProject.entries()]
+    .map(([projectId, days]) =>
+      `Your allocation to ${codeOf.get(projectId) ?? "this project"} ended on ${lastAllocatedDay(rules, projectId)}. Remove the hours logged on ${[...new Set(days)].sort().join(", ")}.`
+    )
+    .join(" ");
+}
+
 export async function getTimesheetForWeek(
   employeeId: string,
   weekStartStr?: string
@@ -843,11 +896,34 @@ export async function getTimesheetForWeek(
       [...new Set(allocatedProjectsRaw.map(p => p.id))],
       header.days.map(day => day.workDate),
     );
-    const allocatedProjects = [...new Map(allocatedProjectsRaw.map(p => [p.id, {
+    // Allocation end dates: block the days after an allocation ended, and
+    // drop projects that ended before this week unless it already has entries.
+    const dayRules = buildProjectDayRules(
+      allocations
+        .filter((a) => a.allocationStatus === AllocationStatus.PROJECT && a.projectId)
+        .map((a) => ({ projectId: a.projectId!, endDate: allocationDayKey(a.endDate) })),
+      allocatedProjectsRaw
+        .filter((p) => ledProjects.some((led) => led.id === p.id) || p.projectCode === "BENCH")
+        .map((p) => p.id)
+    );
+    const weekDayKeys = header.days.map((day) => ({ id: day.id, key: formatLocalDate(day.workDate) }));
+    const projectsWithEntries = new Set(
+      header.days.flatMap((day) => day.entries.map((entry) => entry.projectId))
+    );
+    const allocatedProjects = [...new Map(allocatedProjectsRaw
+      .filter(p =>
+        projectsWithEntries.has(p.id) ||
+        weekDayKeys.some((day) => isProjectOpenOn(dayRules, p.id, day.key))
+      )
+      .map(p => [p.id, {
       id: p.id,
       name: p.name,
       projectCode: p.projectCode,
       deliveryManagerName: approvalLabels.get(p.id) ?? "Unassigned",
+      allocationEndDate: lastAllocatedDay(dayRules, p.id),
+      closedDayIds: weekDayKeys
+        .filter((day) => !isProjectOpenOn(dayRules, p.id, day.key))
+        .map((day) => day.id),
     }])).values()];
 
     // Get active reusable tasks assigned to the allocated projects
@@ -1276,6 +1352,12 @@ export async function saveTimesheetDraft(formData: unknown) {
     const activeLeaves = await readActiveLeave(header.employeeId, header.weekStart, header.weekEnd);
     const allDayIds = allDays.map((d) => d.id);
     if (entries.some((entry) => !allDayIds.includes(entry.dayId))) return { success: false, error: "An entry does not belong to this timesheet." };
+    const dayKeyById = new Map(allDays.map((day) => [day.id, formatLocalDate(day.workDate)]));
+    const endedError = await describeEntriesAfterAllocationEnd(
+      header.employeeId,
+      entries.map((entry) => ({ projectId: entry.projectId, dayKey: dayKeyById.get(entry.dayId)!, hours: entry.hours }))
+    );
+    if (endedError) return { success: false, error: endedError };
     const calculatedDays = new Map(allDays.map((day) => {
       const key = formatLocalDate(day.workDate);
       const coverage = coverageForDate(day.workDate, activeLeaves);
@@ -1397,6 +1479,14 @@ export async function submitTimesheet(timesheetHeaderId: string) {
       if (workHours > available || workHours < calculated.expectedHours) return { success: false, error: `${key}: log ${calculated.expectedHours}–${available} work hours after accounting for time off.` };
       totalLogged += calculated.loggedHours;
     }
+
+    const endedError = await describeEntriesAfterAllocationEnd(
+      header.employeeId,
+      header.days.flatMap((day) =>
+        day.entries.map((entry) => ({ projectId: entry.projectId, dayKey: formatLocalDate(day.workDate), hours: Number(entry.hours) }))
+      )
+    );
+    if (endedError) return { success: false, error: endedError };
 
     const allEntries = header.days.flatMap(day => day.entries);
     await validateTaskAssignments(prisma, allEntries.map(entry => ({ ...entry, hours: Number(entry.hours) })));
@@ -1604,12 +1694,17 @@ export async function suggestTimesheetEntries(formData: unknown) {
       [];
     const slots: DescriptionSlot[] = [];
 
+    const suggestionDayRules = await loadProjectDayRules(header.employeeId);
     for (const day of header.days) {
       const weekday = day.workDate
         .toLocaleDateString("en-US", { weekday: "long" })
         .toLowerCase();
       const isWeekend = weekendDays.includes(weekday);
       const dateStr = formatLocalDate(day.workDate);
+      // Only suggest projects whose allocation has not ended on this day.
+      const openProjects = projectsWithActivity.filter((project) =>
+        isProjectOpenOn(suggestionDayRules, project.projectId, dateStr)
+      );
       const isPreJoin = joiningDateStr ? dateStr < joiningDateStr : false;
       const isPostExit = exitDateStr ? dateStr > exitDateStr : false;
 
@@ -1619,14 +1714,15 @@ export async function suggestTimesheetEntries(formData: unknown) {
         isWeekend ||
         day.isHoliday ||
         (day.isLeave && Number(day.expectedHours) === 0) ||
-        day.entries.length > 0
+        day.entries.length > 0 ||
+        openProjects.length === 0
       ) {
         continue;
       }
 
-      const availableDailyHours = distributeDailyHours(Number(day.expectedHours), projectsWithActivity.map((project) => project.weight));
+      const availableDailyHours = distributeDailyHours(Number(day.expectedHours), openProjects.map((project) => project.weight));
       const entries: SuggestedTimesheetEntry[] = [];
-      projectsWithActivity.forEach((project, idx) => {
+      openProjects.forEach((project, idx) => {
         const hours = availableDailyHours[idx];
         if (hours <= 0) return;
         const activity = project.defaultActivity!;
@@ -1855,6 +1951,16 @@ export async function copyPreviousWeekTimesheet(formData: unknown) {
       if (benchProj) allowedProjectIds.add(benchProj.id);
     }
 
+    // Do not copy projects whose allocation ended before this week, nor hours
+    // onto days after an allocation ended.
+    const dayRules = await loadProjectDayRules(currentHeader.employeeId);
+    const currentDayKeys = currentHeader.days.map((day) => formatLocalDate(day.workDate));
+    for (const projectId of [...allowedProjectIds]) {
+      if (!currentDayKeys.some((key) => isProjectOpenOn(dayRules, projectId, key))) {
+        allowedProjectIds.delete(projectId);
+      }
+    }
+
     // Fetch active lookups for defaults
     const [locations, shifts, categories] = await Promise.all([
       prisma.locationOption.findMany({ where: { isActive: true } }),
@@ -1916,7 +2022,9 @@ export async function copyPreviousWeekTimesheet(formData: unknown) {
           const isBlocked =
             !currentDay ||
             currentDay.isHoliday ||
-            (currentDay.isLeave && Number(currentDay.expectedHours) === 0);
+            (currentDay.isLeave && Number(currentDay.expectedHours) === 0) ||
+            (!!entry.projectId &&
+              !isProjectOpenOn(dayRules, entry.projectId, formatLocalDate(currentDay.workDate)));
 
           if (!isBlocked) {
             row.dayHours[dayIndex] = Math.min(Number(entry.hours) || 0, Number(currentDay.expectedHours));
