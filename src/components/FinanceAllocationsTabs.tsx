@@ -7,16 +7,9 @@ import FinanceProjectAllocationsClient from "./FinanceProjectAllocationsClient";
 import {
   FolderKanban,
   Search,
-  CheckCircle2,
-  AlertTriangle,
-  Briefcase,
   Layers,
-  Sparkles,
   Download,
-  LayoutGrid,
-  Table as TableIcon,
   X,
-  Users,
 } from "lucide-react";
 import { Button } from "./ui/button";
 
@@ -65,7 +58,6 @@ export default function FinanceAllocationsTabs({
 }: Props) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filter, setFilter] = useState<ProjectFilterOption>("all");
-  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
 
   // Filter out any internal Bench project from the list
   const clientProjects = useMemo(() => {
@@ -239,36 +231,6 @@ export default function FinanceAllocationsTabs({
             </button>
           </div>
 
-          {/* View Mode Switcher */}
-          <div className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5 ml-1">
-            <button
-              type="button"
-              onClick={() => setViewMode("cards")}
-              className={`rounded-lg p-1.5 transition ${
-                viewMode === "cards"
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              title="Cards view"
-              aria-label="Cards view"
-            >
-              <LayoutGrid className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("table")}
-              className={`rounded-lg p-1.5 transition ${
-                viewMode === "table"
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              title="Table view"
-              aria-label="Table view"
-            >
-              <TableIcon className="size-4" />
-            </button>
-          </div>
-
           {/* Export CSV */}
           <Button
             variant="outline"
@@ -308,7 +270,6 @@ export default function FinanceAllocationsTabs({
         users={users}
         projectRoles={projectRoles}
         employeesMap={employeesMap}
-        viewMode={viewMode}
       />
     </div>
   );

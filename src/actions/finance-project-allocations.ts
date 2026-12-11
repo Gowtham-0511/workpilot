@@ -14,6 +14,10 @@ import {
   addProjectMemberSchema,
   setMemberAllocationSchema,
   removeProjectMemberSchema,
+  setMemberEndDateSchema,
+  endsBeforeStart,
+  toDateOnly,
+  END_BEFORE_START,
 } from "../lib/finance/projectResourcing";
 import { scaleAllocationsTo100 } from "../lib/finance/allocationScaling";
 
@@ -25,6 +29,10 @@ export interface FinanceProjectMember {
   name: string;
   roleName: string;
   allocationPercentage: number;
+  /** "YYYY-MM-DD"; null when the member has no allocation yet. */
+  startDate?: string | null;
+  /** "YYYY-MM-DD"; null means open-ended. */
+  endDate?: string | null;
 }
 
 export interface FinanceProjectRow {
@@ -40,6 +48,8 @@ export interface FinanceProjectRow {
   deliveryManagerName: string | null;
   members: FinanceProjectMember[];
   totalAllocated: number;
+  /** "YYYY-MM-DD"; used as the default end date for new members. */
+  projectEndDate?: string | null;
 }
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -65,7 +75,7 @@ export async function getFinanceProjects(): Promise<
           },
           allocations: {
             where: { isActive: true, allocationStatus: AllocationStatus.PROJECT },
-            select: { id: true, employeeId: true, allocationPercentage: true, approvalWorkflowId: true },
+            select: { id: true, employeeId: true, allocationPercentage: true, approvalWorkflowId: true, startDate: true, endDate: true },
           },
         },
         orderBy: { projectCode: "asc" },
@@ -95,7 +105,7 @@ export async function getFinanceProjects(): Promise<
       const allocByUser = new Map(
         p.allocations.map((a) => [
           a.employeeId,
-          { id: a.id, pct: Number(a.allocationPercentage), workflowId: a.approvalWorkflowId },
+          { id: a.id, pct: Number(a.allocationPercentage), workflowId: a.approvalWorkflowId, startDate: toDateOnly(a.startDate), endDate: toDateOnly(a.endDate) },
         ])
       );
       const members: FinanceProjectMember[] = p.members
@@ -110,6 +120,8 @@ export async function getFinanceProjects(): Promise<
             name: m.user.displayName,
             roleName: m.projectRole.name,
             allocationPercentage: alloc?.pct ?? 0,
+            startDate: alloc?.startDate ?? null,
+            endDate: alloc?.endDate ?? null,
           };
         });
 
@@ -130,6 +142,8 @@ export async function getFinanceProjects(): Promise<
               name: user.displayName || `${user.firstName} ${user.lastName}`,
               roleName: "Team Member",
               allocationPercentage: Number(a.allocationPercentage),
+              startDate: toDateOnly(a.startDate),
+              endDate: toDateOnly(a.endDate),
             });
             memberUserIds.add(a.employeeId);
           }
@@ -148,6 +162,7 @@ export async function getFinanceProjects(): Promise<
         deliveryManagerId: p.deliveryManagerId,
         deliveryManagerName: p.deliveryManager?.displayName ?? null,
         members,
+        projectEndDate: toDateOnly(p.endDate),
         totalAllocated:
           Math.round(
             members.reduce((s, m) => s + m.allocationPercentage, 0) * 100
@@ -277,6 +292,14 @@ export async function addProjectMember(
         );
       }
 
+      // A member's own end date wins; otherwise they end with the project.
+      const endDate = data.endDate ? new Date(data.endDate) : project.endDate;
+      if (endsBeforeStart(data.startDate, endDate)) {
+        throw new Error(
+          "The project ends before this start date. Pick an end date for the member."
+        );
+      }
+
       // ProjectMember is unique on [projectId, userId]; reactivate if present.
       const existingMember = await tx.projectMember.findUnique({
         where: {
@@ -289,6 +312,7 @@ export async function addProjectMember(
           data: {
             projectRoleId: data.projectRoleId,
             startDate: new Date(data.startDate),
+            endDate,
             isActive: true,
           },
         });
@@ -299,6 +323,7 @@ export async function addProjectMember(
             userId: data.userId,
             projectRoleId: data.projectRoleId,
             startDate: new Date(data.startDate),
+            endDate,
             isActive: true,
           },
         });
@@ -314,6 +339,8 @@ export async function addProjectMember(
             approvalWorkflowId: data.approvalWorkflowId,
             allocationPercentage: data.allocationPercentage,
             reportingManagerId: project.deliveryManagerId,
+            startDate: new Date(data.startDate),
+            endDate,
           },
         });
       } else {
@@ -326,7 +353,7 @@ export async function addProjectMember(
             allocationPercentage: data.allocationPercentage,
             allocationStatus: AllocationStatus.PROJECT,
             startDate: new Date(data.startDate),
-            endDate: project.endDate,
+            endDate,
             isActive: true,
           },
         });
@@ -342,6 +369,8 @@ export async function addProjectMember(
             userId: data.userId,
             approvalWorkflowId: data.approvalWorkflowId,
             allocationPercentage: data.allocationPercentage,
+            startDate: data.startDate,
+            endDate: toDateOnly(endDate),
           },
         },
       });
@@ -389,6 +418,60 @@ export async function setMemberAllocation(
       });
     });
     if (notFound) return { success: false, error: "Allocation not found" };
+
+    revalidatePath("/dashboard/finance/allocations");
+    revalidatePath("/dashboard/employee/projects");
+    return { success: true, data: { allocationId } };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+export async function setMemberEndDate(
+  input: unknown
+): Promise<Result<{ allocationId: string }>> {
+  try {
+    const auth = { userId: (await requireActionAccess("finance")).id };
+    const { allocationId, endDate } = setMemberEndDateSchema.parse(input);
+    const newEnd = endDate ? new Date(endDate) : null;
+
+    let failure: string | null = null;
+    await prisma.$transaction(async (tx) => {
+      const alloc = await tx.employeeAllocation.findUnique({
+        where: { id: allocationId },
+        select: { startDate: true, endDate: true, projectId: true, employeeId: true },
+      });
+      if (!alloc) {
+        failure = "Allocation not found";
+        return;
+      }
+      if (endsBeforeStart(alloc.startDate, newEnd)) {
+        failure = END_BEFORE_START;
+        return;
+      }
+      await tx.employeeAllocation.update({
+        where: { id: allocationId },
+        data: { endDate: newEnd },
+      });
+      // Keep the project membership in step with the allocation.
+      if (alloc.projectId) {
+        await tx.projectMember.updateMany({
+          where: { projectId: alloc.projectId, userId: alloc.employeeId },
+          data: { endDate: newEnd },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          userId: auth.userId,
+          entity: "EmployeeAllocation",
+          entityId: allocationId,
+          action: "SET_END_DATE",
+          oldValue: { endDate: toDateOnly(alloc.endDate) },
+          newValue: { endDate: toDateOnly(newEnd) },
+        },
+      });
+    });
+    if (failure) return { success: false, error: failure };
 
     revalidatePath("/dashboard/finance/allocations");
     revalidatePath("/dashboard/employee/projects");
