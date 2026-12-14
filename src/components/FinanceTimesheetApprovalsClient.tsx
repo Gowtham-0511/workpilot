@@ -1,5 +1,6 @@
 "use client";
 
+import { weekEndDay } from "@/lib/timesheets/calendar";
 import React, { useState, useTransition, useMemo, useEffect } from "react";
 import {
   submitFinanceTimesheetDecision,
@@ -769,7 +770,7 @@ export default function FinanceTimesheetApprovalsClient({
                   const isRowPending = isPending && pendingId === r.id;
                   const isRowActionable = isActionable(r.status);
                   const weekStartObj = new Date(r.weekStart);
-                  const weekEndObj = new Date(r.weekEnd);
+                  const weekEndObj = weekEndDay(r.weekEnd);
 
                   return (
                     <tr
@@ -994,7 +995,7 @@ export default function FinanceTimesheetApprovalsClient({
                     { month: "short", day: "numeric" }
                   )}{" "}
                   –{" "}
-                  {new Date(viewDetailsRow.weekEnd).toLocaleDateString("en-US", {
+                  {weekEndDay(viewDetailsRow.weekEnd).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
                     year: "numeric",

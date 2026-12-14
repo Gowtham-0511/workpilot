@@ -2,6 +2,7 @@
 
 import { useState, useTransition, useEffect, useMemo, useRef, useCallback } from "react";
 import { cn } from "@/lib/utils";
+import { missingWorkHours, weekEndDay } from "@/lib/timesheets/calendar";
 import {
   saveTimesheetDraft,
   submitTimesheet,
@@ -247,6 +248,22 @@ function statusStyle(status: string) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Helper Functions to Map Between Backend Days and Weekly Grid Rows
 // ─────────────────────────────────────────────────────────────────────────────
+
+function formatDate(
+  dateStr: string | Date,
+  format: "short" | "day" | "full" = "short"
+) {
+  const date = new Date(dateStr);
+  if (format === "day")
+    return date.toLocaleDateString("en-US", { weekday: "long" });
+  if (format === "full")
+    return date.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    });
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
 
 function buildGridRowsFromDays(
   days: TimesheetDay[],
@@ -581,7 +598,7 @@ export default function WeeklyTimesheetClient({
           day: "numeric",
           year: "numeric",
         }).toLowerCase();
-        const endStr = new Date(t.weekEnd).toLocaleDateString("en-US", {
+        const endStr = weekEndDay(t.weekEnd).toLocaleDateString("en-US", {
           month: "short",
           day: "numeric",
           year: "numeric",
@@ -675,10 +692,22 @@ export default function WeeklyTimesheetClient({
   }, [dayLoggedHours]);
 
   const expectedHours = header.expectedHours;
-  const remainingHours = Math.max(0, expectedHours - totalLoggedHours);
+  // Work still needed, day by day. Leave and holiday credit is excluded because
+  // expectedHours already leaves those hours out.
+  const remainingHours = useMemo(
+    () =>
+      missingWorkHours(
+        days.map((day) => day.expectedHours),
+        days.map((_, dayIndex) =>
+          gridRows.reduce((sum, row) => sum + (Number(row.dayHours[dayIndex]) || 0), 0)
+        )
+      ),
+    [days, gridRows]
+  );
+  const isTargetMet = remainingHours === 0;
   const weekPct =
     expectedHours > 0
-      ? Math.min(100, Math.round((totalLoggedHours / expectedHours) * 100))
+      ? Math.max(0, Math.min(100, Math.round((1 - remainingHours / expectedHours) * 100)))
       : 0;
 
   // Check validation per day with detailed explanation
@@ -724,12 +753,12 @@ export default function WeeklyTimesheetClient({
     const blockers: { id: string; title: string; message: string; type: "error" | "warning" }[] = [];
 
     // 1. Missing hours vs expected weekly target
-    if (totalLoggedHours < expectedHours) {
+    if (!isTargetMet) {
       blockers.push({
         id: "hours-shortage",
         type: "warning",
         title: "Target Hours Incomplete",
-        message: `You have logged ${totalLoggedHours.toFixed(1)}h of ${expectedHours}h (${(expectedHours - totalLoggedHours).toFixed(1)}h remaining).`,
+        message: `${remainingHours.toFixed(1)}h of your ${expectedHours}h work target is still to be logged.`,
       });
     }
 
@@ -769,11 +798,11 @@ export default function WeeklyTimesheetClient({
     });
 
     return blockers;
-  }, [isEditable, totalLoggedHours, expectedHours, dayValidations, days, gridRows]);
+  }, [isEditable, isTargetMet, remainingHours, expectedHours, dayValidations, days, gridRows]);
 
   const hasValidationErrors = submissionBlockers.some((b) => b.type === "error");
   const canSubmit =
-    isEditable && totalLoggedHours >= expectedHours && !hasValidationErrors;
+    isEditable && isTargetMet && !hasValidationErrors;
 
   // ─────────────────────────────────────────────────────────────────────────
   // Dynamically compute approvers for the currently selected project rows
@@ -1326,22 +1355,6 @@ export default function WeeklyTimesheetClient({
     });
   };
 
-  const formatDate = (
-    dateStr: string,
-    format: "short" | "day" | "full" = "short"
-  ) => {
-    const date = new Date(dateStr);
-    if (format === "day")
-      return date.toLocaleDateString("en-US", { weekday: "long" });
-    if (format === "full")
-      return date.toLocaleDateString("en-US", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-      });
-    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  };
-
   return (
     <div className="space-y-6">
       {/* Draft Recovery Notification Banner */}
@@ -1431,7 +1444,7 @@ export default function WeeklyTimesheetClient({
             </button>
             <div className="min-w-[13rem] text-center">
               <h2 className="font-display text-base font-bold tracking-tight text-foreground">
-                {formatDate(header.weekStart)} – {formatDate(header.weekEnd)}
+                {formatDate(header.weekStart)} – {formatDate(weekEndDay(header.weekEnd))}
               </h2>
               <p className="font-clock text-[0.62rem] uppercase tracking-[0.16em] text-muted-foreground">
                 {new Date(header.weekStart).getFullYear()}
@@ -1467,7 +1480,7 @@ export default function WeeklyTimesheetClient({
               <p
                 className={cn(
                   "font-clock text-sm font-bold tabular-nums",
-                  totalLoggedHours >= expectedHours
+                  isTargetMet
                     ? "text-success"
                     : "text-primary"
                 )}
@@ -1668,7 +1681,7 @@ export default function WeeklyTimesheetClient({
             <div
               className={cn(
                 "h-full rounded-full bg-gradient-to-r transition-all duration-700",
-                totalLoggedHours >= expectedHours
+                isTargetMet
                   ? "from-success to-chart-5"
                   : "from-primary to-chart-3"
               )}
@@ -1850,7 +1863,7 @@ export default function WeeklyTimesheetClient({
                   <p className="text-[11px] text-muted-foreground">
                     {hasValidationErrors
                       ? "Resolve daily limits or missing activity classifications to enable weekly submission."
-                      : `Log ${(expectedHours - totalLoggedHours).toFixed(1)}h more to reach your ${expectedHours}h standard weekly target.`}
+                      : `Log ${remainingHours.toFixed(1)}h more to reach your ${expectedHours}h standard weekly target.`}
                   </p>
                 </div>
               </div>
@@ -1929,7 +1942,7 @@ export default function WeeklyTimesheetClient({
                       key={day.id}
                       className={cn(
                         "py-3 px-2 text-center w-[110px] border-l border-border/40",
-                        isWeekend ? "bg-muted/60" : "",
+                        isWeekend ? "bg-foreground/[0.09]" : "",
                         isToday ? "bg-primary/5 text-primary" : ""
                       )}
                     >
@@ -1956,6 +1969,11 @@ export default function WeeklyTimesheetClient({
                         {day.isBeforeAppStart && (
                           <span className="mt-0.5 rounded px-1 text-[0.5rem] bg-muted text-muted-foreground border border-border/80 truncate max-w-[85px]">
                             Pre-launch
+                          </span>
+                        )}
+                        {isWeekend && !day.isHoliday && !day.isLeave && (
+                          <span className="mt-0.5 rounded px-1 text-[0.5rem] bg-foreground/10 text-muted-foreground truncate max-w-[85px]">
+                            Week Off
                           </span>
                         )}
                         {day.isHoliday && (
@@ -2119,7 +2137,7 @@ export default function WeeklyTimesheetClient({
                           key={day.id}
                           className={cn(
                             "py-2.5 px-1.5 text-center border-l border-border/40 align-top",
-                            isWeekend ? "bg-muted/30" : "",
+                            isWeekend ? "bg-foreground/[0.06]" : "",
                             day.isHoliday ? "bg-warning/[0.04]" : "",
                             isBlocked ? "opacity-40 bg-muted/50" : ""
                           )}
@@ -2159,6 +2177,8 @@ export default function WeeklyTimesheetClient({
                                   ? isAllocationEnded
                                     ? "border-destructive bg-destructive/5 text-destructive"
                                     : "border-primary/40 bg-primary/5 text-primary"
+                                  : isWeekend
+                                  ? "border-dashed bg-transparent"
                                   : ""
                               )}
                             />
@@ -2295,7 +2315,7 @@ export default function WeeklyTimesheetClient({
                       key={day.id}
                       className={cn(
                         "py-3 px-2 text-center border-l border-border/40",
-                        isWeekend ? "bg-muted/50" : ""
+                        isWeekend ? "bg-foreground/[0.06]" : ""
                       )}
                     >
                       <div
@@ -2341,7 +2361,7 @@ export default function WeeklyTimesheetClient({
                   <span
                     className={cn(
                       "text-base tabular-nums font-bold",
-                      totalLoggedHours >= expectedHours
+                      isTargetMet
                         ? "text-success"
                         : "text-primary"
                     )}
@@ -2544,7 +2564,7 @@ export default function WeeklyTimesheetClient({
                     ? "Submit this completed weekly timesheet for managerial approval"
                     : hasValidationErrors
                     ? `Cannot submit: ${submissionBlockers.find((b) => b.type === "error")?.title || "Resolve action items"}`
-                    : `Cannot submit: ${totalLoggedHours.toFixed(1)}h logged of ${expectedHours}h required`
+                    : `Cannot submit: ${remainingHours.toFixed(1)}h still to be logged on working days`
                 }
                 className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow hover:shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -2752,7 +2772,7 @@ export default function WeeklyTimesheetClient({
                             day: "numeric",
                           })}
                           <span className="text-muted-foreground/60">—</span>
-                          {new Date(timesheet.weekEnd).toLocaleDateString("en-US", {
+                          {weekEndDay(timesheet.weekEnd).toLocaleDateString("en-US", {
                             month: "short",
                             day: "numeric",
                             year: "numeric",

@@ -32,3 +32,21 @@ export function calculateDayHours(input: {
     workCapacity: isOutOfEmployment || input.isRestDay ? 0 : workingHoursPerDay * (1 - leaveFraction),
   };
 }
+
+/**
+ * The calendar day a week ends on, for display. `weekEnd` is stored as the last
+ * millisecond of the day on the server, which is already the next day in time
+ * zones ahead of it; stepping back to midday shows the right date.
+ */
+export function weekEndDay(weekEnd: Date | string): Date {
+  return new Date(new Date(weekEnd).getTime() - 12 * 60 * 60 * 1000);
+}
+
+/**
+ * Work hours still needed before a week can be submitted. Checked day by day,
+ * as submission does, so leave credit or extra hours on another day cannot hide
+ * an unfinished working day.
+ */
+export function missingWorkHours(expectedByDay: readonly number[], workedByDay: readonly number[]): number {
+  return expectedByDay.reduce((sum, expected, index) => sum + Math.max(0, expected - (workedByDay[index] ?? 0)), 0);
+}
