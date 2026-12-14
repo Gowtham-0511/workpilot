@@ -2,7 +2,7 @@
 
 import { customFieldsSchema } from "@/lib/custom-fields";
 import { clientRecordData, clientSaveIssue } from "@/lib/clients/rules";
-import { projectLeadFields, projectSaveIssue } from "@/lib/projects/rules";
+import { duplicateProjectIssue, projectLeadFields, projectSaveIssue } from "@/lib/projects/rules";
 import { auditProjectLeadChanges, validateProjectLeads } from "@/lib/projects/service";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
@@ -136,8 +136,8 @@ const ProjectMemberValidation = z.object({
 
 const ProjectValidation = z.object({
   ...projectLeadFields,
-  projectCode: z.string().min(2, "Project code must be at least 2 characters").toUpperCase(),
-  name: z.string().min(2, "Project name must be at least 2 characters"),
+  projectCode: z.string().trim().min(2, "Project code must be at least 2 characters").toUpperCase(),
+  name: z.string().trim().min(2, "Project name must be at least 2 characters"),
   description: z.string().optional().nullable(),
   clientId: z.string().min(1, "Client selection is required"),
   deliveryManagerId: z.string().optional().nullable(),
@@ -1067,12 +1067,9 @@ export async function upsertProject(data: {
       ProjectMemberValidation.parse(m)
     );
 
-    const existing = await prisma.project.findUnique({
-      where: { projectCode: validatedProject.projectCode },
-    });
-    if (existing && existing.id !== data.id) {
-      return { success: false, error: `Project code '${validatedProject.projectCode}' already exists.` };
-    }
+    const existingProjects = await prisma.project.findMany({ select: { id: true, projectCode: true, name: true } });
+    const duplicate = duplicateProjectIssue({ ...validatedProject, id: data.id }, existingProjects);
+    if (duplicate) return { success: false, error: duplicate };
 
     let project;
     if (data.id) {
