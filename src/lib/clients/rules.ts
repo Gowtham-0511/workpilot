@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { customFieldsSchema } from "./custom-fields";
+import { formatPhone } from "./phone";
 import {
   billingModelIdSchema,
   type BillingModelBreakdownItem,
@@ -11,13 +12,20 @@ const CURRENCY_CODES = new Set(Intl.supportedValuesOf("currency"));
 /** Rules shared by the client form and the save action; returns the first problem found. */
 export function clientSaveIssue(client: {
   currency: string;
-  contacts: readonly { email: string; isActive: boolean }[];
+  country: { code: string; name: string };
+  contacts: readonly { name: string; email: string; phone?: string | null; isActive: boolean }[];
 }): string | null {
   if (!CURRENCY_CODES.has(client.currency.trim().toUpperCase())) {
     return "Enter a valid 3-letter currency code, such as INR, USD or CAD.";
   }
   if (!client.contacts.some((contact) => contact.isActive)) {
     return "Add at least one active liaison contact.";
+  }
+  for (const { name, phone } of client.contacts) {
+    if (!/\p{L}/u.test(name)) return `Contact name "${name.trim()}" must contain letters.`;
+    if (phone?.trim() && !formatPhone(phone, client.country.code)) {
+      return `Enter a valid phone number for ${name.trim()}. Use the format for ${client.country.name}, or start with + and the country code.`;
+    }
   }
   const emails = client.contacts.map((contact) => contact.email.trim().toLowerCase());
   const duplicate = emails.find((email, index) => emails.indexOf(email) !== index);
