@@ -1184,7 +1184,7 @@ export default function UserManagementClient({
                           email: e.target.value,
                         }))
                       }
-                      placeholder="employee@workpilot.com"
+                      placeholder="employee@example.com"
                     />
                   </div>
 

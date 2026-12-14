@@ -6,7 +6,7 @@ import ApprovalWorkflowsClient from "@/components/ApprovalWorkflowsClient";
 import { ArrowUpRight, CheckCircle2, ShieldAlert } from "lucide-react";
 
 export const metadata = {
-  title: "Approval Workflows | Finance | WorkPilot",
+  title: "Approval Workflows | Finance | Chronos",
   description:
     "Enterprise country-based timesheet approval routing, multi-tier governance, immutable audit versioning, and route simulation.",
 };

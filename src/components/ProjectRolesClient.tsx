@@ -269,7 +269,7 @@ export default function ProjectRolesClient({ roles: initialRoles }: ProjectRoles
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `workpilot_project_roles_${new Date().toISOString().split("T")[0]}.csv`;
+    link.download = `chronos_project_roles_${new Date().toISOString().split("T")[0]}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };

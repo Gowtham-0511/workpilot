@@ -99,11 +99,11 @@ export default function ConfigurationManagementClient({
       map[s.key] = s.value;
     }
     return {
-      ORGANIZATION_NAME: map["ORGANIZATION_NAME"] || "Workpilot Enterprise",
+      ORGANIZATION_NAME: map["ORGANIZATION_NAME"] || "Chronos Enterprise",
       DEFAULT_CURRENCY: map["DEFAULT_CURRENCY"] || "USD",
       WEEK_START_DAY: map["WEEK_START_DAY"] || "MONDAY",
       ORGANIZATION_DOMAIN: map["ORGANIZATION_DOMAIN"] || "systechusa.com",
-      SUPPORT_EMAIL: map["SUPPORT_EMAIL"] || "support@workpilot.internal",
+      SUPPORT_EMAIL: map["SUPPORT_EMAIL"] || "support@chronos.internal",
 
       // Timesheets
       TIMESHEET_START_DATE: map["TIMESHEET_START_DATE"] || "",
@@ -309,7 +309,7 @@ export default function ConfigurationManagementClient({
                       required
                       value={formData.ORGANIZATION_NAME}
                       onChange={(e) => handleChange("ORGANIZATION_NAME", e.target.value)}
-                      placeholder="e.g. Workpilot Global Technologies"
+                      placeholder="e.g. Chronos Global Technologies"
                       className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 shadow-2xs"
                     />
                     <p className="text-[11px] text-muted-foreground">

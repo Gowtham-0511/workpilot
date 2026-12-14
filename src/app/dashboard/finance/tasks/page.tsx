@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 
 export const metadata = {
-  title: "Task Catalog & Billing Governance | Finance | WorkPilot",
+  title: "Task Catalog & Billing Governance | Finance | Chronos",
   description:
     "Enterprise task catalog management, timesheet billing classification, project default assignments, and audit governance.",
 };
