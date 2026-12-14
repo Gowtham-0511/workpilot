@@ -104,6 +104,7 @@ export interface EnrichedUser {
   joiningDate: string;
   exitDate: string | null;
   isActive: boolean;
+  canManageProjects: boolean;
   countryId: string | null;
   country: EnrichedCountry | null;
   departmentId: string | null;

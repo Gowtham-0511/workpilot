@@ -4,7 +4,7 @@ import { customFieldsSchema } from "@/lib/custom-fields";
 import { formatPhone } from "@/lib/clients/phone";
 import { clientRecordData, clientSaveIssue } from "@/lib/clients/rules";
 import { duplicateProjectIssue, projectLeadFields, projectSaveIssue } from "@/lib/projects/rules";
-import { auditProjectLeadChanges, validateProjectLeads } from "@/lib/projects/service";
+import { auditProjectLeadChanges, validateProjectLeads, validateProjectManagers } from "@/lib/projects/service";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
 import { setOrganizationReportingManager } from "../lib/users/service";
@@ -175,6 +175,7 @@ export async function upsertUser(data: {
   designationId: string;
   roleIds: string[];
   managerId?: string; // reporting manager ID
+  canManageProjects?: boolean; // omitted = keep the current setting
 }) {
   try {
     const actor = await requireActionAccess("finance");
@@ -194,6 +195,7 @@ export async function upsertUser(data: {
       countryId: data.countryId,
       departmentId: data.departmentId,
       designationId: data.designationId,
+      canManageProjects: data.canManageProjects,
     };
 
     const user = await prisma.$transaction(async (tx) => {
@@ -1059,6 +1061,7 @@ export async function upsertProject(data: {
     await validateProjectLeads(validatedProject.offshoreLeadId, validatedProject.onsiteLeadId);
     const currentProject = data.id ? await prisma.project.findUniqueOrThrow({ where: { id: data.id } }) : null;
     await ensureBillingModelAssignable(validatedProject.billingModelId, currentProject?.billingModelId ?? null);
+    await validateProjectManagers(data, currentProject);
     const dmId = data.deliveryManagerId === undefined ? currentProject?.deliveryManagerId ?? null : validatedProject.deliveryManagerId || null;
     // Members are staffed from the Allocations page and require a DM to act as
     // their reporting manager. Reject members on a project that has no DM.

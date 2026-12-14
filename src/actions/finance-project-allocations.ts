@@ -9,6 +9,7 @@ import { revalidatePath } from "next/cache";
 import { AllocationStatus } from "../generated/prisma";
 import { prisma } from "../lib/prisma";
 import { resolveReportingManagerId } from "../lib/reportingManager";
+import { validateProjectManagers } from "../lib/projects/repository";
 import {
   assignDeliveryManagerSchema,
   addProjectMemberSchema,
@@ -193,6 +194,7 @@ export async function assignProjectDeliveryManager(
 
       const previousDmId = project.deliveryManagerId;
       if (previousDmId === deliveryManagerId) return;
+      await validateProjectManagers({ deliveryManagerId }, null);
 
       // Deactivate the outgoing DM's allocation on this project.
       if (previousDmId) {

@@ -132,6 +132,15 @@ export interface EnrichedProjectDM {
   email: string;
 }
 
+export interface ProjectLeaderOption extends EnrichedProjectDM {
+  canManageProjects: boolean;
+}
+
+/** People to offer as a manager: everyone allowed, plus whoever holds the post now. */
+export function managerOptions(people: readonly ProjectLeaderOption[], currentId?: string | null) {
+  return people.filter((person) => person.canManageProjects || person.id === currentId);
+}
+
 export interface EnrichedProject {
   approvalWorkflowId?: string | null;
   customFields?: CustomFieldsForm["customFields"];
