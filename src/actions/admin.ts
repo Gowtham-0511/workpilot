@@ -1,6 +1,7 @@
 "use server";
 
-import { clientSaveIssue } from "@/lib/clients/rules";
+import { customFieldsSchema } from "@/lib/custom-fields";
+import { clientRecordData, clientSaveIssue } from "@/lib/clients/rules";
 import { projectLeadFields, projectSaveIssue } from "@/lib/projects/rules";
 import { auditProjectLeadChanges, validateProjectLeads } from "@/lib/projects/service";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
@@ -117,7 +118,7 @@ const ClientValidation = z.object({
   currency: z.string().length(3, "Currency code must be exactly 3 characters").toUpperCase(),
   billingModelId: billingModelIdSchema,
   isActive: z.boolean(),
-  customFields: z.unknown().optional(),
+  customFields: customFieldsSchema.optional(),
 });
 
 const ProjectMemberValidation = z.object({
@@ -939,15 +940,7 @@ export async function upsertClient(data: {
       client = await prisma.$transaction(async (tx) => {
         const updatedClient = await tx.client.update({
           where: { id: data.id },
-          data: {
-            clientCode: validatedClient.clientCode,
-            name: validatedClient.name,
-            legalName: validatedClient.legalName || null,
-            countryId: validatedClient.countryId,
-            currency: validatedClient.currency,
-            billingModelId: validatedClient.billingModelId,
-            isActive: validatedClient.isActive,
-          },
+          data: clientRecordData(validatedClient),
         });
         await auditBillingModelChange(tx, actor.id, "Client", updatedClient.id, currentClient?.billingModelId ?? null, updatedClient.billingModelId);
 
@@ -997,15 +990,7 @@ export async function upsertClient(data: {
     } else {
       client = await prisma.$transaction(async (tx) => {
         const createdClient = await tx.client.create({
-          data: {
-            clientCode: validatedClient.clientCode,
-            name: validatedClient.name,
-            legalName: validatedClient.legalName || null,
-            countryId: validatedClient.countryId,
-            currency: validatedClient.currency,
-            billingModelId: validatedClient.billingModelId,
-            isActive: validatedClient.isActive,
-          },
+          data: clientRecordData(validatedClient),
         });
         await auditBillingModelChange(tx, actor.id, "Client", createdClient.id, null, createdClient.billingModelId);
 
