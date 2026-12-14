@@ -163,6 +163,7 @@ export type CountryRules = z.infer<typeof countryRulesSchema>;
 export type WorkflowOption = {
   id: string;
   name: string;
+  description?: string;
   version: number;
   rules: CountryRules;
 };

@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from "react";
 import { type FinanceProjectRow } from "../actions/finance-project-allocations";
 import { type FinanceEmployeeAllocations } from "../actions/finance-allocations";
+import type { ProjectLeaderOption } from "@/lib/projects/rules";
 import FinanceProjectAllocationsClient from "./FinanceProjectAllocationsClient";
 import {
   FolderKanban,
@@ -37,6 +38,7 @@ interface Props {
   initialProjects: FinanceProjectRow[];
   initialEmployees: FinanceEmployeeAllocations[];
   users: UserOption[];
+  eligibleManagers?: ProjectLeaderOption[];
   projectRoles: ProjectRoleOption[];
 }
 
@@ -54,6 +56,7 @@ export default function FinanceAllocationsTabs({
   initialProjects,
   initialEmployees,
   users,
+  eligibleManagers = [],
   projectRoles,
 }: Props) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -268,6 +271,7 @@ export default function FinanceAllocationsTabs({
       <FinanceProjectAllocationsClient
         initialProjects={filteredProjects}
         users={users}
+        eligibleManagers={eligibleManagers}
         projectRoles={projectRoles}
         employeesMap={employeesMap}
       />

@@ -1,6 +1,34 @@
 import type { Prisma } from "../../generated/prisma";
 import type { CustomFieldsForm } from "../custom-fields";
 import { prisma } from "../prisma";
+import {
+  ELIGIBLE_MANAGER_ROLE_NAMES,
+  hasEligibleManagerRole,
+} from "./rules";
+
+export class ProjectManagerValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProjectManagerValidationError";
+  }
+}
+
+export const eligibleManagerUserWhere: Prisma.UserWhereInput = {
+  isActive: true,
+  status: { notIn: ["INACTIVE", "TERMINATED"] },
+  userRoles: {
+    some: {
+      isActive: true,
+      role: {
+        isActive: true,
+        name: {
+          in: [...ELIGIBLE_MANAGER_ROLE_NAMES],
+          mode: "insensitive",
+        },
+      },
+    },
+  },
+};
 
 export function activeProjectLeadershipScope(employeeId: string): Prisma.ProjectWhereInput {
   return {
@@ -100,12 +128,23 @@ export async function findActiveClientsForProjects() {
 
 export async function findPotentialDeliveryManagers() {
   return prisma.user.findMany({
+    where: eligibleManagerUserWhere,
+    select: {
+      id: true,
+      displayName: true,
+      email: true,
+    },
+    orderBy: { displayName: "asc" },
+  });
+}
+
+export async function findPotentialProjectLeads() {
+  return prisma.user.findMany({
     where: { isActive: true, status: { notIn: ["INACTIVE", "TERMINATED"] } },
     select: {
       id: true,
       displayName: true,
       email: true,
-      canManageProjects: true,
     },
     orderBy: { displayName: "asc" },
   });
@@ -154,11 +193,26 @@ export async function validateProjectManagers(next: ProjectManagers, current: Pr
   if (!ids.length) return;
   const users = await prisma.user.findMany({
     where: { id: { in: ids }, isActive: true, status: { notIn: ["INACTIVE", "TERMINATED"] } },
-    select: { displayName: true, canManageProjects: true },
+    select: {
+      displayName: true,
+      userRoles: {
+        where: { isActive: true, role: { isActive: true } },
+        select: {
+          isActive: true,
+          role: { select: { name: true, isActive: true } },
+        },
+      },
+    },
   });
-  if (users.length !== ids.length) throw new Error("Select active users for the Project Manager and Delivery Manager.");
-  const notAllowed = users.find((user) => !user.canManageProjects);
+  if (users.length !== ids.length) {
+    throw new ProjectManagerValidationError(
+      "Select active users with the Approver or Admin role for Project Manager and Delivery Manager."
+    );
+  }
+  const notAllowed = users.find((user) => !hasEligibleManagerRole(user.userRoles));
   if (notAllowed) {
-    throw new Error(`${notAllowed.displayName} cannot be a Project Manager or Delivery Manager. Turn on "Can manage projects" for them on the Users page first.`);
+    throw new ProjectManagerValidationError(
+      `${notAllowed.displayName} is not eligible to be a Project Manager or Delivery Manager. Assign the Approver or Admin role in User Management first.`
+    );
   }
 }

@@ -21,7 +21,7 @@ export const metadata = {
 export default async function FinanceProjectsPage() {
   await requireActionAccess("finance");
 
-  const { projects, clients, tasks, deliveryManagers, metrics, workflowOptions, billingModels } =
+  const { projects, clients, tasks, deliveryManagers, leadCandidates, metrics, workflowOptions, billingModels } =
     await loadProjectsWorkspaceData();
 
   return (
@@ -87,6 +87,7 @@ export default async function FinanceProjectsPage() {
           clients={clients}
           tasks={tasks}
           deliveryManagers={deliveryManagers}
+          leadCandidates={leadCandidates}
           workflowOptions={workflowOptions}
           billingModels={billingModels}
           metrics={metrics}

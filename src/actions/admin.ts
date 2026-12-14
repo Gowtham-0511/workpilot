@@ -3,14 +3,25 @@
 import { customFieldsSchema } from "@/lib/custom-fields";
 import { formatPhone } from "@/lib/clients/phone";
 import { clientRecordData, clientSaveIssue } from "@/lib/clients/rules";
-import { duplicateProjectIssue, projectLeadFields, projectSaveIssue } from "@/lib/projects/rules";
-import { auditProjectLeadChanges, validateProjectLeads, validateProjectManagers } from "@/lib/projects/service";
+import {
+  duplicateProjectIssue,
+  normalizeProjectName,
+  projectLeadFields,
+  projectSaveIssue,
+} from "@/lib/projects/rules";
+import {
+  auditProjectLeadChanges,
+  ProjectManagerValidationError,
+  validateProjectLeads,
+  validateProjectManagers,
+} from "@/lib/projects/service";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
 import { setOrganizationReportingManager } from "../lib/users/service";
 import { revalidatePath } from "next/cache";
 import { prisma } from "../lib/prisma";
 import {
+  Prisma,
   EmploymentType,
   EmployeeStatus,
   WeekStartDay,
@@ -24,7 +35,6 @@ import { z } from "zod";
 import { syncProjectTasks } from "../lib/tasks/service";
 import { billingModelIdSchema } from "../lib/billing-models/rules";
 import { ensureBillingModelAssignable } from "../lib/billing-models/service";
-import type { Prisma } from "../generated/prisma";
 
 async function auditBillingModelChange(
   tx: Prisma.TransactionClient,
@@ -138,7 +148,10 @@ const ProjectMemberValidation = z.object({
 const ProjectValidation = z.object({
   ...projectLeadFields,
   projectCode: z.string().trim().min(2, "Project code must be at least 2 characters").toUpperCase(),
-  name: z.string().trim().min(2, "Project name must be at least 2 characters"),
+  name: z
+    .string()
+    .transform(normalizeProjectName)
+    .pipe(z.string().min(2, "Project name must be at least 2 characters")),
   description: z.string().optional().nullable(),
   clientId: z.string().min(1, "Client selection is required"),
   deliveryManagerId: z.string().optional().nullable(),
@@ -1057,7 +1070,7 @@ export async function upsertProject(data: {
 
     const validatedProject = ProjectValidation.parse(data);
     const issue = projectSaveIssue(data);
-    if (issue) return { success: false, error: issue.message };
+    if (issue) return { success: false, status: 400 as const, error: issue.message };
     await validateProjectLeads(validatedProject.offshoreLeadId, validatedProject.onsiteLeadId);
     const currentProject = data.id ? await prisma.project.findUniqueOrThrow({ where: { id: data.id } }) : null;
     await ensureBillingModelAssignable(validatedProject.billingModelId, currentProject?.billingModelId ?? null);
@@ -1078,7 +1091,7 @@ export async function upsertProject(data: {
 
     const existingProjects = await prisma.project.findMany({ select: { id: true, projectCode: true, name: true } });
     const duplicate = duplicateProjectIssue({ ...validatedProject, id: data.id }, existingProjects);
-    if (duplicate) return { success: false, error: duplicate };
+    if (duplicate) return { success: false, status: 409 as const, error: duplicate };
 
     let project;
     if (data.id) {
@@ -1354,7 +1367,31 @@ export async function upsertProject(data: {
   } catch (error: unknown) {
     console.error("upsertProject error:", error);
     if (error instanceof z.ZodError) {
-      return { success: false, error: error.issues[0]?.message || "Validation failed" };
+      return {
+        success: false,
+        status: 400 as const,
+        error: error.issues[0]?.message || "Validation failed",
+      };
+    }
+    if (error instanceof ProjectManagerValidationError) {
+      return { success: false, status: 400 as const, error: error.message };
+    }
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      const existingProjects = await prisma.project.findMany({
+        select: { id: true, projectCode: true, name: true },
+      });
+      const dup = duplicateProjectIssue(
+        { id: data.id, projectCode: data.projectCode, name: data.name },
+        existingProjects
+      );
+      return {
+        success: false,
+        status: 409 as const,
+        error: dup ?? "A project with this code or name already exists.",
+      };
     }
     return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }

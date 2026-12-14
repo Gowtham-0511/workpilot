@@ -1,6 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { duplicateProjectIssue, managerOptions, projectSaveIssue } from "./rules";
+import {
+  duplicateProjectIssue,
+  EMPTY_ELIGIBLE_MANAGERS_MESSAGE,
+  formatManagerOptionLabel,
+  hasEligibleManagerRole,
+  managerOptions,
+  projectSaveIssue,
+} from "./rules";
 
 const project = { startDate: "2026-12-08", endDate: "2026-12-15", projectManagerId: "pm", deliveryManagerId: "dm" };
 
@@ -26,32 +33,111 @@ describe("projectSaveIssue", () => {
 });
 
 describe("duplicateProjectIssue", () => {
-  const existing = [{ id: "p1", projectCode: "AMH-002", name: "Property Pulse QA" }];
+  const existing = [
+    { id: "p1", projectCode: "AMH-002", name: "Property Pulse QA" },
+    { id: "p2", projectCode: "SYS-001", name: "Expense Pulse" },
+  ];
 
   it("accepts a new code and name", () => {
     assert.equal(duplicateProjectIssue({ projectCode: "AMH-003", name: "Property Pulse" }, existing), null);
   });
-  it("rejects a used name, ignoring case and extra spaces", () => {
+  it("rejects a used name on create, ignoring case and extra spaces", () => {
     for (const name of ["Property Pulse QA", "property pulse qa", " Property  Pulse QA "]) {
-      assert.match(duplicateProjectIssue({ projectCode: "SYS-009", name }, existing) ?? "", /already used by project AMH-002/);
+      assert.equal(
+        duplicateProjectIssue({ projectCode: "SYS-009", name }, existing),
+        "This name is already used by project AMH-002 – Property Pulse QA."
+      );
     }
+  });
+  it("rejects editing another project to a used name", () => {
+    assert.equal(
+      duplicateProjectIssue({ id: "p2", projectCode: "SYS-001", name: " property  pulse qa " }, existing),
+      "This name is already used by project AMH-002 – Property Pulse QA."
+    );
   });
   it("rejects a used code, ignoring case", () => {
     assert.match(duplicateProjectIssue({ projectCode: "amh-002", name: "Other" }, existing) ?? "", /code 'AMH-002' already exists/);
   });
   it("lets a project keep its own code and name", () => {
     assert.equal(duplicateProjectIssue({ id: "p1", projectCode: "AMH-002", name: "Property Pulse QA" }, existing), null);
+    assert.equal(duplicateProjectIssue({ id: "p1", projectCode: "AMH-002", name: " property  pulse qa " }, existing), null);
+  });
+});
+
+describe("hasEligibleManagerRole", () => {
+  it("allows active users with Approver or Admin role (case-insensitive)", () => {
+    assert.equal(
+      hasEligibleManagerRole([{ isActive: true, role: { name: "Approver", isActive: true } }]),
+      true
+    );
+    assert.equal(
+      hasEligibleManagerRole([{ isActive: true, role: { name: "admin", isActive: true } }]),
+      true
+    );
+    assert.equal(
+      hasEligibleManagerRole([
+        { isActive: true, role: { name: "Employee", isActive: true } },
+        { isActive: true, role: { name: "Approver", isActive: true } },
+      ]),
+      true
+    );
+  });
+
+  it("rejects Employee, Finance, TMG, or inactive Approver/Admin assignments", () => {
+    assert.equal(
+      hasEligibleManagerRole([{ isActive: true, role: { name: "Employee", isActive: true } }]),
+      false
+    );
+    assert.equal(
+      hasEligibleManagerRole([{ isActive: true, role: { name: "Finance", isActive: true } }]),
+      false
+    );
+    assert.equal(
+      hasEligibleManagerRole([{ isActive: true, role: { name: "TMG", isActive: true } }]),
+      false
+    );
+    assert.equal(
+      hasEligibleManagerRole([{ isActive: false, role: { name: "Approver", isActive: true } }]),
+      false
+    );
+    assert.equal(
+      hasEligibleManagerRole([{ isActive: true, role: { name: "Admin", isActive: false } }]),
+      false
+    );
   });
 });
 
 describe("managerOptions", () => {
-  const person = (id: string, canManageProjects: boolean) => ({ id, displayName: id, email: `${id}@example.com`, canManageProjects });
-  const people = [person("lead", true), person("associate", false), person("current", false)];
-
-  it("offers only people who can manage projects", () => {
-    assert.deepEqual(managerOptions(people).map((p) => p.id), ["lead"]);
+  const person = (id: string, displayName: string, isEligibleManager = true) => ({
+    id,
+    displayName,
+    email: `${id}@example.com`,
+    isEligibleManager,
   });
-  it("also keeps the project's current manager", () => {
-    assert.deepEqual(managerOptions(people, "current").map((p) => p.id), ["lead", "current"]);
+  const eligible = [person("b", "Tarun", true), person("a", "Gowtham", true)];
+
+  it("offers only eligible Approver/Admin users sorted by name", () => {
+    const result = managerOptions(eligible);
+    assert.deepEqual(result.map((p) => p.id), ["a", "b"]);
+    assert.ok(result.every((p) => p.isEligibleManager));
+  });
+
+  it("keeps an existing project's non-eligible manager marked '(not eligible)'", () => {
+    const result = managerOptions(eligible, {
+      id: "c",
+      displayName: "Aakash Duraisamy",
+      email: "aakashd@systechusa.com",
+    });
+    assert.deepEqual(result.map((p) => p.id), ["c", "a", "b"]);
+    assert.equal(result[0]?.isEligibleManager, false);
+    assert.equal(
+      formatManagerOptionLabel(result[0]!),
+      "Aakash Duraisamy (aakashd@systechusa.com) (not eligible)"
+    );
+  });
+
+  it("returns empty when no eligible managers exist so UI shows empty message", () => {
+    assert.equal(managerOptions([]).length, 0);
+    assert.match(EMPTY_ELIGIBLE_MANAGERS_MESSAGE, /No eligible managers/);
   });
 });

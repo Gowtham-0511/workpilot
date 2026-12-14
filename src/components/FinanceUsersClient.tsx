@@ -18,12 +18,9 @@ import {
   ShieldCheck,
   Users2,
   AlertTriangle,
-  LayoutGrid,
-  Table as TableIcon,
   X,
   AlertCircle,
   Briefcase,
-  Building2,
   Globe2,
   Mail,
   Phone,
@@ -109,7 +106,6 @@ export default function FinanceUsersClient({
   const [managerFilter, setManagerFilter] = useState<
     "ALL" | "ASSIGNED" | "UNASSIGNED"
   >("ALL");
-  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
 
   // Multi-Selection State
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
@@ -594,38 +590,8 @@ export default function FinanceUsersClient({
             </div>
           </div>
 
-          {/* Action Group: View Mode Switcher, CSV Export & Add Button */}
+          {/* Action Group: CSV Export & Add Button */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* View Mode Switcher */}
-            <div className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode("table")}
-                title="Ledger Table View"
-                className={cn(
-                  "flex size-8 items-center justify-center rounded-lg transition",
-                  viewMode === "table"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <TableIcon className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("cards")}
-                title="Bento Cards View"
-                className={cn(
-                  "flex size-8 items-center justify-center rounded-lg transition",
-                  viewMode === "cards"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <LayoutGrid className="size-3.5" />
-              </button>
-            </div>
-
             {/* Export CSV */}
             <Button
               variant="outline"
@@ -785,8 +751,8 @@ export default function FinanceUsersClient({
         </div>
       )}
 
-      {/* ─── Mode 1: High-Density Ledger Table View ─── */}
-      {viewMode === "table" && filteredUsers.length > 0 && (
+      {/* ─── High-Density Ledger Table View ─── */}
+      {filteredUsers.length > 0 && (
         <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
           <div className="overflow-x-auto" role="region" aria-label="Employee directory" tabIndex={0}>
             <table className="w-full min-w-[1320px] table-fixed text-left text-sm border-collapse">
@@ -976,148 +942,6 @@ export default function FinanceUsersClient({
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-
-      {/* ─── Mode 2: Bento Dossier Cards View ─── */}
-      {viewMode === "cards" && filteredUsers.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredUsers.map((user) => {
-            const isSelected = selectedUserIds.includes(user.id);
-
-            return (
-              <div
-                key={user.id}
-                className={cn(
-                  "group flex flex-col justify-between rounded-2xl border border-border bg-card p-5 shadow-xs transition hover:border-primary/40 hover:shadow-sm",
-                  isSelected && "border-primary/50 bg-primary/5"
-                )}
-              >
-                <div>
-                  {/* Card Header */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <Checkbox
-                        checked={isSelected}
-                        onCheckedChange={() => toggleSelectUser(user.id)}
-                        aria-label={`Select ${user.displayName}`}
-                      />
-                      <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 font-mono text-sm font-bold text-primary ring-1 ring-inset ring-primary/20">
-                        {initials(user.displayName) || "—"}
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors truncate">
-                          {user.displayName}
-                        </h4>
-                        <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-wider block">
-                          {user.employeeCode}
-                        </span>
-                      </div>
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "text-[10px] shrink-0 font-medium",
-                        user.isActive && user.status === "ACTIVE"
-                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                          : user.status === "ON_LEAVE"
-                            ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
-                            : "bg-muted text-muted-foreground border-transparent"
-                      )}
-                    >
-                      {user.status === "ACTIVE" && user.isActive
-                        ? "Active"
-                        : user.status === "ON_LEAVE"
-                          ? "On Leave"
-                          : "Inactive"}
-                    </Badge>
-                  </div>
-
-                  {/* Profile Details Strip */}
-                  <div className="mt-4 space-y-2 text-xs">
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Building2 className="size-3.5 shrink-0" />
-                      <span className="text-foreground font-medium truncate">
-                        {user.department?.name || "No Department"}
-                      </span>
-                      {user.designation && (
-                        <span className="text-muted-foreground truncate">
-                          · {user.designation.name}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Mail className="size-3.5 shrink-0" />
-                      <a
-                        href={`mailto:${user.email}`}
-                        className="text-muted-foreground hover:text-foreground hover:underline truncate"
-                      >
-                        {user.email}
-                      </a>
-                    </div>
-                    {user.country && (
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <Globe2 className="size-3.5 shrink-0" />
-                        <span>
-                          {user.country.code} · {user.country.name}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Reporting Manager Callout */}
-                  <div className="mt-4 rounded-xl border border-border/60 bg-muted/20 p-2.5">
-                    <span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground block mb-1">
-                      Reporting Approver
-                    </span>
-                    {user.reportingManager ? (
-                      <div className="flex items-center gap-2 text-xs">
-                        <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        <span className="font-medium text-foreground truncate">
-                          {user.reportingManager.displayName}
-                        </span>
-                        <span className="font-mono text-[10px] text-muted-foreground">
-                          ({user.reportingManager.employeeCode})
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-semibold">
-                        <AlertTriangle className="size-3.5 shrink-0" />
-                        <span>Unassigned · Needs Approver</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Footer Actions */}
-                <div className="mt-5 flex items-center justify-between pt-3 border-t border-border/60">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openEditModal(user)}
-                    className="h-8 text-xs font-medium gap-1.5 flex-1 mr-2"
-                  >
-                    <Edit2 className="size-3 text-muted-foreground" />
-                    <span>Edit Profile</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => { exitForm.reset({ exitDate: "" }); setConfirmTarget(user); }}
-                    title={user.isActive ? "Deactivate employee" : "Reactivate employee"}
-                    className={cn(
-                      "h-8 text-xs px-2.5",
-                      user.isActive
-                        ? "text-destructive hover:bg-destructive/10"
-                        : "text-emerald-600 hover:bg-emerald-500/10"
-                    )}
-                  >
-                    <Power className="size-3.5" />
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
         </div>
       )}
 

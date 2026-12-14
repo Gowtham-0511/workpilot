@@ -1,5 +1,6 @@
 import { prisma } from "../prisma";
 import { AllocationStatus } from "../../generated/prisma";
+import { eligibleManagerUserWhere } from "../projects/repository";
 
 export async function findProjectsWithAllocations() {
   return prisma.project.findMany({
@@ -76,6 +77,18 @@ export async function findAssignableUsers() {
   });
 }
 
+export async function findEligibleDeliveryManagers() {
+  return prisma.user.findMany({
+    where: eligibleManagerUserWhere,
+    orderBy: { displayName: "asc" },
+    select: {
+      id: true,
+      displayName: true,
+      email: true,
+    },
+  });
+}
+
 export async function findProjectRoles() {
   return prisma.projectRole.findMany({
     where: { isActive: true },
@@ -90,6 +103,7 @@ export async function findWorkflowsForAllocations() {
     select: {
       id: true,
       name: true,
+      description: true,
       versions: {
         orderBy: { version: "desc" },
         take: 1,

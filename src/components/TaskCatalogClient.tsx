@@ -15,7 +15,6 @@ import {
   Edit2,
   Filter,
   FolderKanban,
-  LayoutGrid,
   ListChecks,
   Loader2,
   MoreHorizontal,
@@ -23,7 +22,6 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
-  Table as TableIcon,
   TrendingUp,
   X,
 } from "lucide-react";
@@ -128,7 +126,6 @@ export default function TaskCatalogClient({
   const [billingFilter, setBillingFilter] = useState("ALL");
   const [scopeFilter, setScopeFilter] = useState("ALL");
   const [sortBy, setSortBy] = useState("name-asc");
-  const [viewMode, setViewMode] = useState<"table" | "grid">("grid");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   /* Dialog state */
@@ -632,26 +629,6 @@ export default function TaskCatalogClient({
                 { value: "status", label: "Status" },
               ]}
             />
-            <div className="flex rounded-lg border border-border bg-card p-0.5">
-              <Button
-                variant={viewMode === "grid" ? "secondary" : "ghost"}
-                size="icon-sm"
-                aria-label="Card view"
-                aria-pressed={viewMode === "grid"}
-                onClick={() => setViewMode("grid")}
-              >
-                <LayoutGrid className="size-3.5" />
-              </Button>
-              <Button
-                variant={viewMode === "table" ? "secondary" : "ghost"}
-                size="icon-sm"
-                aria-label="Table view"
-                aria-pressed={viewMode === "table"}
-                onClick={() => setViewMode("table")}
-              >
-                <TableIcon className="size-3.5" />
-              </Button>
-            </div>
           </div>
         </div>
       </div>
@@ -696,7 +673,7 @@ export default function TaskCatalogClient({
               )}
             </Button>
           </div>
-        ) : viewMode === "table" ? (
+        ) : (
           /* ─── Table view ─── */
           <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
             <Table>
@@ -765,97 +742,6 @@ export default function TaskCatalogClient({
                 ))}
               </TableBody>
             </Table>
-          </div>
-        ) : (
-          /* ─── Grid / card view ─── */
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredTasks.map((task) => (
-              <article
-                key={task.id}
-                className="group flex flex-col rounded-2xl border border-border bg-card p-6 shadow-sm transition hover:border-primary/30 hover:shadow-md"
-              >
-                {/* Card heading */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <span
-                      className={`mt-1.5 size-2.5 shrink-0 rounded-full ${
-                        task.isActive
-                          ? "bg-emerald-500 shadow-[0_0_6px_1px] shadow-emerald-500/40"
-                          : "bg-muted-foreground/40"
-                      }`}
-                    />
-                    <h2 className="font-display text-base font-semibold leading-snug text-foreground [overflow-wrap:anywhere]">
-                      {task.name}
-                    </h2>
-                  </div>
-                  <Badge
-                    variant={task.isActive ? "default" : "outline"}
-                    className="shrink-0"
-                  >
-                    {task.isActive ? "Active" : "Inactive"}
-                  </Badge>
-                </div>
-
-                {/* Description */}
-                <p className="mt-3 min-h-[40px] text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
-                  {task.description || "No description added."}
-                </p>
-
-                {/* Metadata */}
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <MetadataCell
-                    label="Timesheet billing"
-                    value={
-                      task.billingType === "BILLABLE"
-                        ? "Billable"
-                        : "Non-billable"
-                    }
-                    accent={
-                      task.billingType === "BILLABLE"
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-muted-foreground"
-                    }
-                  />
-                  <MetadataCell
-                    label="Project default"
-                    value={task.isDefault ? "Included" : "Not included"}
-                    accent={
-                      task.isDefault
-                        ? "text-violet-600 dark:text-violet-400"
-                        : "text-muted-foreground"
-                    }
-                  />
-                </div>
-
-                {/* Card footer */}
-                <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-4 mt-5">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`View projects for ${task.name}`}
-                    onClick={() => setViewingTaskProjects(task)}
-                    className="-ml-2 gap-1.5"
-                  >
-                    <FolderKanban className="size-3.5" />
-                    <span className="tabular-nums">
-                      {task._count?.projectActivities ?? 0}
-                    </span>{" "}
-                    {(task._count?.projectActivities ?? 0) === 1
-                      ? "project"
-                      : "projects"}
-                  </Button>
-                  <TaskActions
-                    task={task}
-                    isPending={isPending}
-                    openForm={openForm}
-                    setViewingTaskProjects={setViewingTaskProjects}
-                    setDeletingTask={setDeletingTask}
-                    setDeleteError={setDeleteError}
-                    runAction={runAction}
-                  />
-                </div>
-              </article>
-            ))}
           </div>
         )}
       </section>
@@ -1200,25 +1086,6 @@ function KPICard({
         {icon}
       </span>
     </button>
-  );
-}
-
-function MetadataCell({
-  label,
-  value,
-  accent = "text-foreground",
-}: {
-  label: string;
-  value: string;
-  accent?: string;
-}) {
-  return (
-    <div className="rounded-lg border border-border bg-muted/30 p-3">
-      <dt className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-        {label}
-      </dt>
-      <dd className={`mt-1 text-sm font-semibold ${accent}`}>{value}</dd>
-    </div>
   );
 }
 
