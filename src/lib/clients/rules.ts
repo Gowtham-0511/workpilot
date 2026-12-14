@@ -6,6 +6,24 @@ import {
   type BillingModelOption,
 } from "../billing-models/rules";
 
+const CURRENCY_CODES = new Set(Intl.supportedValuesOf("currency"));
+
+/** Rules shared by the client form and the save action; returns the first problem found. */
+export function clientSaveIssue(client: {
+  currency: string;
+  contacts: readonly { email: string; isActive: boolean }[];
+}): string | null {
+  if (!CURRENCY_CODES.has(client.currency.trim().toUpperCase())) {
+    return "Enter a valid 3-letter currency code, such as INR, USD or CAD.";
+  }
+  if (!client.contacts.some((contact) => contact.isActive)) {
+    return "Add at least one active liaison contact.";
+  }
+  const emails = client.contacts.map((contact) => contact.email.trim().toLowerCase());
+  const duplicate = emails.find((email, index) => emails.indexOf(email) !== index);
+  return duplicate ? `${duplicate} is used by more than one contact. Each contact needs a different email address.` : null;
+}
+
 export const ClientContactValidation = z.object({
   id: z.string().optional(),
   name: z.string().min(2, "Contact name must be at least 2 characters"),

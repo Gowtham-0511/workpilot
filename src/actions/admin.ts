@@ -1,6 +1,7 @@
 "use server";
 
-import { projectLeadFields } from "@/lib/projects/rules";
+import { clientSaveIssue } from "@/lib/clients/rules";
+import { projectLeadFields, projectSaveIssue } from "@/lib/projects/rules";
 import { auditProjectLeadChanges, validateProjectLeads } from "@/lib/projects/service";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
@@ -871,6 +872,26 @@ export async function importEmployees(employees: {
   }
 }
 
+/** Activates or deactivates a client without re-saving the rest of its record. */
+export async function setClientActive(clientId: string, isActive: boolean) {
+  try {
+    const actor = await requireActionAccess("finance");
+    const input = z.object({ clientId: z.string().min(1), isActive: z.boolean() }).parse({ clientId, isActive });
+    await prisma.$transaction(async (tx) => {
+      const previous = await tx.client.findUniqueOrThrow({ where: { id: input.clientId }, select: { isActive: true } });
+      await tx.client.update({ where: { id: input.clientId }, data: { isActive: input.isActive } });
+      await tx.auditLog.create({
+        data: { userId: actor.id, entity: "Client", entityId: input.clientId, action: "SET_ACTIVE", oldValue: previous, newValue: { isActive: input.isActive } },
+      });
+    });
+    revalidatePath("/dashboard/finance/clients");
+    return { success: true };
+  } catch (error: unknown) {
+    console.error("setClientActive error:", error);
+    return { success: false, error: "Failed to update client status." };
+  }
+}
+
 export async function upsertClient(data: {
   id?: string;
   clientCode: string;
@@ -892,6 +913,8 @@ export async function upsertClient(data: {
       : null;
     await ensureBillingModelAssignable(validatedClient.billingModelId, currentClient?.billingModelId ?? null);
     const validatedContacts = data.contacts.map((c: any) => ClientContactValidation.parse(c));
+    const issue = clientSaveIssue({ currency: validatedClient.currency, contacts: validatedContacts });
+    if (issue) return { success: false, error: issue };
 
     const existing = await prisma.client.findUnique({
       where: { clientCode: validatedClient.clientCode },
@@ -1040,6 +1063,8 @@ export async function upsertProject(data: {
     const actor = await requireActionAccess("finance");
 
     const validatedProject = ProjectValidation.parse(data);
+    const issue = projectSaveIssue(data);
+    if (issue) return { success: false, error: issue.message };
     await validateProjectLeads(validatedProject.offshoreLeadId, validatedProject.onsiteLeadId);
     const currentProject = data.id ? await prisma.project.findUniqueOrThrow({ where: { id: data.id } }) : null;
     await ensureBillingModelAssignable(validatedProject.billingModelId, currentProject?.billingModelId ?? null);

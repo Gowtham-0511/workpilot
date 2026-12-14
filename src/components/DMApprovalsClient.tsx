@@ -1,5 +1,6 @@
 "use client";
 
+import { weekEndDay } from "@/lib/timesheets/calendar";
 import React, { useState } from "react";
 import { withBasePath } from "@/lib/basePath";
 import {
@@ -426,7 +427,7 @@ export default function DMApprovalsClient({
                           {t.totalHours} hrs
                         </span>
                         <span className="block font-clock text-[0.56rem] uppercase tracking-[0.14em] text-muted-foreground">
-                          Week ending {new Date(t.weekEnd).toLocaleDateString()}
+                          Week ending {weekEndDay(t.weekEnd).toLocaleDateString()}
                         </span>
                       </div>
 
@@ -591,7 +592,7 @@ export default function DMApprovalsClient({
                         {item.loggedHours} / {item.expectedHours} hrs logged
                       </span>
                       <span className="block font-clock text-[0.56rem] uppercase tracking-[0.14em] text-muted-foreground">
-                        Target week: {new Date(item.weekEnd).toLocaleDateString()}
+                        Target week: {weekEndDay(item.weekEnd).toLocaleDateString()}
                       </span>
                     </div>
 

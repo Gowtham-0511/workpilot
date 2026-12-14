@@ -21,7 +21,8 @@ import {
   type CustomFieldsForm,
   type CustomFieldsFormInput,
 } from "@/lib/clients/custom-fields";
-import { upsertClient } from "@/actions/admin";
+import { setClientActive, upsertClient } from "@/actions/admin";
+import { clientSaveIssue } from "@/lib/clients/rules";
 import { csvCell } from "@/lib/reports/analytics";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -349,6 +350,12 @@ export default function ClientManagementClient({
       }
     }
 
+    const issue = clientSaveIssue(formData);
+    if (issue) {
+      setErrorMsg(issue);
+      return;
+    }
+
     startTransition(async () => {
       const res = await upsertClient({
         id: editClientId || undefined,
@@ -400,28 +407,9 @@ export default function ClientManagementClient({
     setStatusError("");
     startTransition(async () => {
       try {
-        const res = await upsertClient({
-          id: client.id,
-          clientCode: client.clientCode,
-          name: client.name,
-          legalName: client.legalName,
-          countryId: client.countryId,
-          currency: client.currency,
-          billingModelId: client.billingModelId,
-          isActive: !client.isActive,
-          contacts: client.contacts.map((c) => ({
-            id: c.id,
-            name: c.name,
-            designation: c.designation,
-            email: c.email,
-            phone: c.phone,
-            isPrimary: c.isPrimary,
-            isActive: c.isActive,
-          })),
-          customFields: readCustomFields(client.customFields),
-        });
+        const res = await setClientActive(client.id, !client.isActive);
 
-        if (res.success && res.client) {
+        if (res.success) {
           setClients((prev) =>
             prev.map((c) => (c.id === client.id ? { ...c, isActive: !c.isActive } : c))
           );
@@ -1416,7 +1404,7 @@ export default function ClientManagementClient({
                   onChange={(e) =>
                     setFormData((p) => ({
                       ...p,
-                      currency: e.target.value.toUpperCase(),
+                      currency: e.target.value.replace(/[^a-z]/gi, "").toUpperCase(),
                     }))
                   }
                   placeholder="USD"
@@ -1432,9 +1420,10 @@ export default function ClientManagementClient({
                   </label>
                   <Link
                     href="/dashboard/finance/lookups?section=billingModels"
+                    target="_blank"
                     className="text-[11px] font-medium text-primary hover:underline"
                   >
-                    Manage
+                    Manage (New Tab)
                   </Link>
                 </div>
                 <select

@@ -372,6 +372,9 @@ export default function ProjectManagementClient({
         setErrorMsg(err instanceof Error ? err.message : "Failed to save project.");
       }
     });
+  }, (errors) => {
+    setSuccessMsg("");
+    setErrorMsg(Object.values(errors).find((error) => error?.message)?.message ?? "Check the highlighted fields.");
   });
 
   /* ------------------------------------------------------------------ */
@@ -1383,9 +1386,10 @@ export default function ProjectManagementClient({
                   </label>
                   <Link
                     href="/dashboard/finance/lookups?section=billingModels"
+                    target="_blank"
                     className="text-[11px] font-medium text-primary hover:underline"
                   >
-                    Manage
+                    Manage (New Tab)
                   </Link>
                 </div>
                 <select
@@ -1423,7 +1427,7 @@ export default function ProjectManagementClient({
 
               <div>
                 <label className={FIELD_LABEL}>Target End Date (Optional)</label>
-                <input type="date" {...register("endDate")} className={INPUT_CLASS} />
+                <input type="date" min={formData.startDate || undefined} {...register("endDate")} className={INPUT_CLASS} />
               </div>
             </div>
 
@@ -1443,14 +1447,14 @@ export default function ProjectManagementClient({
               <legend className="mb-3 text-sm font-semibold">Project leadership</legend>
               <div>
                 <label htmlFor="project-manager" className={FIELD_LABEL}>Project Manager *</label>
-                <select id="project-manager" {...register("projectManagerId")} required={!editProjectId} className={INPUT_CLASS}>
+                <select id="project-manager" {...register("projectManagerId")} required className={INPUT_CLASS}>
                   <option value="">Select Project Manager</option>
                   {deliveryManagers.map(manager => <option key={manager.id} value={manager.id}>{manager.displayName} ({manager.email})</option>)}
                 </select>
               </div>
               <div>
                 <label htmlFor="delivery-manager" className={FIELD_LABEL}>Delivery Manager *</label>
-                <select id="delivery-manager" {...register("deliveryManagerId")} required={!editProjectId} className={INPUT_CLASS}>
+                <select id="delivery-manager" {...register("deliveryManagerId")} required className={INPUT_CLASS}>
                   <option value="">Select Delivery Manager</option>
                   {deliveryManagers.map(manager => <option key={manager.id} value={manager.id}>{manager.displayName} ({manager.email})</option>)}
                 </select>
@@ -1482,9 +1486,10 @@ export default function ProjectManagementClient({
               </span>
               <Link
                 href="/dashboard/finance/allocations"
+                target="_blank"
                 className="font-semibold text-primary hover:underline shrink-0"
               >
-                Go to Allocations →
+                Go to Allocations (New Tab) →
               </Link>
             </div>
 
