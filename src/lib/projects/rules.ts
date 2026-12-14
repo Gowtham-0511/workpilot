@@ -43,6 +43,24 @@ export function projectSaveIssue(project: {
   return null;
 }
 
+const identityKey = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * Project codes and names are unique across all clients, including inactive
+ * projects. Letter case and extra spaces do not make a value different.
+ */
+export function duplicateProjectIssue(
+  project: { id?: string; projectCode: string; name: string },
+  existing: readonly { id: string; projectCode: string; name: string }[],
+): string | null {
+  const others = existing.filter((other) => other.id !== project.id);
+  const sameCode = others.find((other) => identityKey(other.projectCode) === identityKey(project.projectCode));
+  if (sameCode) return `Project code '${sameCode.projectCode}' already exists.`;
+  const sameName = others.find((other) => identityKey(other.name) === identityKey(project.name));
+  if (sameName) return `Project name '${sameName.name}' is already used by project ${sameName.projectCode}. Enter a different name.`;
+  return null;
+}
+
 export const projectFormSchema = z.object({
   approvalWorkflowId: z.string().optional().nullable(),
   id: z.string().optional(),

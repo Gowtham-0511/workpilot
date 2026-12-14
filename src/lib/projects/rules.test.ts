@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { projectSaveIssue } from "./rules";
+import { duplicateProjectIssue, projectSaveIssue } from "./rules";
 
 const project = { startDate: "2026-12-08", endDate: "2026-12-15", projectManagerId: "pm", deliveryManagerId: "dm" };
 
@@ -22,5 +22,24 @@ describe("projectSaveIssue", () => {
   });
   it("keeps current managers when an update leaves them out", () => {
     assert.equal(projectSaveIssue({ ...project, id: "p1", projectManagerId: undefined, deliveryManagerId: undefined }), null);
+  });
+});
+
+describe("duplicateProjectIssue", () => {
+  const existing = [{ id: "p1", projectCode: "AMH-002", name: "Property Pulse QA" }];
+
+  it("accepts a new code and name", () => {
+    assert.equal(duplicateProjectIssue({ projectCode: "AMH-003", name: "Property Pulse" }, existing), null);
+  });
+  it("rejects a used name, ignoring case and extra spaces", () => {
+    for (const name of ["Property Pulse QA", "property pulse qa", " Property  Pulse QA "]) {
+      assert.match(duplicateProjectIssue({ projectCode: "SYS-009", name }, existing) ?? "", /already used by project AMH-002/);
+    }
+  });
+  it("rejects a used code, ignoring case", () => {
+    assert.match(duplicateProjectIssue({ projectCode: "amh-002", name: "Other" }, existing) ?? "", /code 'AMH-002' already exists/);
+  });
+  it("lets a project keep its own code and name", () => {
+    assert.equal(duplicateProjectIssue({ id: "p1", projectCode: "AMH-002", name: "Property Pulse QA" }, existing), null);
   });
 });
