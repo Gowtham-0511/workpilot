@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -19,7 +20,9 @@ export async function getCurrentUser() {
         },
       },
     });
-  } catch {
+  } catch (error) {
+    // Next.js signals "render this per request" by throwing; swallowing it prerenders pages signed out.
+    unstable_rethrow(error);
     return null;
   }
 }
