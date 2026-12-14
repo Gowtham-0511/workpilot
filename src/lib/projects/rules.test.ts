@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { duplicateProjectIssue, projectSaveIssue } from "./rules";
+import { duplicateProjectIssue, managerOptions, projectSaveIssue } from "./rules";
 
 const project = { startDate: "2026-12-08", endDate: "2026-12-15", projectManagerId: "pm", deliveryManagerId: "dm" };
 
@@ -41,5 +41,17 @@ describe("duplicateProjectIssue", () => {
   });
   it("lets a project keep its own code and name", () => {
     assert.equal(duplicateProjectIssue({ id: "p1", projectCode: "AMH-002", name: "Property Pulse QA" }, existing), null);
+  });
+});
+
+describe("managerOptions", () => {
+  const person = (id: string, canManageProjects: boolean) => ({ id, displayName: id, email: `${id}@example.com`, canManageProjects });
+  const people = [person("lead", true), person("associate", false), person("current", false)];
+
+  it("offers only people who can manage projects", () => {
+    assert.deepEqual(managerOptions(people).map((p) => p.id), ["lead"]);
+  });
+  it("also keeps the project's current manager", () => {
+    assert.deepEqual(managerOptions(people, "current").map((p) => p.id), ["lead", "current"]);
   });
 });

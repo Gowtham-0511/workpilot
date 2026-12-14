@@ -16,7 +16,7 @@ import type {
   EnrichedProject,
   ProjectPortfolioMetrics,
   EnrichedProjectClient,
-  EnrichedProjectDM,
+  ProjectLeaderOption,
 } from "./rules";
 
 export function computeProjectPortfolioMetrics(
@@ -150,7 +150,7 @@ export async function loadProjectsWorkspaceData() {
     billingModels,
     clients: clients as EnrichedProjectClient[],
     tasks: tasks as TaskOption[],
-    deliveryManagers: deliveryManagers as EnrichedProjectDM[],
+    deliveryManagers: deliveryManagers satisfies ProjectLeaderOption[],
     metrics,
   };
 }

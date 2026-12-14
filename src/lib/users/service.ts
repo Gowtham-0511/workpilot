@@ -67,6 +67,7 @@ export async function loadUsersWorkspaceData(): Promise<{
       joiningDate: u.joiningDate ? u.joiningDate.toISOString() : "",
       exitDate: u.exitDate ? u.exitDate.toISOString() : null,
       isActive: u.isActive,
+      canManageProjects: u.canManageProjects,
       countryId: u.countryId,
       country: u.country,
       departmentId: u.departmentId,

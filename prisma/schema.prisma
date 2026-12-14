@@ -302,6 +302,8 @@ model User {
   exitDate       DateTime?
   entraObjectId  String?        @unique
   isActive       Boolean        @default(true)
+  /// Can be chosen as a project's Project Manager or Delivery Manager.
+  canManageProjects Boolean     @default(false)
   countryId      String
   departmentId   String
   designationId  String

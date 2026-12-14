@@ -182,6 +182,7 @@ export default function UserManagementClient({
     joiningDate: new Date().toISOString().split("T")[0],
     exitDate: "",
     isActive: true,
+    canManageProjects: false,
     countryId: countries[0]?.id || "",
     departmentId: departments[0]?.id || "",
     designationId: designations[0]?.id || "",
@@ -318,6 +319,7 @@ export default function UserManagementClient({
       joiningDate: new Date().toISOString().split("T")[0],
       exitDate: "",
       isActive: true,
+      canManageProjects: false,
       countryId: countries[0]?.id || "",
       departmentId: departments[0]?.id || "",
       designationId: designations[0]?.id || "",
@@ -348,6 +350,7 @@ export default function UserManagementClient({
       joiningDate: user.joiningDate ? new Date(user.joiningDate).toISOString().split("T")[0] : "",
       exitDate: user.exitDate ? new Date(user.exitDate).toISOString().split("T")[0] : "",
       isActive: user.isActive,
+      canManageProjects: user.canManageProjects,
       countryId: user.countryId,
       departmentId: user.departmentId,
       designationId: user.designationId,
@@ -1406,6 +1409,22 @@ export default function UserManagementClient({
                   </div>
                 </div>
               )}
+
+              <label className="flex cursor-pointer select-none items-start gap-3 rounded-lg border border-border bg-background px-3 py-2.5">
+                <Checkbox
+                  checked={formData.canManageProjects}
+                  onCheckedChange={(checked) =>
+                    setFormData((prev) => ({ ...prev, canManageProjects: Boolean(checked) }))
+                  }
+                  className="mt-0.5"
+                />
+                <div className="flex flex-col">
+                  <span className="text-xs font-semibold leading-none text-foreground">Can Manage Projects</span>
+                  <span className="mt-1 text-[10px] leading-tight text-muted-foreground">
+                    Can be chosen as a Project Manager or Delivery Manager. Turning this off does not remove them from current projects.
+                  </span>
+                </div>
+              </label>
 
               {/* Roles Selector */}
               {!hideRoles && (

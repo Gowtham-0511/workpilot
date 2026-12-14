@@ -13,14 +13,14 @@ import type { TaskOption } from "@/lib/tasks/rules";
 import type {
   EnrichedProject,
   EnrichedProjectClient,
-  EnrichedProjectDM,
+  ProjectLeaderOption,
   ProjectPortfolioMetrics,
   ProjectStatusType,
 } from "@/lib/projects/rules";
 import type { BillingModelOption } from "@/lib/billing-models/rules";
 import { selectableBillingModels } from "@/lib/billing-models/rules";
 import { billingModelBadgeClass, billingModelOptionLabel } from "./billingModelStyles";
-import { projectFormSchema, type ProjectFormInput } from "@/lib/projects/rules";
+import { managerOptions, projectFormSchema, type ProjectFormInput } from "@/lib/projects/rules";
 import { upsertProject } from "@/actions/admin";
 import { csvCell } from "@/lib/reports/analytics";
 import { Button } from "@/components/ui/button";
@@ -67,7 +67,7 @@ interface ProjectManagementClientProps {
   initialProjects: EnrichedProject[];
   clients: EnrichedProjectClient[];
   tasks: TaskOption[];
-  deliveryManagers?: EnrichedProjectDM[];
+  deliveryManagers?: ProjectLeaderOption[];
   metrics?: ProjectPortfolioMetrics;
   workflowOptions?: WorkflowOption[];
   billingModels: BillingModelOption[];
@@ -198,9 +198,10 @@ export default function ProjectManagementClient({
   const formData = useWatch({ control }) as ProjectFormInput;
 
   // Active models, plus the edited project's current model even if finance has since deactivated it.
+  const editedProject = projects.find((p) => p.id === editProjectId);
   const billingModelChoices = selectableBillingModels(
     billingModels,
-    projects.find((p) => p.id === editProjectId)?.billingModelId
+    editedProject?.billingModelId
   );
 
   /* ------------------------------------------------------------------ */
@@ -1449,14 +1450,14 @@ export default function ProjectManagementClient({
                 <label htmlFor="project-manager" className={FIELD_LABEL}>Project Manager *</label>
                 <select id="project-manager" {...register("projectManagerId")} required className={INPUT_CLASS}>
                   <option value="">Select Project Manager</option>
-                  {deliveryManagers.map(manager => <option key={manager.id} value={manager.id}>{manager.displayName} ({manager.email})</option>)}
+                  {managerOptions(deliveryManagers, editedProject?.projectManagerId).map(manager => <option key={manager.id} value={manager.id}>{manager.displayName} ({manager.email})</option>)}
                 </select>
               </div>
               <div>
                 <label htmlFor="delivery-manager" className={FIELD_LABEL}>Delivery Manager *</label>
                 <select id="delivery-manager" {...register("deliveryManagerId")} required className={INPUT_CLASS}>
                   <option value="">Select Delivery Manager</option>
-                  {deliveryManagers.map(manager => <option key={manager.id} value={manager.id}>{manager.displayName} ({manager.email})</option>)}
+                  {managerOptions(deliveryManagers, editedProject?.deliveryManagerId).map(manager => <option key={manager.id} value={manager.id}>{manager.displayName} ({manager.email})</option>)}
                 </select>
               </div>
               <div>
@@ -1473,7 +1474,7 @@ export default function ProjectManagementClient({
                   {deliveryManagers.map(user => <option key={user.id} value={user.id}>{user.displayName} ({user.email})</option>)}
                 </select>
               </div>
-              {!deliveryManagers.length && <p role="status" className="text-sm text-muted-foreground sm:col-span-2">No active users are available to assign as managers.</p>}
+              <p className="text-xs text-muted-foreground sm:col-span-2">Managers missing from the list? Turn on &quot;Can manage projects&quot; for them on the Users page.</p>
             </fieldset>
 
             <WorkflowSelect options={workflowOptions} value={formData.approvalWorkflowId ?? ""} onChange={id => setValue("approvalWorkflowId", id, { shouldDirty: true })} disabled={isPending} label="Default approval workflow" />
