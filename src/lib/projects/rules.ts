@@ -1,5 +1,6 @@
 import type { CustomFieldsForm } from "../custom-fields";
 import { z } from "zod";
+import { END_BEFORE_START, endsBeforeStart } from "../finance/projectResourcing";
 import {
   billingModelIdSchema,
   type BillingModelBreakdownItem,
@@ -22,6 +23,26 @@ export const projectLeadFields = {
   onsiteLeadId: z.string().min(1).optional().nullable(),
 };
 
+/**
+ * Rules shared by the project form and the save action. A manager left
+ * `undefined` on an existing project means "keep the current one", which is how
+ * the Activate/Deactivate button saves; a cleared one is rejected.
+ */
+export function projectSaveIssue(project: {
+  id?: string;
+  startDate: string;
+  endDate?: string | null;
+  projectManagerId?: string | null;
+  deliveryManagerId?: string | null;
+}): { path: "endDate" | "projectManagerId" | "deliveryManagerId"; message: string } | null {
+  const isMissing = (managerId: string | null | undefined) =>
+    managerId === undefined ? !project.id : !managerId;
+  if (endsBeforeStart(project.startDate, project.endDate || null)) return { path: "endDate", message: `${END_BEFORE_START}.` };
+  if (isMissing(project.projectManagerId)) return { path: "projectManagerId", message: "Select a Project Manager." };
+  if (isMissing(project.deliveryManagerId)) return { path: "deliveryManagerId", message: "Select a Delivery Manager." };
+  return null;
+}
+
 export const projectFormSchema = z.object({
   approvalWorkflowId: z.string().optional().nullable(),
   id: z.string().optional(),
@@ -43,6 +64,9 @@ export const projectFormSchema = z.object({
   isActive: z.boolean(),
   taskIds: z.array(z.string()).optional(),
   includeDefaultTasks: z.boolean().optional(),
+}).superRefine((project, ctx) => {
+  const issue = projectSaveIssue(project);
+  if (issue) ctx.addIssue({ code: "custom", path: [issue.path], message: issue.message });
 });
 
 export type ProjectFormInput = z.infer<typeof projectFormSchema>;
