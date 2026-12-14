@@ -49,6 +49,23 @@ export const ClientValidation = z.object({
 
 export type ClientInput = z.infer<typeof ClientValidation>;
 
+/**
+ * The client's own columns, shared by create and update so neither can miss a
+ * field. Omitted custom fields stay as they are; an empty list clears them.
+ */
+export function clientRecordData(client: Omit<ClientInput, "id" | "contacts">) {
+  return {
+    clientCode: client.clientCode,
+    name: client.name,
+    legalName: client.legalName || null,
+    countryId: client.countryId,
+    currency: client.currency,
+    billingModelId: client.billingModelId,
+    isActive: client.isActive,
+    customFields: client.customFields,
+  };
+}
+
 export interface EnrichedClientProject {
   id: string;
   name: string;
