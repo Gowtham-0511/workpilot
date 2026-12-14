@@ -905,7 +905,13 @@ export default function ProjectAllocationCard({
                         }))
                       }
                       disabled={!hasDm || isPending}
-                      className="rounded-md border border-border bg-background px-1.5 py-1 text-[10px] font-semibold hover:bg-muted"
+                      aria-pressed={addForm.allocationPercentage === 100}
+                      className={cn(
+                        "cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-semibold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+                        addForm.allocationPercentage === 100
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
+                      )}
                       title="100% Full-time allocation"
                     >
                       100%
@@ -919,7 +925,13 @@ export default function ProjectAllocationCard({
                         }))
                       }
                       disabled={!hasDm || isPending}
-                      className="rounded-md border border-border bg-background px-1.5 py-1 text-[10px] font-semibold hover:bg-muted"
+                      aria-pressed={addForm.allocationPercentage === 50}
+                      className={cn(
+                        "cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-semibold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+                        addForm.allocationPercentage === 50
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
+                      )}
                       title="50% Half-time allocation"
                     >
                       50%
