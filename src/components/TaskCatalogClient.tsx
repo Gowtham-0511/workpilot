@@ -354,7 +354,7 @@ export default function TaskCatalogClient({
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = `workpilot_task_catalog_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `chronos_task_catalog_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();

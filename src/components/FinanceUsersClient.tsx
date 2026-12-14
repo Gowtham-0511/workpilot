@@ -445,7 +445,7 @@ export default function FinanceUsersClient({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `workpilot_workforce_directory_${new Date().toISOString().split("T")[0]}.csv`;
+    link.download = `chronos_workforce_directory_${new Date().toISOString().split("T")[0]}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };

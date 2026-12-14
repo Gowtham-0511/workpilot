@@ -91,7 +91,7 @@ function BrandMark({ subtitle, isCollapsed }: { subtitle: string; isCollapsed?: 
       {!isCollapsed && (
         <div className="flex flex-col min-w-0">
           <span className="font-display text-sm font-semibold leading-none tracking-tight text-foreground truncate">
-            Workpilot
+            Chronos
           </span>
           <span className="mt-1 font-clock text-[0.6rem] font-medium uppercase tracking-[0.2em] text-primary truncate">
             {subtitle}

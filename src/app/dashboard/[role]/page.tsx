@@ -53,7 +53,7 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-tr from-blue-600 to-violet-600">
                 <span className="font-bold text-white text-sm">W</span>
               </div>
-              <span className="font-semibold text-lg tracking-tight text-white">Workpilot</span>
+              <span className="font-semibold text-lg tracking-tight text-white">Chronos</span>
             </div>
 
             <div className="flex items-center gap-4">
@@ -149,7 +149,7 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
               <div className="rounded-2xl border border-yellow-950/80 bg-yellow-950/10 p-6 text-center backdrop-blur-md">
                 <h2 className="text-xl font-semibold text-yellow-500">No Role Assigned</h2>
                 <p className="mt-2 text-sm text-slate-400 max-w-md mx-auto">
-                  Your Microsoft account is verified, but you have not been assigned any roles in Workpilot yet. 
+                  Your Microsoft account is verified, but you have not been assigned any roles in Chronos yet. 
                   Please contact your administrator to provision your access permissions.
                 </p>
               </div>

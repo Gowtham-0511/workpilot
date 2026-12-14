@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 export const metadata = {
-  title: "Project Allocations & Staffing Governance | Finance | WorkPilot",
+  title: "Project Allocations & Staffing Governance | Finance | Chronos",
   description:
     "Enterprise project staffing, delivery manager assignments, multi-project resource allocation, and team governance.",
 };
