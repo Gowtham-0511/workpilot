@@ -59,6 +59,38 @@ test("executive designation access requires an active designation and active rol
   assert.equal(canAccessAction({ ...user, userRoles: [] }, "executive"), false);
 });
 
+test("an ordinary employee whose designation level was never set cannot access executive", () => {
+  const user = { ...principal(), designation: { level: 0, name: "Software Engineer", isActive: true } };
+  assert.equal(canAccessAction(user, "executive"), false);
+});
+
+test("leadership titles can access executive even when the designation level was never set", () => {
+  const titled = (name: string) => ({ ...principal(), designation: { level: 0, name, isActive: true } });
+  for (const title of [
+    "CEO", "Co-Founder & CEO International", "COO", "CTO", "CFO", "Chief Technology officer",
+    "VP - Global Operations & Controller", "Vice President - Practices", "Director - Marketing", "Practice Head",
+  ]) {
+    assert.equal(canAccessAction(titled(title), "executive"), true, title);
+  }
+  for (const title of ["Account Executive", "Senior Executive - Finance", "Scoop Coordinator", "MVP Engineer"]) {
+    assert.equal(canAccessAction(titled(title), "executive"), false, title);
+  }
+});
+
+test("a designation level counts for executive access only from 1 to 3", () => {
+  const levels = [-1, 0, 1, 2, 3, 4];
+  const allowed = levels.filter((level) =>
+    canAccessAction({ ...principal(), designation: { level, name: "Engineer", isActive: true } }, "executive"));
+  assert.deepEqual(allowed, [1, 2, 3]);
+});
+
+test("finance and delivery manager roles can access executive regardless of title", () => {
+  for (const role of ["Finance", "Finance Specialist", "Delivery Manager", "delivery_manager"]) {
+    assert.equal(canAccessAction(principal(role), "executive"), true, role);
+  }
+  assert.equal(canAccessAction(principal("Approver"), "executive"), false);
+});
+
 test("administrators can access every built-in action capability", () => {
   for (const capability of ["employee", "admin", "finance", "approvals", "executive"] as const) {
     assert.equal(canAccessAction(principal("Admin"), capability), true);
