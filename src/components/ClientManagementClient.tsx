@@ -22,6 +22,7 @@ import {
   type CustomFieldsFormInput,
 } from "@/lib/clients/custom-fields";
 import { setClientActive, upsertClient } from "@/actions/admin";
+import { phoneHref } from "@/lib/clients/phone";
 import { clientSaveIssue } from "@/lib/clients/rules";
 import { csvCell } from "@/lib/reports/analytics";
 import { Button } from "@/components/ui/button";
@@ -350,7 +351,12 @@ export default function ClientManagementClient({
       }
     }
 
-    const issue = clientSaveIssue(formData);
+    const country = countries.find((c) => c.id === formData.countryId);
+    if (!country) {
+      setErrorMsg("Select a valid country.");
+      return;
+    }
+    const issue = clientSaveIssue({ ...formData, country });
     if (issue) {
       setErrorMsg(issue);
       return;
@@ -1047,7 +1053,7 @@ export default function ClientManagementClient({
                           </a>
                           {contact.phone && (
                             <a
-                              href={`tel:${contact.phone}`}
+                              href={phoneHref(contact.phone)}
                               className="inline-flex items-center gap-1 hover:text-primary transition shrink-0"
                             >
                               <Phone className="size-3 shrink-0" />
@@ -1540,12 +1546,12 @@ export default function ClientManagementClient({
                       </div>
                       <div>
                         <input
-                          type="text"
+                          type="tel"
                           value={contact.phone ?? ""}
                           onChange={(e) =>
                             handleContactChange(index, "phone", e.target.value)
                           }
-                          placeholder="Direct phone number"
+                          placeholder="Phone (+ for other countries)"
                           className={INPUT_CLASS}
                         />
                       </div>

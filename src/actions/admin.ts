@@ -1,6 +1,7 @@
 "use server";
 
 import { customFieldsSchema } from "@/lib/custom-fields";
+import { formatPhone } from "@/lib/clients/phone";
 import { clientRecordData, clientSaveIssue } from "@/lib/clients/rules";
 import { duplicateProjectIssue, projectLeadFields, projectSaveIssue } from "@/lib/projects/rules";
 import { auditProjectLeadChanges, validateProjectLeads } from "@/lib/projects/service";
@@ -914,7 +915,12 @@ export async function upsertClient(data: {
       : null;
     await ensureBillingModelAssignable(validatedClient.billingModelId, currentClient?.billingModelId ?? null);
     const validatedContacts = data.contacts.map((c: any) => ClientContactValidation.parse(c));
-    const issue = clientSaveIssue({ currency: validatedClient.currency, contacts: validatedContacts });
+    const country = await prisma.country.findUnique({
+      where: { id: validatedClient.countryId },
+      select: { code: true, name: true },
+    });
+    if (!country) return { success: false, error: "Select a valid country." };
+    const issue = clientSaveIssue({ currency: validatedClient.currency, country, contacts: validatedContacts });
     if (issue) return { success: false, error: issue };
 
     const existing = await prisma.client.findUnique({
@@ -924,7 +930,7 @@ export async function upsertClient(data: {
       return { success: false, error: `Client code '${validatedClient.clientCode}' already exists.` };
     }
 
-    let contactsToSave = [...validatedContacts];
+    let contactsToSave = validatedContacts.map((c) => ({ ...c, phone: c.phone ? formatPhone(c.phone, country.code) : null }));
     const primaryCount = contactsToSave.filter((c) => c.isPrimary && c.isActive).length;
     if (primaryCount > 1) {
       return { success: false, error: "Only one primary contact can be selected." };
