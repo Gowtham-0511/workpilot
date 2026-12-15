@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { submitTimesheetApproval } from "@/actions/dm";
+import { getApprovalErrorStatus } from "@/lib/approvals/routing";
 
 interface RouteParams {
   params: Promise<{
@@ -14,8 +15,6 @@ export async function POST(request: Request, { params }: RouteParams) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-
-
   const { id } = await params;
   try {
     const body = await request.json();
@@ -27,11 +26,13 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     const res = await submitTimesheetApproval(id, user.id, action, comments, entryId);
     if (!res.success) {
-      return NextResponse.json({ error: res.error }, { status: 500 });
+      const status = res.statusCode ?? getApprovalErrorStatus(res.error, 400);
+      return NextResponse.json({ error: res.error }, { status });
     }
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to process approval";
+    return NextResponse.json({ error: message }, { status: getApprovalErrorStatus(error, 400) });
   }
 }

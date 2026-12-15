@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { submitApprovalAction } from "@/actions/approvals";
+import { getApprovalErrorStatus } from "@/lib/approvals/routing";
 
 interface RouteParams {
   params: Promise<{
@@ -25,11 +26,14 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     const res = await submitApprovalAction(id, type, action, comments, user.id);
     if (!res.success) {
-      return NextResponse.json({ error: res.error }, { status: 500 });
+      const status = res.statusCode ?? getApprovalErrorStatus(res.error, 400);
+      return NextResponse.json({ error: res.error }, { status });
     }
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+  } catch (error: unknown) {
+    const status = getApprovalErrorStatus(error, 400);
+    const message = error instanceof Error ? error.message : "Failed to process approval";
+    return NextResponse.json({ error: message }, { status });
   }
 }

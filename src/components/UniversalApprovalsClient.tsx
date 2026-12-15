@@ -109,7 +109,9 @@ export default function UniversalApprovalsClient({
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [timesheetModalOpen, setTimesheetModalOpen] = useState(false);
 
-  const filteredApprovals = approvals.filter((item) => {
+  const visibleApprovals = approvals.filter((item) => item.employeeId !== currentUserId);
+
+  const filteredApprovals = visibleApprovals.filter((item) => {
     const matchesType = !typeFilter || item.type === typeFilter;
     const matchesPriority = !priorityFilter || item.priority === priorityFilter;
     return matchesType && matchesPriority;
@@ -176,8 +178,9 @@ export default function UniversalApprovalsClient({
         body: JSON.stringify({ actionType: "BULK", action, items: itemsToProcess }),
       });
 
-      if (!res.ok) {
-        throw new Error("Failed to process bulk request");
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        throw new Error(data.error || "Failed to process bulk request");
       }
 
       setMessage({ type: "success", text: `Successfully processed bulk action for ${selectedItems.length} items.` });
@@ -191,11 +194,11 @@ export default function UniversalApprovalsClient({
   };
 
   const metricCounts: Record<string, number> = {
-    Timesheet: approvals.filter((a) => a.type === "Timesheet").length,
-    Leave: approvals.filter((a) => a.type === "Leave").length,
-    Expense: approvals.filter((a) => a.type === "Expense").length,
-    "Resource Request": approvals.filter((a) => a.type === "Resource Request").length,
-    "Employee Release": approvals.filter((a) => a.type === "Employee Release").length,
+    Timesheet: visibleApprovals.filter((a) => a.type === "Timesheet").length,
+    Leave: visibleApprovals.filter((a) => a.type === "Leave").length,
+    Expense: visibleApprovals.filter((a) => a.type === "Expense").length,
+    "Resource Request": visibleApprovals.filter((a) => a.type === "Resource Request").length,
+    "Employee Release": visibleApprovals.filter((a) => a.type === "Employee Release").length,
   };
 
   return (
