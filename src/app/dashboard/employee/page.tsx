@@ -4,6 +4,9 @@ import { cn } from "@/lib/utils";
 import { getCurrentUser } from "@/lib/auth";
 import { loadReportingManagerHistory } from "@/lib/users/service";
 import { getEmployeeDashboard } from "@/actions/employee";
+import { DashboardGreeting } from "@/components/dashboard/DashboardGreeting";
+
+export const dynamic = "force-dynamic";
 import {
   Clock,
   FolderKanban,
@@ -384,14 +387,6 @@ function ProjectRow({ project }: { project: ProjectAllocation }) {
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-function isoWeek(d: Date): number {
-  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const dayNum = date.getUTCDay() || 7;
-  date.setUTCDate(date.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
-  return Math.ceil(((date.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-}
-
 function countdownLabel(target: Date, from: Date): string {
   const a = new Date(from.getFullYear(), from.getMonth(), from.getDate());
   const b = new Date(
@@ -444,17 +439,6 @@ export default async function EmployeeDashboardPage() {
         };
 
   const now = new Date();
-  const hour = now.getHours();
-  const greeting =
-    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const dateLine = now
-    .toLocaleDateString("en-US", {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    })
-    .toUpperCase();
 
   const pct =
     data.weeklyHours > 0
@@ -479,20 +463,10 @@ export default async function EmployeeDashboardPage() {
         className="wp-rise flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
         style={{ animationDelay: "40ms" }}
       >
-        <div>
-          <p className="flex items-center gap-2 font-clock text-[0.62rem] font-medium uppercase tracking-[0.2em] text-muted-foreground">
-            <span className="wp-live-dot size-1.5 rounded-full bg-primary shadow-[0_0_8px_1px] shadow-primary/60" />
-            {dateLine}
-            <span className="opacity-40">·</span>
-            <span className="text-primary">Week {isoWeek(now)}</span>
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-            {greeting}, {data.employeeName}.
-          </h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            Here&apos;s everything that needs you this week.
-          </p>
-        </div>
+        <DashboardGreeting
+          name={data.employeeName}
+          subtitle="Here's everything that needs you this week."
+        />
 
         <div
           className={cn(
