@@ -259,6 +259,8 @@ export default function DashboardShell({
                     <Link
                       key={item.href}
                       href={item.href}
+                      // Prefetching every sidebar page would render all of them on the server at once.
+                      prefetch={false}
                       onClick={() => setIsOpen(false)}
                       title={isCollapsed ? item.name : undefined}
                       aria-current={isActive ? "page" : undefined}
