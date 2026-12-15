@@ -64,7 +64,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             />
           </span>
           <span className="text-base font-bold tracking-tight text-foreground">
-            Workpilot
+            Chronos
           </span>
         </div>
         <ThemeToggle />

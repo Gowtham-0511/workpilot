@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 export const metadata = {
-  title: "Workforce Personnel Directory & Approver Lines | Finance | WorkPilot",
+  title: "Workforce Personnel Directory & Approver Lines | Finance | Chronos",
   description:
     "Enterprise employee directory, country statutory assignments, departmental alignment, and reporting lines for timesheets.",
 };

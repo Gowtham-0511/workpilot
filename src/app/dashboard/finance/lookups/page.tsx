@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 
 export const metadata = {
-  title: "Master Data & Reference Lookups | Finance | WorkPilot",
+  title: "Master Data & Reference Lookups | Finance | Chronos",
   description:
     "Enterprise reference tables: country leave types, global currency exchange rates, shift models, work locations, timesheet categories, and project roles.",
 };

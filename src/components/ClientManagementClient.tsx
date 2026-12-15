@@ -480,7 +480,7 @@ export default function ClientManagementClient({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `workpilot_clients_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `chronos_clients_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();

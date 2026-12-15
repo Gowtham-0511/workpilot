@@ -10,7 +10,6 @@ import {
   ArrowUpZA,
   Check,
   ChevronDown,
-  CircleDot,
   Download,
   Edit2,
   Filter,
@@ -21,8 +20,6 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
-  Sparkles,
-  TrendingUp,
   X,
 } from "lucide-react";
 import {
@@ -88,18 +85,6 @@ const noTasks: EnrichedTaskOption[] = [];
 type ActionResult =
   | { success: true; message?: string }
   | { success: false; error: string };
-
-const ACCENTS = {
-  emerald:
-    "bg-emerald-500/10 text-emerald-600 ring-emerald-500/20 dark:text-emerald-400",
-  sky: "bg-sky-500/10 text-sky-600 ring-sky-500/20 dark:text-sky-400",
-  amber:
-    "bg-amber-500/10 text-amber-600 ring-amber-500/20 dark:text-amber-400",
-  violet:
-    "bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:text-violet-400",
-  rose: "bg-rose-500/10 text-rose-600 ring-rose-500/20 dark:text-rose-400",
-  neutral: "bg-muted text-muted-foreground ring-border",
-} as const;
 
 const INPUT_CLASS =
   "h-10 w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30";
@@ -167,20 +152,6 @@ export default function TaskCatalogClient({
     );
 
   /* Derived data */
-  const stats = useMemo(() => {
-    const total = tasks.length;
-    const active = tasks.filter((t) => t.isActive).length;
-    const defaults = tasks.filter((t) => t.isDefault).length;
-    const assignments = tasks.reduce(
-      (sum, t) => sum + (t._count?.projectActivities ?? 0),
-      0
-    );
-    const billable = tasks.filter(
-      (t) => t.billingType === "BILLABLE"
-    ).length;
-    return { total, active, defaults, assignments, billable };
-  }, [tasks]);
-
   const filteredTasks = useMemo(() => {
     const query = search.trim().toLowerCase();
     return tasks
@@ -351,7 +322,7 @@ export default function TaskCatalogClient({
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = `workpilot_task_catalog_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `chronos_task_catalog_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -465,61 +436,6 @@ export default function TaskCatalogClient({
           </Button>
         </div>
       )}
-
-      {/* ─── KPI Summary Cards ─── */}
-      <div
-        className="wp-rise grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5"
-        style={{ animationDelay: "90ms" }}
-      >
-        <KPICard
-          label="Total Tasks"
-          value={stats.total}
-          accent={ACCENTS.sky}
-          icon={<ListChecks className="size-5" />}
-          onClick={resetFilters}
-        />
-        <KPICard
-          label="Active"
-          value={stats.active}
-          accent={ACCENTS.emerald}
-          icon={<CircleDot className="size-5" />}
-          onClick={() => {
-            resetFilters();
-            setStatusFilter("ACTIVE");
-          }}
-        />
-        <KPICard
-          label="Billable"
-          value={stats.billable}
-          accent={ACCENTS.amber}
-          icon={<TrendingUp className="size-5" />}
-          onClick={() => {
-            resetFilters();
-            setBillingFilter("BILLABLE");
-          }}
-        />
-        <KPICard
-          label="Defaults"
-          value={stats.defaults}
-          accent={ACCENTS.violet}
-          icon={<Sparkles className="size-5" />}
-          onClick={() => {
-            resetFilters();
-            setScopeFilter("DEFAULT");
-          }}
-        />
-        <KPICard
-          label="Assignments"
-          value={stats.assignments}
-          accent={ACCENTS.neutral}
-          icon={<FolderKanban className="size-5" />}
-          onClick={() => {
-            resetFilters();
-            setSortBy("usage-desc");
-          }}
-          className="col-span-2 sm:col-span-1"
-        />
-      </div>
 
       {/* ─── Search & Filters ─── */}
       <div
@@ -745,20 +661,6 @@ export default function TaskCatalogClient({
           </div>
         )}
       </section>
-
-      {/* ─── Contextual note ─── */}
-      <footer className="wp-rise max-w-3xl rounded-xl border border-border bg-muted/30 px-5 py-4 text-xs leading-relaxed text-muted-foreground" style={{ animationDelay: "240ms" }}>
-        <p>
-          <strong className="font-medium text-foreground">
-            Shared tasks, consistent billing.
-          </strong>{" "}
-          Task billing types apply to editable timesheets. Submitted entries
-          keep their saved type.
-        </p>
-        <p className="mt-1">
-          Default tasks are included only when a new project opts in.
-        </p>
-      </footer>
 
       {/* ================================================================ */}
       {/*  Dialogs                                                         */}
@@ -1050,44 +952,6 @@ export default function TaskCatalogClient({
 /* ================================================================== */
 /*  Sub-components                                                     */
 /* ================================================================== */
-
-function KPICard({
-  label,
-  value,
-  accent,
-  icon,
-  onClick,
-  className = "",
-}: {
-  label: string;
-  value: number;
-  accent: string;
-  icon: React.ReactNode;
-  onClick: () => void;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`flex items-center justify-between rounded-2xl border border-border bg-card p-5 text-left shadow-sm transition hover:border-primary/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${className}`}
-    >
-      <div className="min-w-0">
-        <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {label}
-        </span>
-        <span className="mt-1.5 block font-display text-2xl font-bold tracking-tight tabular-nums text-foreground">
-          {value}
-        </span>
-      </div>
-      <span
-        className={`flex size-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ${accent}`}
-      >
-        {icon}
-      </span>
-    </button>
-  );
-}
 
 function TaskBadges({ task }: { task: EnrichedTaskOption }) {
   return (

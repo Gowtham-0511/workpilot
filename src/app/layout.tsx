@@ -26,7 +26,7 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Workpilot — Workforce & Timesheet Platform",
+  title: "Chronos — Workforce & Timesheet Platform",
   description:
     "Enterprise workforce management and weekly timesheets by Systech.",
 };

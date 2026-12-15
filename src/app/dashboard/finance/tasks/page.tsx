@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 export const metadata = {
-  title: "Task Catalog & Billing Governance | Finance | WorkPilot",
+  title: "Task Catalog & Billing Governance | Finance | Chronos",
   description:
     "Enterprise task catalog management, timesheet billing classification, project default assignments, and audit governance.",
 };
@@ -96,7 +96,7 @@ export default async function TasksPage() {
       </header>
 
       {/* ─── Interactive Task Catalog Workspace ─── */}
-      <section className="wp-rise" style={{ animationDelay: "140ms" }}>
+      <section className="wp-rise" style={{ animationDelay: "90ms" }}>
         <TaskCatalogClient initialTasks={serializedTasks} hideHeader={true} />
       </section>
     </div>

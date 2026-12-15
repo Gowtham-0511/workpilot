@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 export const metadata = {
-  title: "Project Management & Delivery Governance | Finance | WorkPilot",
+  title: "Project Management & Delivery Governance | Finance | Chronos",
   description:
     "Enterprise project directory, contractual billing classifications, client assignments, delivery managers, and task packages.",
 };

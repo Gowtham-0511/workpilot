@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 export const metadata = {
-  title: "Client Management & Portfolio Governance | Finance | WorkPilot",
+  title: "Client Management & Portfolio Governance | Finance | Chronos",
   description:
     "Enterprise customer accounts, multi-currency service agreements, billing model classification, and liaison governance.",
 };
