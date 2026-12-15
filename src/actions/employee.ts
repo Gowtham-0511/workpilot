@@ -18,6 +18,7 @@ import {
   WorkLocation,
   Shift,
   EntryCategory,
+  Prisma,
 } from "../generated/prisma";
 import { z } from "zod";
 import { getCurrentUser } from "../lib/auth";
@@ -32,8 +33,9 @@ import {
   pickDefaultActivity,
   type ActivityChoice,
 } from "../lib/ai/timesheetPlanning";
-import { getSystemSetting, getTimesheetStartDate } from "@/lib/settings";
-import { calculateDayHours, formatLocalDate, getWeekBoundaries } from "../lib/timesheets/calendar";
+import { getSystemSetting, getSystemSettings, getTimesheetStartDate, parseTimesheetStartDate } from "@/lib/settings";
+import { addUtcDays, calculateDayHours, formatDateKey, getWeekBoundaries, utcWeekdayName } from "../lib/timesheets/calendar";
+import { findOrCreateWeekHeader, saveWeekCorrections, type TimesheetDayCorrection } from "../lib/timesheets/weekHeaderRepository";
 import { coverageForDate, isWeekOff, leaveDescription, WEEK_OFF_CODE_PREFIX } from "../lib/leave/rules";
 import { readActiveLeave, readLeaveCalendar } from "../lib/leave/repository";
 import { bookTimeOff } from "../lib/leave/service";
@@ -145,15 +147,7 @@ export async function getEmployeeDashboard(employeeId: string) {
 
     // Current week boundaries (Monday-based)
     const now = new Date();
-    const dayOfWeek = now.getDay();
-    const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-    const weekStart = new Date(now);
-    weekStart.setDate(now.getDate() + diffToMonday);
-    weekStart.setHours(0, 0, 0, 0);
-
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekStart.getDate() + 6);
-    weekEnd.setHours(23, 59, 59, 999);
+    const { weekStart, weekEnd } = getWeekBoundaries(now);
 
     // Current week timesheet with days
     const currentTimesheet = await prisma.timesheetHeader.findFirst({
@@ -611,236 +605,189 @@ export async function getTimesheetForWeek(
     const weekendDaysStr = policy?.weekendDays || "saturday,sunday";
     const weekendDays = weekendDaysStr.toLowerCase().split(",").map((d) => d.trim());
 
-    // Holidays for this week
-    const holidays = await prisma.holidayCalendar.findMany({
-      where: {
-        countryId: employee.countryId,
-        isActive: true,
-        holidayDate: { gte: weekStart, lte: weekEnd },
-      },
-    });
+    // Holidays, leaves touching this week, and feature settings are independent reads.
+    const [holidays, weekLeaves, settings] = await Promise.all([
+      prisma.holidayCalendar.findMany({
+        where: {
+          countryId: employee.countryId,
+          isActive: true,
+          holidayDate: { gte: weekStart, lte: weekEnd },
+        },
+      }),
+      prisma.leaveRequest.findMany({
+        where: {
+          employeeId,
+          isActive: true,
+          fromDate: { lte: weekEnd },
+          toDate: { gte: weekStart },
+        },
+        include: {
+          leaveType: true,
+          approvedBy: true,
+        },
+      }),
+      getSystemSettings({
+        TIMESHEET_START_DATE: null,
+        ENABLE_AI_TIMESHEET_SUGGESTIONS: "true",
+        ENABLE_TIMESHEET_COPY_PREVIOUS_WEEK: "true",
+        ENABLE_TIMESHEET_AUTOSAVE: "true",
+        TIMESHEET_AUTOSAVE_INTERVAL_SECONDS: "15",
+      }),
+    ]);
 
     const holidayMap = new Map(
-      holidays.map((h) => [h.holidayDate.toISOString().split("T")[0], h.holidayName])
+      holidays.map((h) => [formatDateKey(h.holidayDate), h.holidayName])
     );
-
-    // All leaves touching this week (for day calculation & timeline tracking)
-    const weekLeaves = await prisma.leaveRequest.findMany({
-      where: {
-        employeeId,
-        isActive: true,
-        fromDate: { lte: weekEnd },
-        toDate: { gte: weekStart },
-      },
-      include: {
-        leaveType: true,
-        approvedBy: true,
-      },
-    });
 
     // Active approved or pending leaves for grid matrix day blocking
     const approvedLeaves = weekLeaves.filter(
       (l) => l.status === LeaveStatus.APPROVED || l.status === LeaveStatus.PENDING
     );
 
-    // Get or create timesheet header
-    let header = await prisma.timesheetHeader.findFirst({
-      where: {
-        employeeId,
-        weekStart,
-        isActive: true,
-      },
-      include: {
-        days: {
-          include: {
-            entries: {
-              include: {
-                project: true,
-                projectActivity: true,
-                workLocation: true,
-                shift: true,
-                category: true,
-              },
-              where: { isActive: true },
-            },
-          },
-          where: { isActive: true },
-          orderBy: { workDate: "asc" },
-        },
-      },
-    });
-
     // Application go-live / start date check
-    const timesheetStartDate = await getTimesheetStartDate();
-    const timesheetStartDateStr = timesheetStartDate ? formatLocalDate(timesheetStartDate) : null;
-    const aiSuggestionsEnabledSetting = await getSystemSetting("ENABLE_AI_TIMESHEET_SUGGESTIONS", "true");
-    const aiSuggestionsEnabled = aiSuggestionsEnabledSetting !== "false";
-    const copyPreviousWeekEnabledSetting = await getSystemSetting("ENABLE_TIMESHEET_COPY_PREVIOUS_WEEK", "true");
-    const copyPreviousWeekEnabled = copyPreviousWeekEnabledSetting !== "false";
-    const autoSaveEnabledSetting = await getSystemSetting("ENABLE_TIMESHEET_AUTOSAVE", "true");
-    const autoSaveEnabled = autoSaveEnabledSetting !== "false";
-    const autoSaveIntervalStr = await getSystemSetting("TIMESHEET_AUTOSAVE_INTERVAL_SECONDS", "15");
-    const autoSaveIntervalSeconds = Math.max(3, parseInt(autoSaveIntervalStr || "15", 10) || 15);
+    const timesheetStartDate = parseTimesheetStartDate(settings.TIMESHEET_START_DATE);
+    const timesheetStartDateStr = timesheetStartDate ? formatDateKey(timesheetStartDate) : null;
+    const aiSuggestionsEnabled = settings.ENABLE_AI_TIMESHEET_SUGGESTIONS !== "false";
+    const copyPreviousWeekEnabled = settings.ENABLE_TIMESHEET_COPY_PREVIOUS_WEEK !== "false";
+    const autoSaveEnabled = settings.ENABLE_TIMESHEET_AUTOSAVE !== "false";
+    const autoSaveIntervalSeconds = Math.max(3, parseInt(settings.TIMESHEET_AUTOSAVE_INTERVAL_SECONDS || "15", 10) || 15);
 
     // Employee joining date and exit date check
     const joiningDate = employee.joiningDate ? new Date(employee.joiningDate) : null;
-    const joiningDateStr = joiningDate ? formatLocalDate(joiningDate) : null;
+    const joiningDateStr = joiningDate ? formatDateKey(joiningDate) : null;
     const exitDate = employee.exitDate ? new Date(employee.exitDate) : null;
-    const exitDateStr = exitDate ? formatLocalDate(exitDate) : null;
+    const exitDateStr = exitDate ? formatDateKey(exitDate) : null;
 
-    if (!header) {
-      // Build 7 days (Mon-Sun) and compute prorated expected hours
-      const initialDays = Array.from({ length: 7 }, (_, i) => {
-        const date = new Date(weekStart);
-        date.setDate(weekStart.getDate() + i);
-        const dateStr = formatLocalDate(date);
-        const dayName = date.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase();
-        const isWeekend = weekendDays.includes(dayName);
-        const isHoliday = holidayMap.has(dateStr);
-        const { leaveFraction, isRestDay } = coverageForDate(date, approvedLeaves);
-        const isLeave = isRestDay || (leaveFraction > 0 && !isWeekend && !isHoliday);
-        const isPreJoin = joiningDateStr ? dateStr < joiningDateStr : false;
-        const isPostExit = exitDateStr ? dateStr > exitDateStr : false;
-        const isBeforeAppStart = timesheetStartDateStr ? dateStr < timesheetStartDateStr : false;
-
-        const isOutOfEmployment = isPreJoin || isPostExit || isBeforeAppStart;
-        const { expectedHours, loggedHours } = calculateDayHours({
-          isOutOfEmployment, isWeekend, isHoliday, isLeave, workingHoursPerDay, leaveFraction, isRestDay,
-        });
-
-        return {
-          workDate: date,
-          expectedHours,
-          loggedHours,
-          isHoliday: isHoliday,
-          isLeave: isLeave,
-          holidayName: holidayMap.get(dateStr) || null,
-        };
+    // Canonical day values from the current country policy, holidays, leave and
+    // employment dates. Holidays and approved leave are auto-filled so they count
+    // toward the week (only during active employment).
+    const computeDay = (date: Date, entryHours = 0) => {
+      const dateStr = formatDateKey(date);
+      const isWeekend = weekendDays.includes(utcWeekdayName(date));
+      const isHoliday = holidayMap.has(dateStr);
+      const { leaveFraction, isRestDay } = coverageForDate(date, approvedLeaves);
+      const isLeave = isRestDay || (leaveFraction > 0 && !isWeekend && !isHoliday);
+      const isOutOfEmployment =
+        (joiningDateStr ? dateStr < joiningDateStr : false) ||
+        (exitDateStr ? dateStr > exitDateStr : false) ||
+        (timesheetStartDateStr ? dateStr < timesheetStartDateStr : false);
+      const { expectedHours, loggedHours } = calculateDayHours({
+        isOutOfEmployment, isWeekend, isHoliday, isLeave, workingHoursPerDay, leaveFraction, isRestDay, entryHours,
       });
+      return { isHoliday, isLeave, holidayName: isHoliday ? holidayMap.get(dateStr) || "Holiday" : null, expectedHours, loggedHours };
+    };
 
-      const initialExpectedHours = initialDays.reduce(
-        (sum, d) => sum + Number(d.expectedHours),
-        0
-      );
+    // Get or create the header (Mon-Sun days). Safe against soft-deleted rows and concurrent renders.
+    const header = await findOrCreateWeekHeader({
+      employeeId,
+      weekStart,
+      weekEnd,
+      buildInitialDays: () =>
+        Array.from({ length: 7 }, (_, offset) => {
+          const workDate = addUtcDays(weekStart, offset);
+          return { workDate, ...computeDay(workDate) };
+        }),
+    });
 
-      // Create header + 7 days (Mon-Sun)
-      header = await prisma.timesheetHeader.create({
-        data: {
-          employeeId,
-          weekStart,
-          weekEnd,
-          expectedHours: initialExpectedHours,
-          submittedHours: 0,
-          status: TimesheetStatus.DRAFT,
-          days: {
-            create: initialDays,
-          },
-        },
-        include: {
-          days: {
-            include: {
-              entries: {
-                include: {
-                  project: true,
-                  projectActivity: true,
-                  workLocation: true,
-                  shift: true,
-                  category: true,
-                },
-                where: { isActive: true },
-              },
-            },
-            where: { isActive: true },
-            orderBy: { workDate: "asc" },
-          },
-        },
-      });
-    } else if (isEditableTimesheetStatus(header.status)) {
-      // Normalize each day of an editable timesheet against the CURRENT country
-      // policy, employee joining date, exit date, and application start date.
+    if (isEditableTimesheetStatus(header.status)) {
+      // Normalize an editable timesheet against the CURRENT policy and calendar,
+      // writing only the days that changed, in a single transaction.
+      const corrections: TimesheetDayCorrection[] = [];
       for (const day of header.days) {
-        const dateStr = formatLocalDate(day.workDate);
-        const dayName = day.workDate
-          .toLocaleDateString("en-US", { weekday: "long" })
-          .toLowerCase();
-        const isWeekend = weekendDays.includes(dayName);
-        const isHoliday = holidayMap.has(dateStr);
-        const { leaveFraction, isRestDay } = coverageForDate(day.workDate, approvedLeaves);
-        const isLeave = isRestDay || (leaveFraction > 0 && !isWeekend && !isHoliday);
-        const isPreJoin = joiningDateStr ? dateStr < joiningDateStr : false;
-        const isPostExit = exitDateStr ? dateStr > exitDateStr : false;
-        const isBeforeAppStart = timesheetStartDateStr ? dateStr < timesheetStartDateStr : false;
-        const isOutOfEmployment = isPreJoin || isPostExit || isBeforeAppStart;
-        const holidayName = isHoliday
-          ? holidayMap.get(dateStr) || "Holiday"
-          : null;
-
-        // Canonical values derived from current policy & employment dates.
-        // Holidays and approved leave are auto-filled so they count toward the
-        // week (only if during active employment).
-        const actualEntryHours = day.entries.reduce(
-          (sum, e) => sum + Number(e.hours),
-          0
-        );
-        const { expectedHours, loggedHours } = calculateDayHours({
-          isOutOfEmployment, isWeekend, isHoliday, isLeave, workingHoursPerDay, leaveFraction, isRestDay,
-          entryHours: actualEntryHours,
+        const entryHours = day.entries.reduce((sum, e) => sum + Number(e.hours), 0);
+        const canonical = computeDay(day.workDate, entryHours);
+        const changed =
+          day.isHoliday !== canonical.isHoliday ||
+          day.isLeave !== canonical.isLeave ||
+          day.holidayName !== canonical.holidayName ||
+          Number(day.expectedHours) !== canonical.expectedHours ||
+          Number(day.loggedHours) !== canonical.loggedHours;
+        if (!changed) continue;
+        corrections.push({ id: day.id, ...canonical });
+        Object.assign(day, {
+          isHoliday: canonical.isHoliday,
+          isLeave: canonical.isLeave,
+          holidayName: canonical.holidayName,
+          expectedHours: new Prisma.Decimal(canonical.expectedHours),
+          loggedHours: new Prisma.Decimal(canonical.loggedHours),
         });
-
-        const needsUpdate =
-          day.isHoliday !== isHoliday ||
-          day.isLeave !== isLeave ||
-          day.holidayName !== holidayName ||
-          Number(day.expectedHours) !== expectedHours ||
-          Number(day.loggedHours) !== loggedHours;
-
-        if (needsUpdate) {
-          await prisma.timesheetDay.update({
-            where: { id: day.id },
-            data: {
-              isHoliday,
-              isLeave,
-              holidayName,
-              expectedHours,
-              loggedHours,
-            },
-          });
-          day.isHoliday = isHoliday;
-          day.isLeave = isLeave;
-          day.holidayName = holidayName;
-          day.expectedHours = expectedHours as any;
-          day.loggedHours = loggedHours as any;
-        }
       }
 
-      // Re-calculate timesheetHeader expectedHours based on updated days
-      const updatedExpectedHours = header.days.reduce(
-        (sum, d) => sum + Number(d.expectedHours),
-        0
-      );
-      if (Number(header.expectedHours) !== updatedExpectedHours) {
-        await prisma.timesheetHeader.update({
-          where: { id: header.id },
-          data: { expectedHours: updatedExpectedHours }
-        });
-        header.expectedHours = updatedExpectedHours as any;
-      }
+      const updatedExpectedHours = header.days.reduce((sum, d) => sum + Number(d.expectedHours), 0);
+      const headerTotalChanged = Number(header.expectedHours) !== updatedExpectedHours;
+      await saveWeekCorrections(header.id, corrections, headerTotalChanged ? updatedExpectedHours : null);
+      if (headerTotalChanged) header.expectedHours = new Prisma.Decimal(updatedExpectedHours);
     }
 
-    // Get employee allocations for project dropdowns
-    const allocations = await prisma.employeeAllocation.findMany({
-      where: {
-        employeeId,
-        isActive: true,
-      },
-      include: {
-        project: {
-          include: {
-            deliveryManager: true,
+    // Everything below depends only on the employee and the header: load it together.
+    const [allocations, ledProjects, benchProject, optionLists, approvals, comments] = await Promise.all([
+      // Employee allocations for project dropdowns
+      prisma.employeeAllocation.findMany({
+        where: {
+          employeeId,
+          isActive: true,
+        },
+        include: {
+          project: {
+            include: {
+              deliveryManager: true,
+            },
           },
         },
-      },
-    });
+      }),
+      // Leadership grants visibility independently of staffing allocations.
+      findActiveProjectsLedBy(employeeId),
+      prisma.project.findFirst({
+        where: { projectCode: "BENCH", isActive: true },
+        include: { deliveryManager: true },
+      }),
+      Promise.all([
+        prisma.shiftOption.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+        prisma.locationOption.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+        prisma.categoryOption.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+      ]),
+      // Header-level and entry-level approval records for this timesheet
+      prisma.timesheetApproval.findMany({
+        where: {
+          OR: [
+            { timesheetHeaderId: header.id },
+            { entry: { day: { timesheetId: header.id } } },
+          ],
+          isActive: true,
+        },
+        include: {
+          approver: {
+            select: {
+              id: true,
+              displayName: true,
+              email: true,
+              employeeCode: true,
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.timesheetComment.findMany({
+        where: {
+          OR: [
+            { timesheetHeaderId: header.id },
+            { entry: { day: { timesheetId: header.id } } },
+          ],
+          isActive: true,
+        },
+        include: {
+          createdBy: {
+            select: {
+              id: true,
+              displayName: true,
+              email: true,
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+    const [shiftOptions, locationOptions, categoryOptions] = optionLists;
 
     const isBench = allocations.some(
       (a) => a.allocationStatus === AllocationStatus.BENCH
@@ -857,9 +804,6 @@ export async function getTimesheetForWeek(
         deliveryManagerName: a.project!.deliveryManager?.displayName || null,
       }));
 
-    // Leadership grants visibility independently of staffing allocations.
-    const ledProjects = await findActiveProjectsLedBy(employeeId);
-
     for (const dp of ledProjects) {
       if (!allocatedProjectsRaw.some((p) => p.id === dp.id)) {
         allocatedProjectsRaw.push({
@@ -875,11 +819,6 @@ export async function getTimesheetForWeek(
 
     // If the employee has an explicit BENCH allocation, include the Bench project
     if (isBench) {
-      const benchProject = await prisma.project.findFirst({
-        where: { projectCode: "BENCH", isActive: true },
-        include: { deliveryManager: true },
-      });
-
       if (benchProject && !allocatedProjectsRaw.some((p) => p.id === benchProject.id)) {
         allocatedProjectsRaw.push({
           id: benchProject.id,
@@ -892,10 +831,6 @@ export async function getTimesheetForWeek(
       }
     }
 
-    const approvalLabels = await loadApprovalLabels(employeeId,
-      [...new Set(allocatedProjectsRaw.map(p => p.id))],
-      header.days.map(day => day.workDate),
-    );
     // Allocation end dates: block the days after an allocation ended, and
     // drop projects that ended before this week unless it already has entries.
     const dayRules = buildProjectDayRules(
@@ -906,15 +841,31 @@ export async function getTimesheetForWeek(
         .filter((p) => ledProjects.some((led) => led.id === p.id) || p.projectCode === "BENCH")
         .map((p) => p.id)
     );
-    const weekDayKeys = header.days.map((day) => ({ id: day.id, key: formatLocalDate(day.workDate) }));
+    const weekDayKeys = header.days.map((day) => ({ id: day.id, key: formatDateKey(day.workDate) }));
     const projectsWithEntries = new Set(
       header.days.flatMap((day) => day.entries.map((entry) => entry.projectId))
     );
-    const allocatedProjects = [...new Map(allocatedProjectsRaw
-      .filter(p =>
-        projectsWithEntries.has(p.id) ||
-        weekDayKeys.some((day) => isProjectOpenOn(dayRules, p.id, day.key))
-      )
+    const visibleProjectsRaw = allocatedProjectsRaw.filter(p =>
+      projectsWithEntries.has(p.id) ||
+      weekDayKeys.some((day) => isProjectOpenOn(dayRules, p.id, day.key))
+    );
+    const visibleProjectIds = [...new Set(visibleProjectsRaw.map(p => p.id))];
+
+    // Approver labels and project tasks depend only on the visible projects: load them together.
+    const [approvalLabels, projectActivities] = await Promise.all([
+      loadApprovalLabels(employeeId, visibleProjectIds, header.days.map(day => day.workDate)),
+      // Active reusable tasks assigned to the visible projects
+      prisma.projectActivity.findMany({
+        where: {
+          projectId: { in: visibleProjectIds },
+          isActive: true,
+          OR: [{ taskId: null }, { task: { isActive: true } }],
+        },
+        include: { task: { select: { billingType: true } } },
+        orderBy: { name: "asc" },
+      }),
+    ]);
+    const allocatedProjects = [...new Map(visibleProjectsRaw
       .map(p => [p.id, {
       id: p.id,
       name: p.name,
@@ -926,17 +877,6 @@ export async function getTimesheetForWeek(
         .map((day) => day.id),
     }])).values()];
 
-    // Get active reusable tasks assigned to the allocated projects
-    const projectActivities = await prisma.projectActivity.findMany({
-      where: {
-        projectId: { in: allocatedProjects.map((p) => p.id) },
-        isActive: true,
-        OR: [{ taskId: null }, { task: { isActive: true } }],
-      },
-      include: { task: { select: { billingType: true } } },
-      orderBy: { name: "asc" },
-    });
-
     // Calculate totals
     const totalLoggedHours = header.days.reduce(
       (sum, d) => sum + Number(d.loggedHours),
@@ -947,64 +887,6 @@ export async function getTimesheetForWeek(
       header.status === TimesheetStatus.DRAFT &&
       new Date(header.weekEnd) < new Date() &&
       (!timesheetStartDate || new Date(header.weekEnd) >= timesheetStartDate);
-
-    const [shiftOptions, locationOptions, categoryOptions] = await Promise.all([
-      prisma.shiftOption.findMany({
-        where: { isActive: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.locationOption.findMany({
-        where: { isActive: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.categoryOption.findMany({
-        where: { isActive: true },
-        orderBy: { name: "asc" },
-      }),
-    ]);
-
-    // Fetch approval records and comments for this timesheet header
-    // We look up header-level and entry-level approvals for this timesheet
-    const approvals = await prisma.timesheetApproval.findMany({
-      where: {
-        OR: [
-          { timesheetHeaderId: header.id },
-          { entry: { day: { timesheetId: header.id } } },
-        ],
-        isActive: true,
-      },
-      include: {
-        approver: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true,
-            employeeCode: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    });
-
-    const comments = await prisma.timesheetComment.findMany({
-      where: {
-        OR: [
-          { timesheetHeaderId: header.id },
-          { entry: { day: { timesheetId: header.id } } },
-        ],
-        isActive: true,
-      },
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    });
 
     // Build designated approvers list (Deduplicated by Approver ID)
     const designatedApproversMap = new Map<
@@ -1221,7 +1103,7 @@ export async function getTimesheetForWeek(
         designatedApprovers,
         timeline,
         days: header.days.map((d) => {
-          const dateStr = formatLocalDate(d.workDate);
+          const dateStr = formatDateKey(d.workDate);
           const isPreJoin = joiningDateStr ? dateStr < joiningDateStr : false;
           const isPostExit = exitDateStr ? dateStr > exitDateStr : false;
           const isBeforeAppStart = timesheetStartDateStr ? dateStr < timesheetStartDateStr : false;
@@ -1233,7 +1115,7 @@ export async function getTimesheetForWeek(
             isHoliday: d.isHoliday,
             isLeave: d.isLeave,
             isRestDay: coverageForDate(d.workDate, approvedLeaves).isRestDay,
-            leaveHours: calculateDayHours({ isOutOfEmployment: isPreJoin || isPostExit || isBeforeAppStart, isWeekend: weekendDays.includes(d.workDate.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase()), isHoliday: d.isHoliday, isLeave: d.isLeave, workingHoursPerDay, ...coverageForDate(d.workDate, approvedLeaves) }).leaveHours,
+            leaveHours: calculateDayHours({ isOutOfEmployment: isPreJoin || isPostExit || isBeforeAppStart, isWeekend: weekendDays.includes(utcWeekdayName(d.workDate)), isHoliday: d.isHoliday, isLeave: d.isLeave, workingHoursPerDay, ...coverageForDate(d.workDate, approvedLeaves) }).leaveHours,
             holidayName: d.holidayName,
             isPreJoin,
             isPostExit,
@@ -1352,18 +1234,18 @@ export async function saveTimesheetDraft(formData: unknown) {
     const activeLeaves = await readActiveLeave(header.employeeId, header.weekStart, header.weekEnd);
     const allDayIds = allDays.map((d) => d.id);
     if (entries.some((entry) => !allDayIds.includes(entry.dayId))) return { success: false, error: "An entry does not belong to this timesheet." };
-    const dayKeyById = new Map(allDays.map((day) => [day.id, formatLocalDate(day.workDate)]));
+    const dayKeyById = new Map(allDays.map((day) => [day.id, formatDateKey(day.workDate)]));
     const endedError = await describeEntriesAfterAllocationEnd(
       header.employeeId,
       entries.map((entry) => ({ projectId: entry.projectId, dayKey: dayKeyById.get(entry.dayId)!, hours: entry.hours }))
     );
     if (endedError) return { success: false, error: endedError };
     const calculatedDays = new Map(allDays.map((day) => {
-      const key = formatLocalDate(day.workDate);
+      const key = formatDateKey(day.workDate);
       const coverage = coverageForDate(day.workDate, activeLeaves);
-      const isWeekend = calendar.weekendDays.includes(day.workDate.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase());
+      const isWeekend = calendar.weekendDays.includes(utcWeekdayName(day.workDate));
       const entryHours = entries.filter((entry) => entry.dayId === day.id).reduce((sum, entry) => sum + entry.hours, 0);
-      const isOutOfEmployment = key < calendar.joiningDate || !!(calendar.exitDate && key > calendar.exitDate) || !!(timesheetStartDate && key < formatLocalDate(timesheetStartDate));
+      const isOutOfEmployment = key < calendar.joiningDate || !!(calendar.exitDate && key > calendar.exitDate) || !!(timesheetStartDate && key < formatDateKey(timesheetStartDate));
       const calculated = calculateDayHours({ ...coverage, isOutOfEmployment, isWeekend, isHoliday: calendar.holidays.includes(key), isLeave: coverage.leaveFraction > 0, workingHoursPerDay: calendar.workingHoursPerDay, entryHours });
       return [day.id, { ...calculated, entryHours, limit: calculated.workCapacity }];
     }));
@@ -1470,11 +1352,11 @@ export async function submitTimesheet(timesheetHeaderId: string) {
     const activeLeaves = await readActiveLeave(header.employeeId, header.weekStart, header.weekEnd);
     let totalLogged = 0;
     for (const day of header.days) {
-      const key = formatLocalDate(day.workDate);
+      const key = formatDateKey(day.workDate);
       const coverage = coverageForDate(day.workDate, activeLeaves);
       const workHours = day.entries.reduce((sum, entry) => sum + Number(entry.hours), 0);
-      const outside = key < calendar.joiningDate || !!(calendar.exitDate && key > calendar.exitDate) || !!(timesheetStartDate && key < formatLocalDate(timesheetStartDate));
-      const calculated = calculateDayHours({ ...coverage, isOutOfEmployment: outside, isWeekend: calendar.weekendDays.includes(day.workDate.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase()), isHoliday: calendar.holidays.includes(key), isLeave: coverage.leaveFraction > 0, workingHoursPerDay: calendar.workingHoursPerDay, entryHours: workHours });
+      const outside = key < calendar.joiningDate || !!(calendar.exitDate && key > calendar.exitDate) || !!(timesheetStartDate && key < formatDateKey(timesheetStartDate));
+      const calculated = calculateDayHours({ ...coverage, isOutOfEmployment: outside, isWeekend: calendar.weekendDays.includes(utcWeekdayName(day.workDate)), isHoliday: calendar.holidays.includes(key), isLeave: coverage.leaveFraction > 0, workingHoursPerDay: calendar.workingHoursPerDay, entryHours: workHours });
       const available = calculated.workCapacity;
       if (workHours > available || workHours < calculated.expectedHours) return { success: false, error: `${key}: log ${calculated.expectedHours}–${available} work hours after accounting for time off.` };
       totalLogged += calculated.loggedHours;
@@ -1483,7 +1365,7 @@ export async function submitTimesheet(timesheetHeaderId: string) {
     const endedError = await describeEntriesAfterAllocationEnd(
       header.employeeId,
       header.days.flatMap((day) =>
-        day.entries.map((entry) => ({ projectId: entry.projectId, dayKey: formatLocalDate(day.workDate), hours: Number(entry.hours) }))
+        day.entries.map((entry) => ({ projectId: entry.projectId, dayKey: formatDateKey(day.workDate), hours: Number(entry.hours) }))
       )
     );
     if (endedError) return { success: false, error: endedError };
@@ -1684,9 +1566,9 @@ export async function suggestTimesheetEntries(formData: unknown) {
 
 
     const joiningDate = header.employee.joiningDate ? new Date(header.employee.joiningDate) : null;
-    const joiningDateStr = joiningDate ? formatLocalDate(joiningDate) : null;
+    const joiningDateStr = joiningDate ? formatDateKey(joiningDate) : null;
     const exitDate = header.employee.exitDate ? new Date(header.employee.exitDate) : null;
-    const exitDateStr = exitDate ? formatLocalDate(exitDate) : null;
+    const exitDateStr = exitDate ? formatDateKey(exitDate) : null;
 
     // Build draft entries for each EMPTY working day (skip weekends, holidays,
     // approved leave, pre-joining days, post-exit days, and any day the employee already filled).
@@ -1696,11 +1578,9 @@ export async function suggestTimesheetEntries(formData: unknown) {
 
     const suggestionDayRules = await loadProjectDayRules(header.employeeId);
     for (const day of header.days) {
-      const weekday = day.workDate
-        .toLocaleDateString("en-US", { weekday: "long" })
-        .toLowerCase();
+      const weekday = utcWeekdayName(day.workDate);
       const isWeekend = weekendDays.includes(weekday);
-      const dateStr = formatLocalDate(day.workDate);
+      const dateStr = formatDateKey(day.workDate);
       // Only suggest projects whose allocation has not ended on this day.
       const openProjects = projectsWithActivity.filter((project) =>
         isProjectOpenOn(suggestionDayRules, project.projectId, dateStr)
@@ -1740,6 +1620,7 @@ export async function suggestTimesheetEntries(formData: unknown) {
           slotId,
           weekday: day.workDate.toLocaleDateString("en-US", {
             weekday: "long",
+            timeZone: "UTC",
           }),
           projectName: project.projectName,
           activityName: activity.name,
@@ -1954,7 +1835,7 @@ export async function copyPreviousWeekTimesheet(formData: unknown) {
     // Do not copy projects whose allocation ended before this week, nor hours
     // onto days after an allocation ended.
     const dayRules = await loadProjectDayRules(currentHeader.employeeId);
-    const currentDayKeys = currentHeader.days.map((day) => formatLocalDate(day.workDate));
+    const currentDayKeys = currentHeader.days.map((day) => formatDateKey(day.workDate));
     for (const projectId of [...allowedProjectIds]) {
       if (!currentDayKeys.some((key) => isProjectOpenOn(dayRules, projectId, key))) {
         allowedProjectIds.delete(projectId);
@@ -2024,7 +1905,7 @@ export async function copyPreviousWeekTimesheet(formData: unknown) {
             currentDay.isHoliday ||
             (currentDay.isLeave && Number(currentDay.expectedHours) === 0) ||
             (!!entry.projectId &&
-              !isProjectOpenOn(dayRules, entry.projectId, formatLocalDate(currentDay.workDate)));
+              !isProjectOpenOn(dayRules, entry.projectId, formatDateKey(currentDay.workDate)));
 
           if (!isBlocked) {
             row.dayHours[dayIndex] = Math.min(Number(entry.hours) || 0, Number(currentDay.expectedHours));

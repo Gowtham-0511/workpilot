@@ -1,8 +1,13 @@
+import { cache } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
-export async function getCurrentUser() {
+/**
+ * The signed-in user with roles. Memoized per server request with React cache(),
+ * so the layout, the page and every requireActionAccess() call share one lookup.
+ */
+export const getCurrentUser = cache(async function getCurrentUser() {
   try {
     const session = await auth();
     if (!session?.user?.id) return null;
@@ -25,4 +30,4 @@ export async function getCurrentUser() {
     unstable_rethrow(error);
     return null;
   }
-}
+});
