@@ -23,11 +23,8 @@ import {
   CheckCircle2,
   Search,
   Download,
-  LayoutGrid,
-  Table as TableIcon,
   X,
   AlertCircle,
-  Globe2,
   SlidersHorizontal,
   MapPin,
   Clock,
@@ -120,7 +117,6 @@ export default function LookupsManagementClient({
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
-  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
 
   // Local state for instant updates
   const [leaveTypes, setLeaveTypes] = useState<EnrichedLeaveType[]>(initialLeaveTypes);
@@ -810,34 +806,6 @@ export default function LookupsManagementClient({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* View Mode Toggle */}
-            <div className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode("table")}
-                className={`rounded-lg p-1.5 transition ${
-                  viewMode === "table"
-                    ? "bg-background text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-                title="Table view"
-              >
-                <TableIcon className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("cards")}
-                className={`rounded-lg p-1.5 transition ${
-                  viewMode === "cards"
-                    ? "bg-background text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-                title="Cards view"
-              >
-                <LayoutGrid className="size-4" />
-              </button>
-            </div>
-
             {/* Export CSV */}
             <Button
               variant="outline"
@@ -878,8 +846,7 @@ export default function LookupsManagementClient({
       {/* 1. Leave Types Tab */}
       {activeTab === "leave" && (
         <div className="space-y-4">
-          {viewMode === "table" ? (
-            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-border bg-muted/40 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -987,73 +954,13 @@ export default function LookupsManagementClient({
                 </table>
               </div>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredLeaveTypes.map((leave) => (
-                <div
-                  key={leave.id}
-                  className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-3 hover:border-border/80 transition"
-                >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 rounded px-1.5 py-0.5">
-                          {leave.code}
-                        </span>
-                        <Badge
-                          variant={leave.isPaid ? "default" : "outline"}
-                          className="text-[9px]"
-                        >
-                          {leave.isPaid ? "Paid" : "Unpaid"}
-                        </Badge>
-                      </div>
-                      <h4 className="font-bold text-foreground mt-1.5 text-sm">
-                        {leave.name}
-                      </h4>
-                    </div>
-
-                    <Badge
-                      variant="outline"
-                      className={`text-[9px] ${
-                        leave.isActive
-                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                          : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {leave.isActive ? "Active" : "Inactive"}
-                    </Badge>
-                  </div>
-
-                  <p className="text-xs text-muted-foreground line-clamp-2 min-h-8">
-                    {leave.description || "No description provided."}
-                  </p>
-
-                  <div className="flex items-center justify-between border-t border-border pt-3 text-xs">
-                    <span className="text-muted-foreground flex items-center gap-1">
-                      <Globe2 className="size-3.5" />
-                      <span>{leave.country.name}</span>
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openEditLeave(leave)}
-                      className="h-7 text-xs"
-                    >
-                      Edit
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
       {/* 2. Currencies Tab */}
       {activeTab === "currency" && (
         <div className="space-y-4">
-          {viewMode === "table" ? (
-            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+          <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-border bg-muted/40 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -1145,51 +1052,6 @@ export default function LookupsManagementClient({
                 </table>
               </div>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {filteredCurrencies.map((c) => (
-                <div
-                  key={c.id}
-                  className="rounded-2xl border border-border bg-card p-5 shadow-xs space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-bold text-primary bg-primary/10 border border-primary/20 rounded px-2 py-0.5">
-                      {c.code}
-                    </span>
-                    <Badge
-                      variant="outline"
-                      className={`text-[9px] ${
-                        c.isActive
-                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                          : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {c.isActive ? "Active" : "Inactive"}
-                    </Badge>
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-foreground text-sm">{c.name}</h4>
-                    <p className="font-mono text-2xl font-bold text-foreground mt-1">
-                      {c.symbol}
-                    </p>
-                  </div>
-                  <div className="flex items-center justify-between border-t border-border pt-3 text-xs">
-                    <span className="text-muted-foreground font-mono">
-                      1 USD = {c.exchangeRate}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openEditCurrency(c)}
-                      className="h-7 text-xs"
-                    >
-                      Edit
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
