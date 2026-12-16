@@ -35,43 +35,42 @@ export async function getExecutiveDashboardData() {
       prisma.user.count({ where: { status: EmployeeStatus.ACTIVE, isActive: true } }),
       prisma.project.count({ where: { isActive: true } }),
       prisma.client.count({ where: { isActive: true } }),
-      prisma.invoice.findMany({
+      // Totals and counts are computed in the database instead of loading every row.
+      prisma.invoice.aggregate({
         where: { status: InvoiceStatus.PAID, isActive: true },
-        select: { totalAmount: true },
+        _sum: { totalAmount: true },
       }),
       prisma.resourceRequest.count({ where: { status: ApprovalStatus.PENDING, isActive: true } }),
-      prisma.employeeAllocation.findMany({
+      prisma.employeeAllocation.groupBy({
+        by: ["allocationStatus"],
         where: { isActive: true },
-        select: { allocationPercentage: true, allocationStatus: true },
+        _count: { _all: true },
       }),
-      prisma.timesheetHeader.findMany({
+      prisma.timesheetHeader.groupBy({
+        by: ["status"],
         where: { isActive: true },
-        select: { status: true },
+        _count: { _all: true },
       }),
     ]);
 
-    const totalRevenue = paidInvoices.reduce((sum, inv) => sum + serializeDecimal(inv.totalAmount), 0);
+    const totalRevenue = serializeDecimal(paidInvoices._sum.totalAmount);
 
     // Compute bench vs allocated
-    let benchCount = 0;
-    let allocatedCount = 0;
-    activeAllocations.forEach((alloc) => {
-      if (alloc.allocationStatus === AllocationStatus.BENCH) {
-        benchCount++;
-      } else if (alloc.allocationStatus === AllocationStatus.PROJECT) {
-        allocatedCount++;
-      }
-    });
+    const allocationCount = (status: AllocationStatus) =>
+      activeAllocations.find((group) => group.allocationStatus === status)?._count._all ?? 0;
+    const benchCount = allocationCount(AllocationStatus.BENCH);
+    const allocatedCount = allocationCount(AllocationStatus.PROJECT);
 
     const totalAllocations = benchCount + allocatedCount;
     const utilization = totalAllocations > 0 ? Math.round((allocatedCount / totalAllocations) * 100) : 91;
 
     // Compute Timesheet Compliance (submitted or approved vs total)
-    const compliantTimesheets = allTimesheets.filter(
-      (ts) => ts.status === TimesheetStatus.SUBMITTED || ts.status === TimesheetStatus.APPROVED
-    ).length;
-    const timesheetCompliance = allTimesheets.length > 0
-      ? Math.round((compliantTimesheets / allTimesheets.length) * 105)
+    const totalTimesheets = allTimesheets.reduce((sum, group) => sum + group._count._all, 0);
+    const compliantTimesheets = allTimesheets
+      .filter((group) => group.status === TimesheetStatus.SUBMITTED || group.status === TimesheetStatus.APPROVED)
+      .reduce((sum, group) => sum + group._count._all, 0);
+    const timesheetCompliance = totalTimesheets > 0
+      ? Math.round((compliantTimesheets / totalTimesheets) * 105)
       : 98;
     const finalCompliance = Math.min(timesheetCompliance, 100);
 

@@ -4,6 +4,8 @@ import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "../lib/prisma";
+import { readFinanceDashboardTotals } from "../lib/finance/dashboardRepository";
+import { summarizeFinanceDashboard } from "../lib/finance/dashboardSummary";
 import {
   ApprovalStatus,
   ExpenseStatus,
@@ -34,121 +36,8 @@ function formatLocalDate(date: Date | string | null | undefined): string {
 export async function getFinanceDashboardData() {
   try {
     await requireActionAccess("finance");
-
-    // 1. Pending Invoices (DRAFT or GENERATED status)
-    const pendingInvoicesCount = await prisma.invoice.count({
-      where: {
-        status: { in: [InvoiceStatus.DRAFT, InvoiceStatus.GENERATED] },
-        isActive: true,
-      },
-    });
-
-    // 2. Invoices Generated (Total invoices count)
-    const invoicesGeneratedCount = await prisma.invoice.count({
-      where: {
-        isActive: true,
-      },
-    });
-
-    // 3. Outstanding Payments (SENT status invoices)
-    const outstandingInvoices = await prisma.invoice.findMany({
-      where: {
-        status: InvoiceStatus.SENT,
-        isActive: true,
-      },
-      select: {
-        totalAmount: true,
-      },
-    });
-    const outstandingPaymentsCount = outstandingInvoices.length;
-    const outstandingAmount = outstandingInvoices.reduce(
-      (sum, inv) => sum + serializeDecimal(inv.totalAmount),
-      0
-    );
-
-    // 4. Paid Invoices Count and Revenue
-    const paidInvoices = await prisma.invoice.findMany({
-      where: {
-        status: InvoiceStatus.PAID,
-        isActive: true,
-      },
-      select: {
-        totalAmount: true,
-      },
-    });
-    const paidInvoicesCount = paidInvoices.length;
-    const totalRevenue = paidInvoices.reduce(
-      (sum, inv) => sum + serializeDecimal(inv.totalAmount),
-      0
-    );
-
-    // 5. Expenses Pending (PENDING status)
-    const expensesPendingCount = await prisma.expense.count({
-      where: {
-        status: ExpenseStatus.PENDING,
-        isActive: true,
-      },
-    });
-
-    // 6. Billable vs Non-Billable Hours
-    // Get all approved timesheet entries
-    const approvedEntries = await prisma.timesheetEntry.findMany({
-      where: {
-        approvalStatus: ApprovalStatus.APPROVED,
-        isActive: true,
-      },
-      include: {
-        projectActivity: true,
-      },
-    });
-
-    let billableHours = 0;
-    let nonBillableHours = 0;
-    approvedEntries.forEach((entry) => {
-      const hours = serializeDecimal(entry.hours);
-      const isBillable = entry.billingType === "BILLABLE";
-      if (isBillable) {
-        billableHours += hours;
-      } else {
-        nonBillableHours += hours;
-      }
-    });
-
-    // 7. Currency Distribution (group paid invoices by currency)
-    const invoicesByCurrency = await prisma.invoice.findMany({
-      where: {
-        status: InvoiceStatus.PAID,
-        isActive: true,
-      },
-      include: {
-        currency: true,
-      },
-    });
-    const currencyMap: Record<string, number> = {};
-    invoicesByCurrency.forEach((inv) => {
-      const code = inv.currency.code;
-      currencyMap[code] = (currencyMap[code] || 0) + serializeDecimal(inv.totalAmount);
-    });
-    const currencyDistribution = Object.entries(currencyMap).map(([code, amount]) => ({
-      code,
-      amount,
-    }));
-
-    return {
-      success: true,
-      data: {
-        pendingInvoicesCount,
-        invoicesGeneratedCount,
-        outstandingPaymentsCount,
-        outstandingAmount,
-        paidInvoicesCount,
-        totalRevenue,
-        expensesPendingCount,
-        billableHours,
-        nonBillableHours,
-        currencyDistribution,
-      },
-    };
+    const data = summarizeFinanceDashboard(await readFinanceDashboardTotals());
+    return { success: true, data };
   } catch (error: any) {
     console.error("Error fetching finance dashboard:", error);
     return { success: false, error: error.message || "Failed to load dashboard data" };
