@@ -26,13 +26,18 @@ export function countOverdueTimesheets(history: readonly HistoryItem[]): number 
   return history.filter((item) => item.status === "OVERDUE").length;
 }
 
+/** Monday of the first week the history can show; nothing earlier needs to be read. */
+export function historyWindowStart(joiningDate: Date, startDate: Date | null): Date {
+  return getWeekBoundaries(new Date(Math.max(joiningDate.getTime(), startDate?.getTime() ?? 0))).weekStart;
+}
+
 /** Merge persisted history with eligible calendar weeks, without creating records. */
 export function buildTimesheetHistory(saved: HistoryItem[], calendar: HistoryCalendar, now = new Date()): HistoryItem[] {
   const firstDay = formatDateKey(new Date(Math.max(calendar.joiningDate.getTime(), calendar.startDate?.getTime() ?? 0)));
   const lastDay = formatDateKey(calendar.exitDate && calendar.exitDate < now ? calendar.exitDate : now);
   if (firstDay > lastDay) return [];
 
-  const first = getWeekBoundaries(new Date(Math.max(calendar.joiningDate.getTime(), calendar.startDate?.getTime() ?? 0))).weekStart;
+  const first = historyWindowStart(calendar.joiningDate, calendar.startDate);
   const last = getWeekBoundaries(calendar.exitDate && calendar.exitDate < now ? calendar.exitDate : now).weekStart;
   const existing = new Map(saved.map((item) => [formatDateKey(new Date(item.weekStart)), item]));
   const holidays = new Set(calendar.holidays.map((date) => date.toISOString().split("T")[0]));
