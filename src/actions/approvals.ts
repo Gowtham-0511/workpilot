@@ -2,6 +2,8 @@
 
 import { canAccessAction } from "../lib/auth/actionPolicy";
 import { leaveDescription } from "../lib/leave/rules";
+import type { LeaveApprover } from "../lib/leave/approvalRules";
+import { decideLeave, readPendingLeavesForApprover, resolveLeaveApprover } from "../lib/leave/approvalRepository";
 
 import { loadPendingTimesheets, actOnTimesheet, requireTimesheetApprovalAccess } from "../lib/timesheets/approvalService";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
@@ -12,7 +14,6 @@ import {
   AllocationStatus, 
   ApprovalStatus, 
   TimesheetStatus, 
-  LeaveStatus, 
   ExpenseStatus,
   NotificationType,
   NotificationStatus
@@ -69,7 +70,6 @@ export async function getPendingApprovals(userId: string) {
     });
     const roles = userWithRoles?.userRoles.map(ur => ur.role.name.toLowerCase()) || [];
     const isTMG = roles.includes("tmg") || roles.includes("admin");
-    const isVP = roles.includes("vice president") || roles.includes("admin") || roles.includes("delivery manager");
 
     // 2. Fetch Timesheets Pending Approval
     // A timesheet is pending if:
@@ -117,30 +117,9 @@ export async function getPendingApprovals(userId: string) {
       };
     }).filter(t => t.meta.entries.length > 0);
 
-    if (!canAccessAction(authorizedUser, "approvals")) return { success: true, data: timesheetApprovals };
-
-    // 3. Fetch Leaves Pending Approval
-    // Standard Leave Requests: DM or reporting managers can approve, TMG/Admin can view/approve globally
-    const teamAllocations = await prisma.employeeAllocation.findMany({
-      where: {
-        projectId: { in: dmProjectIds },
-        isActive: true
-      },
-      select: { employeeId: true }
-    });
-    const teamEmployeeIds = Array.from(new Set(teamAllocations.map(a => a.employeeId)));
-
-    const pendingLeaves = await prisma.leaveRequest.findMany({
-      where: {
-        status: LeaveStatus.PENDING,
-        isActive: true,
-        employeeId: isTMG || isVP ? undefined : { in: teamEmployeeIds }
-      },
-      include: {
-        employee: { include: { designation: true } },
-        leaveType: true
-      }
-    });
+    // 3. Leave requests go to the employee's current reporting manager (or
+    // their delegate), never to the employee and never company-wide.
+    const pendingLeaves = await readPendingLeavesForApprover(await resolveLeaveApprover(userId));
 
     const leaveApprovals = pendingLeaves.map(l => ({
       id: l.id,
@@ -157,6 +136,9 @@ export async function getPendingApprovals(userId: string) {
         reason: l.reason || "No reason specified"
       }
     }));
+
+    if (!canAccessAction(authorizedUser, "approvals")) return { success: true, data: [...timesheetApprovals, ...leaveApprovals] };
+
 
     // 4. Fetch Expenses Pending Approval
     // Pending expenses on DM projects
@@ -289,7 +271,7 @@ export async function submitApprovalAction(
   approverId?: string
 ) {
   try {
-    const authorizedUser = await (type === "Timesheet" ? requireTimesheetApprovalAccess() : requireActionAccess("approvals"));
+    const authorizedUser = await (type === "Timesheet" || type === "Leave" ? requireTimesheetApprovalAccess() : requireActionAccess("approvals"));
     if (approverId && approverId !== authorizedUser.id) throw new Error("Forbidden");
 
     const currentApproverId = authorizedUser.id;
@@ -301,17 +283,12 @@ export async function submitApprovalAction(
       return { success: true };
     }
 
+    const leaveApprover = type === "Leave" ? await resolveLeaveApprover(currentApproverId) : null;
+
     await prisma.$transaction(async (tx) => {
       // Timesheet actions are handled by the shared scoped service above.
       if (type === "Leave") {
-        const statusVal = action === "APPROVE" ? LeaveStatus.APPROVED : LeaveStatus.REJECTED;
-        await tx.leaveRequest.update({
-          where: { id },
-          data: {
-            status: statusVal,
-            approvedById: currentApproverId
-          }
-        });
+        await decideLeave(tx, { leaveId: id, actorId: currentApproverId, approver: leaveApprover as LeaveApprover, action, comments });
       }
 
       // 3. Process Expense
