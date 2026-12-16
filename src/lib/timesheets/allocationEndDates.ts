@@ -6,7 +6,7 @@
  * project, are not governed by allocations and stay open.
  *
  * Day keys are "YYYY-MM-DD". Allocation end dates are stored as UTC midnight,
- * so they are keyed with toISOString(); timesheet days use formatLocalDate.
+ * so they are keyed with toISOString(); timesheet days use formatDateKey (also UTC).
  */
 
 export interface AllocationEnd {

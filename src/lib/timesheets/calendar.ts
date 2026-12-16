@@ -1,14 +1,34 @@
-export function formatLocalDate(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
+
+/**
+ * Formats a date as a YYYY-MM-DD calendar key in UTC.
+ * Timesheet dates are stored as UTC midnight, so keys must be read in UTC to stay
+ * identical on every server regardless of its local time zone.
+ */
+export function formatDateKey(date: Date): string {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
 }
 
+/** Returns a new date shifted by whole UTC calendar days. */
+export function addUtcDays(date: Date, days: number): Date {
+  return new Date(date.getTime() + days * DAY_IN_MILLISECONDS);
+}
+
+/** Lower-case English weekday name of the date's UTC calendar day, e.g. "monday". */
+export function utcWeekdayName(date: Date): string {
+  return date.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }).toLowerCase();
+}
+
+/**
+ * Monday 00:00 UTC to Sunday 23:59:59.999 UTC of the week containing the date's
+ * UTC calendar day. Computed in UTC so the same week always gets the same
+ * weekStart, whatever time zone the server runs in.
+ */
 export function getWeekBoundaries(date: Date) {
-  const weekStart = new Date(date);
-  weekStart.setDate(weekStart.getDate() + (weekStart.getDay() === 0 ? -6 : 1 - weekStart.getDay()));
-  weekStart.setHours(0, 0, 0, 0);
-  const weekEnd = new Date(weekStart);
-  weekEnd.setDate(weekEnd.getDate() + 6);
-  weekEnd.setHours(23, 59, 59, 999);
+  const dayStart = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const weekday = dayStart.getUTCDay();
+  const weekStart = addUtcDays(dayStart, weekday === 0 ? -6 : 1 - weekday);
+  const weekEnd = new Date(addUtcDays(weekStart, 7).getTime() - 1);
   return { weekStart, weekEnd };
 }
 
