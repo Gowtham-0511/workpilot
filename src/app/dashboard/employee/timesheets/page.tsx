@@ -26,12 +26,15 @@ export default async function EmployeeTimesheetsPage() {
   const user = await getCurrentUser();
   if (!user) return null;
 
-  const result = await getTimesheetForWeek(user.id);
-  const historyResult = await getTimesheetHistory(user.id);
+  // Independent loads: run them together rather than one after another.
+  const [result, historyResult, leaveTypesResult] = await Promise.all([
+    getTimesheetForWeek(user.id),
+    getTimesheetHistory(user.id),
+    getLeaveTypes(user.countryId),
+  ]);
   const history =
     historyResult.success && historyResult.data ? historyResult.data : [];
 
-  const leaveTypesResult = await getLeaveTypes(user.countryId);
   const leaveTypes =
     leaveTypesResult.success && leaveTypesResult.data ? leaveTypesResult.data : [];
 

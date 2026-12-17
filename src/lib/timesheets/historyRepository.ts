@@ -23,3 +23,15 @@ export async function readTimesheetHistory(employeeId: string) {
   ]);
   return { employee, timesheets, holidays, leaves };
 }
+
+/**
+ * Week dates and status only — enough to decide which weeks are overdue,
+ * without loading every day and entry the employee has ever logged.
+ */
+export function readTimesheetWeekStatuses(employeeId: string) {
+  return prisma.timesheetHeader.findMany({
+    where: { employeeId, isActive: true },
+    orderBy: { weekStart: "desc" },
+    select: { id: true, weekStart: true, weekEnd: true, status: true },
+  });
+}

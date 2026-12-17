@@ -1,7 +1,16 @@
+import { cache } from "react";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
-export async function getCurrentUser() {
+/**
+ * Resolves the signed-in user from the session.
+ *
+ * Wrapped in React `cache()` so a single server render (layout + page + any
+ * server actions/guards they call) performs the session decode and user lookup
+ * once instead of once per caller. The cache is request-scoped, so it never
+ * leaks a principal across requests.
+ */
+export const getCurrentUser = cache(async () => {
   const session = await auth();
   if (!session?.user?.id) return null;
 
@@ -22,4 +31,4 @@ export async function getCurrentUser() {
   } catch {
     return null;
   }
-}
+});

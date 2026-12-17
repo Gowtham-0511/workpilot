@@ -37,8 +37,7 @@ import { calculateDayHours, formatLocalDate, getWeekBoundaries } from "../lib/ti
 import { coverageForDate, isWeekOff, leaveDescription, WEEK_OFF_CODE_PREFIX } from "../lib/leave/rules";
 import { readActiveLeave, readLeaveCalendar } from "../lib/leave/repository";
 import { bookTimeOff } from "../lib/leave/service";
-import { loadTimesheetHistory } from "../lib/timesheets/loadHistory";
-import { countOverdueTimesheets } from "../lib/timesheets/historyService";
+import { loadOverdueTimesheetCount, loadTimesheetHistory } from "../lib/timesheets/loadHistory";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -118,24 +117,6 @@ export async function getEmployeeDashboard(employeeId: string) {
     const authorizedUser = await requireActionAccess("employee");
     if (employeeId !== authorizedUser.id) throw new Error("Forbidden");
 
-    // Get employee with country for policy
-    const employee = await prisma.user.findUnique({
-      where: { id: employeeId },
-      include: {
-        country: {
-          include: { policies: true, holidays: true },
-        },
-      },
-    });
-
-    if (!employee) {
-      return { success: false, error: "Employee not found" };
-    }
-
-    const policy = employee.country.policies.find((p) => p.isActive);
-    const weeklyHours = policy ? Number(policy.weeklyHours) : 40;
-    const workingHoursPerDay = policy ? Number(policy.workingHoursPerDay) : 8;
-
     // Current week boundaries (Monday-based)
     const now = new Date();
     const dayOfWeek = now.getDay();
@@ -148,108 +129,104 @@ export async function getEmployeeDashboard(employeeId: string) {
     weekEnd.setDate(weekStart.getDate() + 6);
     weekEnd.setHours(23, 59, 59, 999);
 
-    // Current week timesheet with days
-    const currentTimesheet = await prisma.timesheetHeader.findFirst({
-      where: {
-        employeeId,
-        weekStart: { gte: weekStart },
-        weekEnd: { lte: weekEnd },
-        isActive: true,
-      },
-      include: {
-        days: {
-          where: { isActive: true },
+    const thirtyDaysLater = new Date(now);
+    thirtyDaysLater.setDate(thirtyDaysLater.getDate() + 30);
+
+    // The authorized principal already carries the employee row, so every
+    // dashboard read is independent and runs in one parallel round trip.
+    const [
+      policy,
+      currentTimesheet,
+      allocations,
+      pendingTimesheets,
+      pendingLeaves,
+      pendingExpenses,
+      upcomingHolidays,
+      unreadNotifications,
+    ] = await Promise.all([
+      prisma.countryPolicy.findFirst({
+        where: { countryId: authorizedUser.countryId, isActive: true },
+        select: { weeklyHours: true, workingHoursPerDay: true },
+      }),
+      prisma.timesheetHeader.findFirst({
+        where: {
+          employeeId,
+          weekStart: { gte: weekStart },
+          weekEnd: { lte: weekEnd },
+          isActive: true,
         },
-      },
-    });
-
-    const loggedHours = currentTimesheet
-      ? currentTimesheet.days.reduce(
-          (sum, d) => sum + Number(d.loggedHours),
-          0
-        )
-      : 0;
-
-    // Active allocations
-    const allocations = await prisma.employeeAllocation.findMany({
-      where: {
-        employeeId,
-        isActive: true,
-      },
-      include: {
-        project: {
-          include: {
-            client: true,
+        select: {
+          status: true,
+          days: { where: { isActive: true }, select: { loggedHours: true } },
+        },
+      }),
+      prisma.employeeAllocation.findMany({
+        where: { employeeId, isActive: true },
+        select: {
+          id: true,
+          allocationStatus: true,
+          allocationPercentage: true,
+          project: {
+            select: { id: true, name: true, projectCode: true, client: { select: { name: true } } },
           },
         },
-      },
-    });
+      }),
+      // Same calendar-complete overdue rules as the timesheet page, including
+      // unopened weeks, but without loading days and entries.
+      loadOverdueTimesheetCount(employeeId, authorizedUser, now),
+      prisma.leaveRequest.count({
+        where: { employeeId, status: LeaveStatus.PENDING, isActive: true },
+      }),
+      prisma.expense.count({
+        where: { employeeId, status: ExpenseStatus.PENDING, isActive: true },
+      }),
+      prisma.holidayCalendar.findMany({
+        where: {
+          countryId: authorizedUser.countryId,
+          isActive: true,
+          holidayDate: { gte: now, lte: thirtyDaysLater },
+        },
+        orderBy: { holidayDate: "asc" },
+        take: 5,
+        select: { id: true, holidayName: true, holidayDate: true },
+      }),
+      prisma.notification.count({
+        where: {
+          userId: employeeId,
+          status: { in: [NotificationStatus.PENDING, NotificationStatus.SENT] },
+          isActive: true,
+        },
+      }),
+    ]);
 
-    const projectAllocations = allocations
-      .filter((a) => a.allocationStatus === AllocationStatus.PROJECT && a.project)
-      .map((a) => ({
-        id: a.id,
-        projectId: a.project!.id,
-        projectName: a.project!.name,
-        projectCode: a.project!.projectCode,
-        clientName: a.project!.client.name,
-        allocationPercentage: Number(a.allocationPercentage),
-      }));
+    const weeklyHours = policy ? Number(policy.weeklyHours) : 40;
+    const workingHoursPerDay = policy ? Number(policy.workingHoursPerDay) : 8;
+
+    const loggedHours = currentTimesheet
+      ? currentTimesheet.days.reduce((sum, d) => sum + Number(d.loggedHours), 0)
+      : 0;
+
+    const projectAllocations = allocations.flatMap((a) =>
+      a.allocationStatus === AllocationStatus.PROJECT && a.project
+        ? [{
+            id: a.id,
+            projectId: a.project.id,
+            projectName: a.project.name,
+            projectCode: a.project.projectCode,
+            clientName: a.project.client.name,
+            allocationPercentage: Number(a.allocationPercentage),
+          }]
+        : []
+    );
 
     const isBench = allocations.some(
       (a) => a.allocationStatus === AllocationStatus.BENCH
     );
 
-    // Use the same calendar-complete history as the timesheet page, including
-    // unopened weeks. The current draft is displayed separately in This Week.
-    const pendingTimesheets = countOverdueTimesheets(await loadTimesheetHistory(employeeId, now));
-
-    const pendingLeaves = await prisma.leaveRequest.count({
-      where: {
-        employeeId,
-        status: LeaveStatus.PENDING,
-        isActive: true,
-      },
-    });
-
-    const pendingExpenses = await prisma.expense.count({
-      where: {
-        employeeId,
-        status: ExpenseStatus.PENDING,
-        isActive: true,
-      },
-    });
-
-    // Upcoming holidays (next 30 days)
-    const thirtyDaysLater = new Date();
-    thirtyDaysLater.setDate(thirtyDaysLater.getDate() + 30);
-
-    const upcomingHolidays = await prisma.holidayCalendar.findMany({
-      where: {
-        countryId: employee.countryId,
-        isActive: true,
-        holidayDate: {
-          gte: now,
-          lte: thirtyDaysLater,
-        },
-      },
-      orderBy: { holidayDate: "asc" },
-      take: 5,
-    });
-
-    // Unread notifications count
-    const unreadNotifications = await prisma.notification.count({
-      where: {
-        userId: employeeId,
-        status: { in: [NotificationStatus.PENDING, NotificationStatus.SENT] },
-        isActive: true,
-      },
-    });
-
     return {
       success: true,
       data: {
-        employeeName: employee.firstName,
+        employeeName: authorizedUser.firstName,
         weeklyHours,
         workingHoursPerDay,
         loggedHours,
@@ -538,15 +515,92 @@ export async function getTimesheetForWeek(
     const baseDate = weekStartStr ? new Date(weekStartStr) : new Date();
     const { weekStart, weekEnd } = getWeekBoundaries(baseDate);
 
-    // Get employee + country policy
-    const employee = await prisma.user.findUnique({
-      where: { id: employeeId },
-      include: {
-        country: {
-          include: { policies: { where: { isActive: true } } },
+    const headerInclude = {
+      days: {
+        include: {
+          entries: {
+            include: {
+              project: true,
+              projectActivity: true,
+              workLocation: true,
+              shift: true,
+              category: true,
+            },
+            where: { isActive: true },
+          },
         },
+        where: { isActive: true },
+        orderBy: { workDate: "asc" as const },
       },
-    });
+    };
+
+    // Every read below depends only on the employee and the week, so they run
+    // as one parallel round trip instead of a chain of sequential queries.
+    const [
+      employee,
+      weekLeaves,
+      existingHeader,
+      [timesheetStartDate, aiSuggestionsEnabledSetting, copyPreviousWeekEnabledSetting, autoSaveEnabledSetting, autoSaveIntervalStr],
+      allocations,
+      ledProjects,
+      benchProject,
+      [shiftOptions, locationOptions, categoryOptions],
+    ] = await Promise.all([
+      // Employee + country policy + this week's holidays
+      prisma.user.findUnique({
+        where: { id: employeeId },
+        include: {
+          country: {
+            include: {
+              policies: { where: { isActive: true } },
+              holidays: {
+                where: { isActive: true, holidayDate: { gte: weekStart, lte: weekEnd } },
+              },
+            },
+          },
+        },
+      }),
+      // All leaves touching this week (for day calculation & timeline tracking)
+      prisma.leaveRequest.findMany({
+        where: {
+          employeeId,
+          isActive: true,
+          fromDate: { lte: weekEnd },
+          toDate: { gte: weekStart },
+        },
+        include: {
+          leaveType: true,
+          approvedBy: true,
+        },
+      }),
+      prisma.timesheetHeader.findFirst({
+        where: { employeeId, weekStart, isActive: true },
+        include: headerInclude,
+      }),
+      Promise.all([
+        getTimesheetStartDate(),
+        getSystemSetting("ENABLE_AI_TIMESHEET_SUGGESTIONS", "true"),
+        getSystemSetting("ENABLE_TIMESHEET_COPY_PREVIOUS_WEEK", "true"),
+        getSystemSetting("ENABLE_TIMESHEET_AUTOSAVE", "true"),
+        getSystemSetting("TIMESHEET_AUTOSAVE_INTERVAL_SECONDS", "15"),
+      ]),
+      // Employee allocations for project dropdowns
+      prisma.employeeAllocation.findMany({
+        where: { employeeId, isActive: true },
+        include: { project: { include: { deliveryManager: true } } },
+      }),
+      // Leadership grants visibility independently of staffing allocations.
+      findActiveProjectsLedBy(employeeId),
+      // Only used when the employee has an explicit BENCH allocation.
+      prisma.project.findFirst({
+        where: { projectCode: "BENCH", isActive: true },
+      }),
+      Promise.all([
+        prisma.shiftOption.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+        prisma.locationOption.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+        prisma.categoryOption.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+      ]),
+    ]);
 
     if (!employee) {
       return { success: false, error: "Employee not found" };
@@ -558,32 +612,11 @@ export async function getTimesheetForWeek(
     const weekendDaysStr = policy?.weekendDays || "saturday,sunday";
     const weekendDays = weekendDaysStr.toLowerCase().split(",").map((d) => d.trim());
 
-    // Holidays for this week
-    const holidays = await prisma.holidayCalendar.findMany({
-      where: {
-        countryId: employee.countryId,
-        isActive: true,
-        holidayDate: { gte: weekStart, lte: weekEnd },
-      },
-    });
+    const holidays = employee.country.holidays;
 
     const holidayMap = new Map(
       holidays.map((h) => [h.holidayDate.toISOString().split("T")[0], h.holidayName])
     );
-
-    // All leaves touching this week (for day calculation & timeline tracking)
-    const weekLeaves = await prisma.leaveRequest.findMany({
-      where: {
-        employeeId,
-        isActive: true,
-        fromDate: { lte: weekEnd },
-        toDate: { gte: weekStart },
-      },
-      include: {
-        leaveType: true,
-        approvedBy: true,
-      },
-    });
 
     // Active approved or pending leaves for grid matrix day blocking
     const approvedLeaves = weekLeaves.filter(
@@ -591,42 +624,13 @@ export async function getTimesheetForWeek(
     );
 
     // Get or create timesheet header
-    let header = await prisma.timesheetHeader.findFirst({
-      where: {
-        employeeId,
-        weekStart,
-        isActive: true,
-      },
-      include: {
-        days: {
-          include: {
-            entries: {
-              include: {
-                project: true,
-                projectActivity: true,
-                workLocation: true,
-                shift: true,
-                category: true,
-              },
-              where: { isActive: true },
-            },
-          },
-          where: { isActive: true },
-          orderBy: { workDate: "asc" },
-        },
-      },
-    });
+    let header = existingHeader;
 
     // Application go-live / start date check
-    const timesheetStartDate = await getTimesheetStartDate();
     const timesheetStartDateStr = timesheetStartDate ? formatLocalDate(timesheetStartDate) : null;
-    const aiSuggestionsEnabledSetting = await getSystemSetting("ENABLE_AI_TIMESHEET_SUGGESTIONS", "true");
     const aiSuggestionsEnabled = aiSuggestionsEnabledSetting !== "false";
-    const copyPreviousWeekEnabledSetting = await getSystemSetting("ENABLE_TIMESHEET_COPY_PREVIOUS_WEEK", "true");
     const copyPreviousWeekEnabled = copyPreviousWeekEnabledSetting !== "false";
-    const autoSaveEnabledSetting = await getSystemSetting("ENABLE_TIMESHEET_AUTOSAVE", "true");
     const autoSaveEnabled = autoSaveEnabledSetting !== "false";
-    const autoSaveIntervalStr = await getSystemSetting("TIMESHEET_AUTOSAVE_INTERVAL_SECONDS", "15");
     const autoSaveIntervalSeconds = Math.max(3, parseInt(autoSaveIntervalStr || "15", 10) || 15);
 
     // Employee joining date and exit date check
@@ -683,28 +687,13 @@ export async function getTimesheetForWeek(
             create: initialDays,
           },
         },
-        include: {
-          days: {
-            include: {
-              entries: {
-                include: {
-                  project: true,
-                  projectActivity: true,
-                  workLocation: true,
-                  shift: true,
-                  category: true,
-                },
-                where: { isActive: true },
-              },
-            },
-            where: { isActive: true },
-            orderBy: { workDate: "asc" },
-          },
-        },
+        include: headerInclude,
       });
     } else if (isEditableTimesheetStatus(header.status)) {
       // Normalize each day of an editable timesheet against the CURRENT country
       // policy, employee joining date, exit date, and application start date.
+      // Corrections are independent rows, so they are written concurrently.
+      const dayUpdates: Promise<unknown>[] = [];
       for (const day of header.days) {
         const dateStr = formatLocalDate(day.workDate);
         const dayName = day.workDate
@@ -742,7 +731,7 @@ export async function getTimesheetForWeek(
           Number(day.loggedHours) !== loggedHours;
 
         if (needsUpdate) {
-          await prisma.timesheetDay.update({
+          dayUpdates.push(prisma.timesheetDay.update({
             where: { id: day.id },
             data: {
               isHoliday,
@@ -751,7 +740,7 @@ export async function getTimesheetForWeek(
               expectedHours,
               loggedHours,
             },
-          });
+          }));
           day.isHoliday = isHoliday;
           day.isLeave = isLeave;
           day.holidayName = holidayName;
@@ -766,28 +755,14 @@ export async function getTimesheetForWeek(
         0
       );
       if (Number(header.expectedHours) !== updatedExpectedHours) {
-        await prisma.timesheetHeader.update({
+        dayUpdates.push(prisma.timesheetHeader.update({
           where: { id: header.id },
           data: { expectedHours: updatedExpectedHours }
-        });
+        }));
         header.expectedHours = updatedExpectedHours as any;
       }
+      await Promise.all(dayUpdates);
     }
-
-    // Get employee allocations for project dropdowns
-    const allocations = await prisma.employeeAllocation.findMany({
-      where: {
-        employeeId,
-        isActive: true,
-      },
-      include: {
-        project: {
-          include: {
-            deliveryManager: true,
-          },
-        },
-      },
-    });
 
     const isBench = allocations.some(
       (a) => a.allocationStatus === AllocationStatus.BENCH
@@ -804,9 +779,6 @@ export async function getTimesheetForWeek(
         deliveryManagerName: a.project!.deliveryManager?.displayName || null,
       }));
 
-    // Leadership grants visibility independently of staffing allocations.
-    const ledProjects = await findActiveProjectsLedBy(employeeId);
-
     for (const dp of ledProjects) {
       if (!allocatedProjectsRaw.some((p) => p.id === dp.id)) {
         allocatedProjectsRaw.push({
@@ -822,11 +794,6 @@ export async function getTimesheetForWeek(
 
     // If the employee has an explicit BENCH allocation, include the Bench project
     if (isBench) {
-      const benchProject = await prisma.project.findFirst({
-        where: { projectCode: "BENCH", isActive: true },
-        include: { deliveryManager: true },
-      });
-
       if (benchProject && !allocatedProjectsRaw.some((p) => p.id === benchProject.id)) {
         allocatedProjectsRaw.push({
           id: benchProject.id,
@@ -839,27 +806,61 @@ export async function getTimesheetForWeek(
       }
     }
 
-    const approvalLabels = await loadApprovalLabels(employeeId,
-      [...new Set(allocatedProjectsRaw.map(p => p.id))],
-      header.days.map(day => day.workDate),
-    );
+    const allocatedProjectIds = [...new Set(allocatedProjectsRaw.map((p) => p.id))];
+    const timesheetHeaderId = header.id;
+
+    // Final parallel round trip: reads that need the header or project list.
+    const [approvalLabels, projectActivities, approvals, comments] = await Promise.all([
+      loadApprovalLabels(employeeId, allocatedProjectIds, header.days.map((day) => day.workDate)),
+      // Active reusable tasks assigned to the allocated projects
+      prisma.projectActivity.findMany({
+        where: {
+          projectId: { in: allocatedProjectIds },
+          isActive: true,
+          OR: [{ taskId: null }, { task: { isActive: true } }],
+        },
+        include: { task: { select: { billingType: true } } },
+        orderBy: { name: "asc" },
+      }),
+      // Header-level and entry-level approvals for this timesheet
+      prisma.timesheetApproval.findMany({
+        where: {
+          OR: [
+            { timesheetHeaderId },
+            { entry: { day: { timesheetId: timesheetHeaderId } } },
+          ],
+          isActive: true,
+        },
+        include: {
+          approver: {
+            select: { id: true, displayName: true, email: true, employeeCode: true },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.timesheetComment.findMany({
+        where: {
+          OR: [
+            { timesheetHeaderId },
+            { entry: { day: { timesheetId: timesheetHeaderId } } },
+          ],
+          isActive: true,
+        },
+        include: {
+          createdBy: {
+            select: { id: true, displayName: true, email: true },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
     const allocatedProjects = [...new Map(allocatedProjectsRaw.map(p => [p.id, {
       id: p.id,
       name: p.name,
       projectCode: p.projectCode,
       deliveryManagerName: approvalLabels.get(p.id) ?? "Unassigned",
     }])).values()];
-
-    // Get active reusable tasks assigned to the allocated projects
-    const projectActivities = await prisma.projectActivity.findMany({
-      where: {
-        projectId: { in: allocatedProjects.map((p) => p.id) },
-        isActive: true,
-        OR: [{ taskId: null }, { task: { isActive: true } }],
-      },
-      include: { task: { select: { billingType: true } } },
-      orderBy: { name: "asc" },
-    });
 
     // Calculate totals
     const totalLoggedHours = header.days.reduce(
@@ -871,64 +872,6 @@ export async function getTimesheetForWeek(
       header.status === TimesheetStatus.DRAFT &&
       new Date(header.weekEnd) < new Date() &&
       (!timesheetStartDate || new Date(header.weekEnd) >= timesheetStartDate);
-
-    const [shiftOptions, locationOptions, categoryOptions] = await Promise.all([
-      prisma.shiftOption.findMany({
-        where: { isActive: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.locationOption.findMany({
-        where: { isActive: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.categoryOption.findMany({
-        where: { isActive: true },
-        orderBy: { name: "asc" },
-      }),
-    ]);
-
-    // Fetch approval records and comments for this timesheet header
-    // We look up header-level and entry-level approvals for this timesheet
-    const approvals = await prisma.timesheetApproval.findMany({
-      where: {
-        OR: [
-          { timesheetHeaderId: header.id },
-          { entry: { day: { timesheetId: header.id } } },
-        ],
-        isActive: true,
-      },
-      include: {
-        approver: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true,
-            employeeCode: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    });
-
-    const comments = await prisma.timesheetComment.findMany({
-      where: {
-        OR: [
-          { timesheetHeaderId: header.id },
-          { entry: { day: { timesheetId: header.id } } },
-        ],
-        isActive: true,
-      },
-      include: {
-        createdBy: {
-          select: {
-            id: true,
-            displayName: true,
-            email: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-    });
 
     // Build designated approvers list (Deduplicated by Approver ID)
     const designatedApproversMap = new Map<

@@ -1,11 +1,13 @@
 import { getTimesheetStartDate } from "../settings";
-import { readTimesheetHistory } from "./historyRepository";
-import { buildTimesheetHistory } from "./historyService";
+import { readTimesheetHistory, readTimesheetWeekStatuses } from "./historyRepository";
+import { buildTimesheetHistory, countOverdueTimesheets } from "./historyService";
 
 /** Internal service; callers must authorize access to the employee first. */
 export async function loadTimesheetHistory(employeeId: string, now = new Date()) {
-    const timesheetStartDate = await getTimesheetStartDate();
-    const { employee, timesheets, holidays, leaves } = await readTimesheetHistory(employeeId);
+    const [timesheetStartDate, { employee, timesheets, holidays, leaves }] = await Promise.all([
+      getTimesheetStartDate(),
+      readTimesheetHistory(employeeId),
+    ]);
     const policy = employee.country.policies[0];
     const saved = timesheets.map((t) => ({
       id: t.id,
@@ -26,4 +28,41 @@ export async function loadTimesheetHistory(employeeId: string, now = new Date())
         holidays: holidays.map((holiday) => holiday.holidayDate),
         leaves,
       }, now);
+}
+
+interface EmploymentWindow {
+  joiningDate: Date;
+  exitDate: Date | null;
+}
+
+/**
+ * Same overdue count as `countOverdueTimesheets(loadTimesheetHistory(...))`,
+ * reusing the same week-building rules, but reading only week dates and status.
+ * A week's overdue status never depends on holidays, leave or hours, so those
+ * inputs are intentionally empty here. Callers must authorize access first.
+ */
+export async function loadOverdueTimesheetCount(employeeId: string, employment: EmploymentWindow, now = new Date()) {
+  const [startDate, weeks] = await Promise.all([
+    getTimesheetStartDate(),
+    readTimesheetWeekStatuses(employeeId),
+  ]);
+  const saved = weeks.map((week) => ({
+    id: week.id,
+    weekStart: week.weekStart.toISOString(),
+    weekEnd: week.weekEnd.toISOString(),
+    expectedHours: 0,
+    submittedHours: 0,
+    coveredHours: 0,
+    status: week.status,
+    submittedAt: null,
+  }));
+  return countOverdueTimesheets(buildTimesheetHistory(saved, {
+    joiningDate: employment.joiningDate,
+    exitDate: employment.exitDate,
+    startDate,
+    workingHoursPerDay: 0,
+    weekendDays: [],
+    holidays: [],
+    leaves: [],
+  }, now));
 }
