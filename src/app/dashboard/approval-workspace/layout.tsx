@@ -1,4 +1,4 @@
-import { requireTimesheetApprovalAccess } from "@/lib/timesheets/approvalService";
+import { hasTimesheetApprovalDuties } from "@/lib/timesheets/approvalService";
 import React from "react";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
@@ -14,16 +14,20 @@ export default async function DeliveryManagerLayout({
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect("/login");
+    redirect("/session-expired");
   }
 
-  try { await requireTimesheetApprovalAccess(); } catch { redirect("/dashboard"); }
+  // Only users with approval duties may use the approval workspace.
+  if (!(await hasTimesheetApprovalDuties(user))) {
+    redirect("/dashboard");
+  }
 
   return (
     <DashboardShell
       roleKey="approval-workspace"
       userDisplayName={user.displayName}
       userRoles={user.userRoles}
+      hasApprovalDuties
     >
       {children}
     </DashboardShell>

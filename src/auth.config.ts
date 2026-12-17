@@ -1,5 +1,6 @@
 import type { NextAuthConfig } from "next-auth";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
+import { withBasePath } from "@/lib/basePath";
 
 export const authConfig = {
   providers: [
@@ -15,9 +16,13 @@ export const authConfig = {
     }),
   ],
   session: { strategy: "jwt" },
+  // Auth.js builds its own URLs and does not know about Next.js basePath, so
+  // its route prefix and pages must carry the "/chronos" prefix explicitly.
+  // Setting basePath here also makes AUTH_URL's path irrelevant.
+  basePath: withBasePath("/api/auth"),
   pages: {
-    signIn: "/login",
-    error: "/login",
+    signIn: withBasePath("/login"),
+    error: withBasePath("/login"),
   },
   callbacks: {},
 } satisfies NextAuthConfig;

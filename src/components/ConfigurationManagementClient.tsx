@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition, useMemo, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { updateSystemSettings } from "../actions/admin";
 import {
   Building2,
@@ -98,11 +99,11 @@ export default function ConfigurationManagementClient({
       map[s.key] = s.value;
     }
     return {
-      ORGANIZATION_NAME: map["ORGANIZATION_NAME"] || "Workpilot Enterprise",
+      ORGANIZATION_NAME: map["ORGANIZATION_NAME"] || "Chronos Enterprise",
       DEFAULT_CURRENCY: map["DEFAULT_CURRENCY"] || "USD",
       WEEK_START_DAY: map["WEEK_START_DAY"] || "MONDAY",
       ORGANIZATION_DOMAIN: map["ORGANIZATION_DOMAIN"] || "systechusa.com",
-      SUPPORT_EMAIL: map["SUPPORT_EMAIL"] || "support@workpilot.internal",
+      SUPPORT_EMAIL: map["SUPPORT_EMAIL"] || "support@chronos.internal",
 
       // Timesheets
       TIMESHEET_START_DATE: map["TIMESHEET_START_DATE"] || "",
@@ -308,7 +309,7 @@ export default function ConfigurationManagementClient({
                       required
                       value={formData.ORGANIZATION_NAME}
                       onChange={(e) => handleChange("ORGANIZATION_NAME", e.target.value)}
-                      placeholder="e.g. Workpilot Global Technologies"
+                      placeholder="e.g. Chronos Global Technologies"
                       className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 shadow-2xs"
                     />
                     <p className="text-[11px] text-muted-foreground">
@@ -413,13 +414,13 @@ export default function ConfigurationManagementClient({
                   Global settings provide defaults. When an employee is assigned to a specific country (e.g. India or United States), the localized <strong>Country Policy</strong> takes precedence for public holidays and weekly work hours.
                 </p>
                 <div className="pt-2">
-                  <a
+                  <Link
                     href="/dashboard/admin/countries"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
                   >
                     <span>Manage Country Policies</span>
                     <ArrowRight className="size-3" />
-                  </a>
+                  </Link>
                 </div>
               </div>
             </div>
@@ -992,13 +993,13 @@ export default function ConfigurationManagementClient({
                   All approval actions (Approve, Reject, Revoke, Delegate) are cryptographically timestamped and logged with user identity in the audit trail.
                 </p>
                 <div className="pt-2">
-                  <a
+                  <Link
                     href="/dashboard/admin/audit-logs"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
                   >
                     <span>Inspect Audit Logs</span>
                     <ArrowRight className="size-3" />
-                  </a>
+                  </Link>
                 </div>
               </div>
             </div>

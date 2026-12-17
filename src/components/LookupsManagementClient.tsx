@@ -591,7 +591,7 @@ export default function LookupsManagementClient({
   const handleExportCsv = () => {
     let headers: string[] = [];
     let rows: string[][] = [];
-    let filename = `workpilot_${activeTab}_lookups_${new Date().toISOString().split("T")[0]}.csv`;
+    let filename = `chronos_${activeTab}_lookups_${new Date().toISOString().split("T")[0]}.csv`;
 
     if (activeTab === "leave") {
       headers = ["Code", "Name", "Country Code", "Country Name", "Type", "Status", "Description"];

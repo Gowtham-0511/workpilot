@@ -1,10 +1,12 @@
 import Image from "next/image";
+import { redirect } from "next/navigation";
 import { ArrowRight, AlertCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TimeHero, WorldClocks } from "@/components/login/time-hero";
 import { signInAction } from "@/actions/auth-actions";
+import { getCurrentUser } from "@/lib/auth";
 
 interface LoginPageProps {
   searchParams: Promise<{
@@ -15,6 +17,11 @@ interface LoginPageProps {
 const REGIONS = ["India", "USA", "Canada", "Singapore", "UAE"] as const;
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
+  const user = await getCurrentUser();
+  if (user) {
+    redirect("/dashboard");
+  }
+
   const params = await searchParams;
   const error = params.error;
 
@@ -57,7 +64,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             />
           </span>
           <span className="text-base font-bold tracking-tight text-foreground">
-            Workpilot
+            Chronos
           </span>
         </div>
         <ThemeToggle />

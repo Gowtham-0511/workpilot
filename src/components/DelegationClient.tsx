@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { withBasePath } from "@/lib/basePath";
 import { CheckCircle2, AlertCircle, Plus, Calendar, Trash2 } from "lucide-react";
 
 interface DelegationClientProps {
@@ -29,7 +30,7 @@ export default function DelegationClient({
     setLoading(true);
     setMessage(null);
     try {
-      const res = await fetch("/api/approvals", {
+      const res = await fetch(withBasePath("/api/approvals"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

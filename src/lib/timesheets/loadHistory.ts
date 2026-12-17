@@ -1,13 +1,15 @@
 import { getTimesheetStartDate } from "../settings";
-import { readTimesheetHistory, readTimesheetWeekStatuses } from "./historyRepository";
-import { buildTimesheetHistory, countOverdueTimesheets } from "./historyService";
+import { readHistoryEmployee, readHistoryRecords, readTimesheetWeekStatuses } from "./historyRepository";
+import { buildTimesheetHistory, countOverdueTimesheets, historyWindowStart } from "./historyService";
 
 /** Internal service; callers must authorize access to the employee first. */
 export async function loadTimesheetHistory(employeeId: string, now = new Date()) {
-    const [timesheetStartDate, { employee, timesheets, holidays, leaves }] = await Promise.all([
+    const [timesheetStartDate, employee] = await Promise.all([
       getTimesheetStartDate(),
-      readTimesheetHistory(employeeId),
+      readHistoryEmployee(employeeId),
     ]);
+    const from = historyWindowStart(employee.joiningDate, timesheetStartDate);
+    const { timesheets, holidays, leaves } = await readHistoryRecords(employeeId, employee.countryId, from);
     const policy = employee.country.policies[0];
     const saved = timesheets.map((t) => ({
       id: t.id,
@@ -15,7 +17,8 @@ export async function loadTimesheetHistory(employeeId: string, now = new Date())
       weekEnd: t.weekEnd.toISOString(),
       expectedHours: Number(t.expectedHours),
       submittedHours: Number(t.submittedHours),
-      coveredHours: t.days.reduce((sum, day) => sum + (day.isHoliday || day.isLeave ? Math.max(0, Number(day.loggedHours) - day.entries.reduce((sum, entry) => sum + Number(entry.hours), 0)) : 0), 0),
+      // Only holiday and leave days are read; their hours beyond logged entries count as covered.
+      coveredHours: t.days.reduce((sum, day) => sum + Math.max(0, Number(day.loggedHours) - day.entries.reduce((sum, entry) => sum + Number(entry.hours), 0)), 0),
       status: t.status,
       submittedAt: t.submittedAt?.toISOString() || null,
     }));
@@ -42,10 +45,8 @@ interface EmploymentWindow {
  * inputs are intentionally empty here. Callers must authorize access first.
  */
 export async function loadOverdueTimesheetCount(employeeId: string, employment: EmploymentWindow, now = new Date()) {
-  const [startDate, weeks] = await Promise.all([
-    getTimesheetStartDate(),
-    readTimesheetWeekStatuses(employeeId),
-  ]);
+  const startDate = await getTimesheetStartDate();
+  const weeks = await readTimesheetWeekStatuses(employeeId, historyWindowStart(employment.joiningDate, startDate));
   const saved = weeks.map((week) => ({
     id: week.id,
     weekStart: week.weekStart.toISOString(),

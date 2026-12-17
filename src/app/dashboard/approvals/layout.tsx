@@ -1,4 +1,5 @@
 import React from "react";
+import { hasTimesheetApprovalDuties } from "@/lib/timesheets/approvalService";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import DashboardShell from "@/components/dashboard/dashboard-shell";
@@ -13,7 +14,7 @@ export default async function ApprovalsLayout({
 }: ApprovalsLayoutProps) {
   const user = await getCurrentUser();
   if (!user) {
-    redirect("/login");
+    redirect("/session-expired");
   }
 
   // Resolve the user's role to decide which navigation to surface here.
@@ -31,6 +32,7 @@ export default async function ApprovalsLayout({
       roleKey={roleKey}
       userDisplayName={user.displayName}
       userRoles={user.userRoles}
+      hasApprovalDuties={await hasTimesheetApprovalDuties(user)}
     >
       {children}
     </DashboardShell>

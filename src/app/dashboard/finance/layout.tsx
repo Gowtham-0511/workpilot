@@ -1,4 +1,5 @@
 import React from "react";
+import { hasTimesheetApprovalDuties } from "@/lib/timesheets/approvalService";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "../../../lib/auth";
 import DashboardShell from "@/components/dashboard/dashboard-shell";
@@ -11,7 +12,7 @@ export default async function FinanceLayout({
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect("/login");
+    redirect("/session-expired");
   }
 
   // Ensure user has Finance role (case-insensitive checks)
@@ -29,6 +30,7 @@ export default async function FinanceLayout({
       roleKey="finance"
       userDisplayName={user.displayName}
       userRoles={userRoles}
+      hasApprovalDuties={await hasTimesheetApprovalDuties(user)}
     >
       {children}
     </DashboardShell>

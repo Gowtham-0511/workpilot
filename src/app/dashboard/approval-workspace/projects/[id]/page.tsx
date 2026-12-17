@@ -1,4 +1,5 @@
 import { loadTaskCatalog } from "@/lib/tasks/service";
+import { weekEndDay } from "@/lib/timesheets/calendar";
 import React from "react";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth";
@@ -531,7 +532,7 @@ export default async function DMProjectDetailsPage({
                           {t.employeeName}
                         </span>
                         <span className="block text-xs font-medium text-muted-foreground">
-                          {t.designation} · Week ending {new Date(t.weekEnd).toLocaleDateString()}
+                          {t.designation} · Week ending {weekEndDay(t.weekEnd).toLocaleDateString()}
                         </span>
                       </div>
                     </div>
@@ -626,7 +627,7 @@ export default async function DMProjectDetailsPage({
                           {item.loggedHours} / {item.expectedHours} hrs
                         </span>
                         <span className="block font-clock text-[0.56rem] uppercase tracking-[0.14em] text-muted-foreground">
-                          Week ending {new Date(item.weekEnd).toLocaleDateString()}
+                          Week ending {weekEndDay(item.weekEnd).toLocaleDateString()}
                         </span>
                       </div>
 

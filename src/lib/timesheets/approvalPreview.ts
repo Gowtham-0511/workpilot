@@ -1,56 +1,42 @@
 import { prisma } from "../prisma";
-import type { ApprovalRoute } from "../workflows/rules";
 import type { ApprovalDatabase } from "./approvalRepository";
-import { resolveSubmissionRoute } from "./approvalService";
+import { createRouteResolver } from "./approvalService";
 
-type RouteOutcome = { route: ApprovalRoute } | { error: string };
-
-function routeLabel(route: ApprovalRoute, names: Map<string, string>) {
-  const separator = route.mode === "SEQUENTIAL" ? " → " : route.mode === "ALL" ? " AND " : " OR ";
-  return route.approverIds.map((id) => names.get(id) ?? "Unassigned").join(separator);
-}
-
-/**
- * Uses the submission resolver; invalid configuration is shown instead of a guessed approver.
- *
- * Every project/day route is resolved concurrently and approver names are read
- * in one query, instead of one sequential resolution + lookup per project per day.
- */
+/** Uses the submission resolver; invalid configuration is shown instead of a guessed approver. */
 export async function loadApprovalLabels(employeeId: string, projectIds: string[], dates: Date[], db: ApprovalDatabase = prisma) {
-  const [employee, projects] = await Promise.all([
-    db.user.findUniqueOrThrow({
-      where: { id: employeeId },
-      include: { country: true, employeeReporting: { where: { isActive: true }, orderBy: { effectiveFrom: "desc" }, take: 1, include: { manager: true } } },
-    }),
-    db.project.findMany({ where: { id: { in: projectIds } } }),
-  ]);
+  const employee = await db.user.findUniqueOrThrow({
+    where: { id: employeeId },
+    include: { country: true, employeeReporting: { where: { isActive: true }, orderBy: { effectiveFrom: "desc" }, take: 1, include: { manager: true } } },
+  });
   const reporting = employee.employeeReporting[0];
   const managerId = reporting?.manager.isActive ? reporting.managerId : null;
+  const projects = await db.project.findMany({ where: { id: { in: projectIds } } });
+  const resolve = createRouteResolver(db, employeeId, employee.country.code, managerId);
 
-  const outcomes = await Promise.all(projects.map((project) => Promise.all(dates.map(async (date): Promise<RouteOutcome> => {
+  // Resolve every (project, day) route concurrently (the resolver shares its lookups),
+  // then load every approver name in one query.
+  const resolutions = await Promise.all(projects.flatMap(project => dates.map(async date => {
     try {
-      const { route } = await resolveSubmissionRoute(db, employeeId, employee.country.code, managerId, project, date);
-      return { route };
+      const { route } = await resolve(project, date);
+      return { projectId: project.id, date, route, error: null };
     } catch (error) {
-      return { error: error instanceof Error ? error.message : "Unable to resolve approval workflow" };
+      return { projectId: project.id, date, route: null, error: error instanceof Error ? error.message : "Unable to resolve approval workflow" };
     }
-  }))));
-
-  const approverIds = [...new Set(outcomes.flat().flatMap((outcome) => "route" in outcome ? outcome.route.approverIds : []))];
-  const approvers = approverIds.length
-    ? await db.user.findMany({ where: { id: { in: approverIds } }, select: { id: true, displayName: true } })
-    : [];
-  const names = new Map(approvers.map((user) => [user.id, user.displayName]));
+  })));
+  const approverIds = [...new Set(resolutions.flatMap(resolution => resolution.route?.approverIds ?? []))];
+  const approvers = approverIds.length === 0 ? [] : await db.user.findMany({ where: { id: { in: approverIds } }, select: { id: true, displayName: true } });
+  const names = new Map(approvers.map(user => [user.id, user.displayName]));
 
   const labels = new Map<string, string>();
-  projects.forEach((project, projectIndex) => {
+  for (const project of projects) {
     const descriptions = new Map<string, string[]>();
-    dates.forEach((date, dateIndex) => {
-      const outcome = outcomes[projectIndex][dateIndex];
-      const label = "route" in outcome ? routeLabel(outcome.route, names) : outcome.error;
-      descriptions.set(label, [...(descriptions.get(label) ?? []), date.toISOString().slice(0, 10)]);
-    });
+    for (const resolution of resolutions.filter(item => item.projectId === project.id)) {
+      const label = resolution.route
+        ? resolution.route.approverIds.map(id => names.get(id) ?? "Unassigned").join(resolution.route.mode === "SEQUENTIAL" ? " → " : resolution.route.mode === "ALL" ? " AND " : " OR ")
+        : resolution.error ?? "Unable to resolve approval workflow";
+      descriptions.set(label, [...(descriptions.get(label) ?? []), resolution.date.toISOString().slice(0, 10)]);
+    }
     labels.set(project.id, [...descriptions].map(([label, days]) => descriptions.size > 1 ? `${days.join(", ")}: ${label}` : label).join("; "));
-  });
+  }
   return labels;
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useMemo } from "react";
-import { FolderOpen, ShieldCheck, UserCheck, Users, Briefcase } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, FolderOpen, ShieldCheck } from "lucide-react";
 import { type FinanceProjectRow } from "../actions/finance-project-allocations";
 import { type FinanceEmployeeAllocations } from "../actions/finance-allocations";
 import ProjectAllocationCard from "./ProjectAllocationCard";
@@ -22,7 +22,6 @@ interface Props {
   users: User[];
   projectRoles: ProjectRole[];
   employeesMap?: Record<string, FinanceEmployeeAllocations>;
-  viewMode?: "cards" | "table";
 }
 
 export default function FinanceProjectAllocationsClient({
@@ -30,8 +29,18 @@ export default function FinanceProjectAllocationsClient({
   users,
   projectRoles,
   employeesMap = {},
-  viewMode = "cards",
 }: Props) {
+  // Projects whose allocation editor is open below their table row.
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+
+  const toggleExpanded = (id: string) =>
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
   // Sort projects so active client projects appear first, and Bench Pool is at the bottom
   const sortedProjects = useMemo(() => {
     return [...initialProjects].sort((a, b) => {
@@ -58,23 +67,6 @@ export default function FinanceProjectAllocationsClient({
         <p className="mt-1 text-xs text-muted-foreground">
           No active projects match your search or filter criteria.
         </p>
-      </div>
-    );
-  }
-
-  // Cards View Mode
-  if (viewMode === "cards") {
-    return (
-      <div className="space-y-5">
-        {sortedProjects.map((project) => (
-          <ProjectAllocationCard
-            key={project.id}
-            project={project}
-            users={users}
-            projectRoles={projectRoles}
-            employeesMap={employeesMap}
-          />
-        ))}
       </div>
     );
   }
@@ -112,10 +104,29 @@ export default function FinanceProjectAllocationsClient({
                 p.projectCode.toUpperCase() === "BENCH" ||
                 p.name.toLowerCase() === "bench";
 
+              const isOpen = expandedIds.has(p.id);
+
               return (
-                <tr key={p.id} className="transition hover:bg-muted/30">
+                <React.Fragment key={p.id}>
+                <tr
+                  onClick={() => toggleExpanded(p.id)}
+                  className={`cursor-pointer transition hover:bg-muted/30 ${isOpen ? "bg-muted/30" : ""}`}
+                >
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleExpanded(p.id);
+                        }}
+                        aria-expanded={isOpen}
+                        aria-controls={`allocation-editor-${p.id}`}
+                        aria-label={`${isOpen ? "Hide" : "Manage"} allocations for ${p.name}`}
+                        className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                      >
+                        {isOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                      </button>
                       <span
                         className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
                           isBench
@@ -157,6 +168,20 @@ export default function FinanceProjectAllocationsClient({
                     </Badge>
                   </td>
                 </tr>
+                {isOpen && (
+                  <tr id={`allocation-editor-${p.id}`}>
+                    <td colSpan={6} className="border-l-2 border-primary/40 bg-muted/10 p-0">
+                      <ProjectAllocationCard
+                        project={p}
+                        users={users}
+                        projectRoles={projectRoles}
+                        employeesMap={employeesMap}
+                        embedded
+                      />
+                    </td>
+                  </tr>
+                )}
+                </React.Fragment>
               );
             })}
           </tbody>

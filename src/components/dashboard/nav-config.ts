@@ -57,7 +57,15 @@ export type RoleKey =
   | "approvals"
   | "executive";
 
-export function getNavGroupsForUser(userRoles: { role: { name: string } }[]): NavGroup[] {
+export type NavContext = {
+  /** Server-resolved: the user has someone to approve for (see hasTimesheetApprovalDuties). */
+  hasApprovalDuties: boolean;
+};
+
+export function getNavGroupsForUser(
+  userRoles: { role: { name: string } }[],
+  { hasApprovalDuties }: NavContext,
+): NavGroup[] {
   const roleNames = userRoles.map((ur) => ur.role.name.toLowerCase().trim());
   const hasRole = (role: string) => roleNames.includes(role.toLowerCase());
 
@@ -98,7 +106,9 @@ export function getNavGroupsForUser(userRoles: { role: { name: string } }[]): Na
     hasRole("tmg") ||
     hasRole("approver");
 
-  if (!isApprover && !hasRole("admin")) {
+  // Users without an approver role can still be approvers through project leadership,
+  // direct reports, assigned requests, or delegation; only they get the inbox link.
+  if (!isApprover && !hasRole("admin") && hasApprovalDuties) {
     groups.push({ label: "Approvals", items: [{ name: "Pending Approvals", href: "/dashboard/approvals", icon: ClipboardList }] });
   }
 
@@ -127,71 +137,44 @@ export function getNavGroupsForUser(userRoles: { role: { name: string } }[]): Na
 
   // 3. Finance Navigation
   if (hasRole("finance") || hasRole("finance specialist") || hasRole("finance_specialist")) {
-    groups.push({
-      label: "Finance",
-      items: [
-        {
-          name: "Finance Overview",
-          href: "/dashboard/finance",
-          icon: LayoutDashboard,
-        },
-        { name: "Billing", href: "/dashboard/finance/billing", icon: Receipt },
-        { name: "Rate Cards", href: "/dashboard/finance/billing-rates", icon: Coins },
-        {
-          name: "Invoices",
-          href: "/dashboard/finance/invoices",
-          icon: FileText,
-        },
-        {
-          name: "Expenses",
-          href: "/dashboard/finance/expenses",
-          icon: ClipboardList,
-        },
-        {
-          name: "Clients",
-          href: "/dashboard/finance/clients",
-          icon: Briefcase,
-        },
-        {
-          name: "Projects",
-          href: "/dashboard/finance/projects",
-          icon: FolderKanban,
-        },
-        { name: "Task catalog", href: "/dashboard/finance/tasks", icon: ListChecks },
-        { name: "Approval Workflows", href: "/dashboard/finance/workflows", icon: ClipboardList },
-        { name: "Master Data", href: "/dashboard/finance/lookups", icon: ListChecks },
-        {
-          name: "Allocations",
-          href: "/dashboard/finance/allocations",
-          icon: Scale,
-        },
-        {
-          name: "Users",
-          href: "/dashboard/finance/users",
-          icon: Users,
-        },
-        {
-          name: "Revenue",
-          href: "/dashboard/finance/revenue",
-          icon: TrendingUp,
-        },
-        {
-          name: "Exchange Rates",
-          href: "/dashboard/finance/exchange-rates",
-          icon: Globe,
-        },
-        {
-          name: "Timesheet Approvals",
-          href: "/dashboard/finance/timesheet-approvals",
-          icon: Clock,
-        },
-        {
-          name: "Reports",
-          href: "/dashboard/finance/reports",
-          icon: ClipboardList,
-        },
-      ],
-    });
+    // Sections keep the agreed item order; labels must stay unique across all
+    // groups because the sidebar uses them as React keys.
+    groups.push(
+      {
+        label: "Finance",
+        items: [{ name: "Finance Overview", href: "/dashboard/finance", icon: LayoutDashboard }],
+      },
+      {
+        label: "Delivery Setup",
+        items: [
+          { name: "Clients", href: "/dashboard/finance/clients", icon: Briefcase },
+          { name: "Projects", href: "/dashboard/finance/projects", icon: FolderKanban },
+          { name: "Task catalog", href: "/dashboard/finance/tasks", icon: ListChecks },
+          { name: "Allocations", href: "/dashboard/finance/allocations", icon: Scale },
+          { name: "Approval Workflows", href: "/dashboard/finance/workflows", icon: ClipboardList },
+        ],
+      },
+      {
+        label: "Billing & Revenue",
+        items: [
+          { name: "Billing", href: "/dashboard/finance/billing", icon: Receipt },
+          { name: "Rate Cards", href: "/dashboard/finance/billing-rates", icon: Coins },
+          { name: "Invoices", href: "/dashboard/finance/invoices", icon: FileText },
+          { name: "Revenue", href: "/dashboard/finance/revenue", icon: TrendingUp },
+          { name: "Exchange Rates", href: "/dashboard/finance/exchange-rates", icon: Globe },
+        ],
+      },
+      {
+        label: "Finance Operations",
+        items: [
+          { name: "Master Data", href: "/dashboard/finance/lookups", icon: ListChecks },
+          { name: "Timesheet Approvals", href: "/dashboard/finance/timesheet-approvals", icon: Clock },
+          { name: "Reports", href: "/dashboard/finance/reports", icon: ClipboardList },
+          { name: "Expenses", href: "/dashboard/finance/expenses", icon: ClipboardList },
+          { name: "Users", href: "/dashboard/finance/users", icon: Users },
+        ],
+      }
+    );
   }
 
   // 4. Executive Navigation
@@ -417,72 +400,41 @@ export const NAV_CONFIG: Record<RoleKey, RoleConfig> = {
     navGroups: [
       {
         label: null,
+        items: [{ name: "Overview", href: "/dashboard/finance", icon: LayoutDashboard }],
+      },
+      {
+        label: "Delivery Setup",
         items: [
-          {
-            name: "Overview",
-            href: "/dashboard/finance",
-            icon: LayoutDashboard,
-          },
+          { name: "Clients", href: "/dashboard/finance/clients", icon: Briefcase },
+          { name: "Projects", href: "/dashboard/finance/projects", icon: FolderKanban },
+          { name: "Task catalog", href: "/dashboard/finance/tasks", icon: ListChecks },
+          { name: "Allocations", href: "/dashboard/finance/allocations", icon: Scale },
+          { name: "Approval Workflows", href: "/dashboard/finance/workflows", icon: ClipboardList },
+        ],
+      },
+      {
+        label: "Billing & Revenue",
+        items: [
           { name: "Billing", href: "/dashboard/finance/billing", icon: Receipt },
           { name: "Rate Cards", href: "/dashboard/finance/billing-rates", icon: Coins },
-          {
-            name: "Invoices",
-            href: "/dashboard/finance/invoices",
-            icon: FileText,
-          },
-          {
-            name: "Expenses",
-            href: "/dashboard/finance/expenses",
-            icon: ClipboardList,
-          },
-          {
-            name: "Clients",
-            href: "/dashboard/finance/clients",
-            icon: Briefcase,
-          },
-          {
-            name: "Projects",
-            href: "/dashboard/finance/projects",
-            icon: FolderKanban,
-          },
-        { name: "Task catalog", href: "/dashboard/finance/tasks", icon: ListChecks },
-        { name: "Approval Workflows", href: "/dashboard/finance/workflows", icon: ClipboardList },
-        { name: "Master Data", href: "/dashboard/finance/lookups", icon: ListChecks },
-          {
-            name: "Allocations",
-            href: "/dashboard/finance/allocations",
-            icon: Scale,
-          },
-          {
-            name: "Users",
-            href: "/dashboard/finance/users",
-            icon: Users,
-          },
-          {
-            name: "Revenue",
-            href: "/dashboard/finance/revenue",
-            icon: TrendingUp,
-          },
-          {
-            name: "Exchange Rates",
-            href: "/dashboard/finance/exchange-rates",
-            icon: Globe,
-          },
-          {
-            name: "Reports",
-            href: "/dashboard/finance/reports",
-            icon: ClipboardList,
-          },
+          { name: "Invoices", href: "/dashboard/finance/invoices", icon: FileText },
+          { name: "Revenue", href: "/dashboard/finance/revenue", icon: TrendingUp },
+          { name: "Exchange Rates", href: "/dashboard/finance/exchange-rates", icon: Globe },
+        ],
+      },
+      {
+        label: "Finance Operations",
+        items: [
+          { name: "Master Data", href: "/dashboard/finance/lookups", icon: ListChecks },
+          { name: "Timesheet Approvals", href: "/dashboard/finance/timesheet-approvals", icon: Clock },
+          { name: "Reports", href: "/dashboard/finance/reports", icon: ClipboardList },
+          { name: "Expenses", href: "/dashboard/finance/expenses", icon: ClipboardList },
+          { name: "Users", href: "/dashboard/finance/users", icon: Users },
         ],
       },
       {
         label: "Approvals",
         items: [
-          {
-            name: "Timesheet Approvals",
-            href: "/dashboard/finance/timesheet-approvals",
-            icon: Clock,
-          },
           {
             name: "Leave Approvals",
             href: "/dashboard/finance/leave-approvals",

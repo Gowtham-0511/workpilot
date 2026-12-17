@@ -1,5 +1,5 @@
 import { coverageForDate, type LeaveCoverage } from "../leave/rules";
-import { calculateDayHours, formatLocalDate, getWeekBoundaries } from "./calendar";
+import { addUtcDays, calculateDayHours, formatDateKey, getWeekBoundaries, utcWeekdayName } from "./calendar";
 
 export interface HistoryItem {
   id: string;
@@ -26,22 +26,27 @@ export function countOverdueTimesheets(history: readonly HistoryItem[]): number 
   return history.filter((item) => item.status === "OVERDUE").length;
 }
 
+/** Monday of the first week the history can show; nothing earlier needs to be read. */
+export function historyWindowStart(joiningDate: Date, startDate: Date | null): Date {
+  return getWeekBoundaries(new Date(Math.max(joiningDate.getTime(), startDate?.getTime() ?? 0))).weekStart;
+}
+
 /** Merge persisted history with eligible calendar weeks, without creating records. */
 export function buildTimesheetHistory(saved: HistoryItem[], calendar: HistoryCalendar, now = new Date()): HistoryItem[] {
-  const firstDay = formatLocalDate(new Date(Math.max(calendar.joiningDate.getTime(), calendar.startDate?.getTime() ?? 0)));
-  const lastDay = formatLocalDate(calendar.exitDate && calendar.exitDate < now ? calendar.exitDate : now);
+  const firstDay = formatDateKey(new Date(Math.max(calendar.joiningDate.getTime(), calendar.startDate?.getTime() ?? 0)));
+  const lastDay = formatDateKey(calendar.exitDate && calendar.exitDate < now ? calendar.exitDate : now);
   if (firstDay > lastDay) return [];
 
-  const first = getWeekBoundaries(new Date(Math.max(calendar.joiningDate.getTime(), calendar.startDate?.getTime() ?? 0))).weekStart;
+  const first = historyWindowStart(calendar.joiningDate, calendar.startDate);
   const last = getWeekBoundaries(calendar.exitDate && calendar.exitDate < now ? calendar.exitDate : now).weekStart;
-  const existing = new Map(saved.map((item) => [formatLocalDate(new Date(item.weekStart)), item]));
+  const existing = new Map(saved.map((item) => [formatDateKey(new Date(item.weekStart)), item]));
   const holidays = new Set(calendar.holidays.map((date) => date.toISOString().split("T")[0]));
 
   const result: HistoryItem[] = [];
 
-  for (const cursor = new Date(last); cursor >= first; cursor.setDate(cursor.getDate() - 7)) {
+  for (let cursor = new Date(last); cursor >= first; cursor = addUtcDays(cursor, -7)) {
     const { weekStart, weekEnd } = getWeekBoundaries(cursor);
-    const key = formatLocalDate(weekStart);
+    const key = formatDateKey(weekStart);
     const item = existing.get(key);
     if (item) {
       result.push({ ...item, status: item.status === "DRAFT" && weekEnd < now ? "OVERDUE" : item.status });
@@ -50,12 +55,11 @@ export function buildTimesheetHistory(saved: HistoryItem[], calendar: HistoryCal
     let expectedHours = 0;
     let coveredHours = 0;
     for (let offset = 0; offset < 7; offset++) {
-      const date = new Date(weekStart);
-      date.setDate(date.getDate() + offset);
-      const day = formatLocalDate(date);
+      const date = addUtcDays(weekStart, offset);
+      const day = formatDateKey(date);
       const hours = calculateDayHours({
-        isOutOfEmployment: day < firstDay || (calendar.exitDate !== null && day > formatLocalDate(calendar.exitDate)),
-        isWeekend: calendar.weekendDays.includes(date.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase()),
+        isOutOfEmployment: day < firstDay || (calendar.exitDate !== null && day > formatDateKey(calendar.exitDate)),
+        isWeekend: calendar.weekendDays.includes(utcWeekdayName(date)),
         isHoliday: holidays.has(day),
         isLeave: coverageForDate(date, calendar.leaves).leaveFraction > 0,
         ...coverageForDate(date, calendar.leaves),

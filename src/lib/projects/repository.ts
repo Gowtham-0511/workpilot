@@ -105,6 +105,7 @@ export async function findPotentialDeliveryManagers() {
       id: true,
       displayName: true,
       email: true,
+      canManageProjects: true,
     },
     orderBy: { displayName: "asc" },
   });
@@ -142,8 +143,22 @@ export async function validateProjectLeads(...leadIds: (string | null | undefine
   if (count !== ids.length) throw new Error("Select active users for the project leads.");
 }
 
-export async function validateProjectManagers(projectManagerId: string | null, deliveryManagerId: string | null) {
-  const ids = [...new Set([projectManagerId, deliveryManagerId].filter((id): id is string => !!id))];
-  const users = await prisma.user.findMany({ where: { id: { in: ids }, isActive: true }, select: { id: true } });
+type ProjectManagers = { projectManagerId?: string | null; deliveryManagerId?: string | null };
+
+/** Checks newly chosen managers only, so a project can always keep the ones it has. */
+export async function validateProjectManagers(next: ProjectManagers, current: ProjectManagers | null) {
+  const ids = [...new Set([
+    next.projectManagerId !== current?.projectManagerId ? next.projectManagerId : null,
+    next.deliveryManagerId !== current?.deliveryManagerId ? next.deliveryManagerId : null,
+  ].filter((id): id is string => !!id))];
+  if (!ids.length) return;
+  const users = await prisma.user.findMany({
+    where: { id: { in: ids }, isActive: true, status: { notIn: ["INACTIVE", "TERMINATED"] } },
+    select: { displayName: true, canManageProjects: true },
+  });
   if (users.length !== ids.length) throw new Error("Select active users for the Project Manager and Delivery Manager.");
+  const notAllowed = users.find((user) => !user.canManageProjects);
+  if (notAllowed) {
+    throw new Error(`${notAllowed.displayName} cannot be a Project Manager or Delivery Manager. Turn on "Can manage projects" for them on the Users page first.`);
+  }
 }

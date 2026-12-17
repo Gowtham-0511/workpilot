@@ -1,7 +1,10 @@
 "use server";
 
-import { projectLeadFields } from "@/lib/projects/rules";
-import { auditProjectLeadChanges, validateProjectLeads } from "@/lib/projects/service";
+import { customFieldsSchema } from "@/lib/custom-fields";
+import { formatPhone } from "@/lib/clients/phone";
+import { clientRecordData, clientSaveIssue } from "@/lib/clients/rules";
+import { duplicateProjectIssue, projectLeadFields, projectSaveIssue } from "@/lib/projects/rules";
+import { auditProjectLeadChanges, validateProjectLeads, validateProjectManagers } from "@/lib/projects/service";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
 import { setOrganizationReportingManager } from "../lib/users/service";
@@ -116,7 +119,7 @@ const ClientValidation = z.object({
   currency: z.string().length(3, "Currency code must be exactly 3 characters").toUpperCase(),
   billingModelId: billingModelIdSchema,
   isActive: z.boolean(),
-  customFields: z.unknown().optional(),
+  customFields: customFieldsSchema.optional(),
 });
 
 const ProjectMemberValidation = z.object({
@@ -134,8 +137,8 @@ const ProjectMemberValidation = z.object({
 
 const ProjectValidation = z.object({
   ...projectLeadFields,
-  projectCode: z.string().min(2, "Project code must be at least 2 characters").toUpperCase(),
-  name: z.string().min(2, "Project name must be at least 2 characters"),
+  projectCode: z.string().trim().min(2, "Project code must be at least 2 characters").toUpperCase(),
+  name: z.string().trim().min(2, "Project name must be at least 2 characters"),
   description: z.string().optional().nullable(),
   clientId: z.string().min(1, "Client selection is required"),
   deliveryManagerId: z.string().optional().nullable(),
@@ -172,6 +175,7 @@ export async function upsertUser(data: {
   designationId: string;
   roleIds: string[];
   managerId?: string; // reporting manager ID
+  canManageProjects?: boolean; // omitted = keep the current setting
 }) {
   try {
     const actor = await requireActionAccess("finance");
@@ -191,6 +195,7 @@ export async function upsertUser(data: {
       countryId: data.countryId,
       departmentId: data.departmentId,
       designationId: data.designationId,
+      canManageProjects: data.canManageProjects,
     };
 
     const user = await prisma.$transaction(async (tx) => {
@@ -871,6 +876,26 @@ export async function importEmployees(employees: {
   }
 }
 
+/** Activates or deactivates a client without re-saving the rest of its record. */
+export async function setClientActive(clientId: string, isActive: boolean) {
+  try {
+    const actor = await requireActionAccess("finance");
+    const input = z.object({ clientId: z.string().min(1), isActive: z.boolean() }).parse({ clientId, isActive });
+    await prisma.$transaction(async (tx) => {
+      const previous = await tx.client.findUniqueOrThrow({ where: { id: input.clientId }, select: { isActive: true } });
+      await tx.client.update({ where: { id: input.clientId }, data: { isActive: input.isActive } });
+      await tx.auditLog.create({
+        data: { userId: actor.id, entity: "Client", entityId: input.clientId, action: "SET_ACTIVE", oldValue: previous, newValue: { isActive: input.isActive } },
+      });
+    });
+    revalidatePath("/dashboard/finance/clients");
+    return { success: true };
+  } catch (error: unknown) {
+    console.error("setClientActive error:", error);
+    return { success: false, error: "Failed to update client status." };
+  }
+}
+
 export async function upsertClient(data: {
   id?: string;
   clientCode: string;
@@ -892,6 +917,13 @@ export async function upsertClient(data: {
       : null;
     await ensureBillingModelAssignable(validatedClient.billingModelId, currentClient?.billingModelId ?? null);
     const validatedContacts = data.contacts.map((c: any) => ClientContactValidation.parse(c));
+    const country = await prisma.country.findUnique({
+      where: { id: validatedClient.countryId },
+      select: { code: true, name: true },
+    });
+    if (!country) return { success: false, error: "Select a valid country." };
+    const issue = clientSaveIssue({ currency: validatedClient.currency, country, contacts: validatedContacts });
+    if (issue) return { success: false, error: issue };
 
     const existing = await prisma.client.findUnique({
       where: { clientCode: validatedClient.clientCode },
@@ -900,7 +932,7 @@ export async function upsertClient(data: {
       return { success: false, error: `Client code '${validatedClient.clientCode}' already exists.` };
     }
 
-    let contactsToSave = [...validatedContacts];
+    let contactsToSave = validatedContacts.map((c) => ({ ...c, phone: c.phone ? formatPhone(c.phone, country.code) : null }));
     const primaryCount = contactsToSave.filter((c) => c.isPrimary && c.isActive).length;
     if (primaryCount > 1) {
       return { success: false, error: "Only one primary contact can be selected." };
@@ -916,15 +948,7 @@ export async function upsertClient(data: {
       client = await prisma.$transaction(async (tx) => {
         const updatedClient = await tx.client.update({
           where: { id: data.id },
-          data: {
-            clientCode: validatedClient.clientCode,
-            name: validatedClient.name,
-            legalName: validatedClient.legalName || null,
-            countryId: validatedClient.countryId,
-            currency: validatedClient.currency,
-            billingModelId: validatedClient.billingModelId,
-            isActive: validatedClient.isActive,
-          },
+          data: clientRecordData(validatedClient),
         });
         await auditBillingModelChange(tx, actor.id, "Client", updatedClient.id, currentClient?.billingModelId ?? null, updatedClient.billingModelId);
 
@@ -974,15 +998,7 @@ export async function upsertClient(data: {
     } else {
       client = await prisma.$transaction(async (tx) => {
         const createdClient = await tx.client.create({
-          data: {
-            clientCode: validatedClient.clientCode,
-            name: validatedClient.name,
-            legalName: validatedClient.legalName || null,
-            countryId: validatedClient.countryId,
-            currency: validatedClient.currency,
-            billingModelId: validatedClient.billingModelId,
-            isActive: validatedClient.isActive,
-          },
+          data: clientRecordData(validatedClient),
         });
         await auditBillingModelChange(tx, actor.id, "Client", createdClient.id, null, createdClient.billingModelId);
 
@@ -1040,9 +1056,12 @@ export async function upsertProject(data: {
     const actor = await requireActionAccess("finance");
 
     const validatedProject = ProjectValidation.parse(data);
+    const issue = projectSaveIssue(data);
+    if (issue) return { success: false, error: issue.message };
     await validateProjectLeads(validatedProject.offshoreLeadId, validatedProject.onsiteLeadId);
     const currentProject = data.id ? await prisma.project.findUniqueOrThrow({ where: { id: data.id } }) : null;
     await ensureBillingModelAssignable(validatedProject.billingModelId, currentProject?.billingModelId ?? null);
+    await validateProjectManagers(data, currentProject);
     const dmId = data.deliveryManagerId === undefined ? currentProject?.deliveryManagerId ?? null : validatedProject.deliveryManagerId || null;
     // Members are staffed from the Allocations page and require a DM to act as
     // their reporting manager. Reject members on a project that has no DM.
@@ -1057,12 +1076,9 @@ export async function upsertProject(data: {
       ProjectMemberValidation.parse(m)
     );
 
-    const existing = await prisma.project.findUnique({
-      where: { projectCode: validatedProject.projectCode },
-    });
-    if (existing && existing.id !== data.id) {
-      return { success: false, error: `Project code '${validatedProject.projectCode}' already exists.` };
-    }
+    const existingProjects = await prisma.project.findMany({ select: { id: true, projectCode: true, name: true } });
+    const duplicate = duplicateProjectIssue({ ...validatedProject, id: data.id }, existingProjects);
+    if (duplicate) return { success: false, error: duplicate };
 
     let project;
     if (data.id) {

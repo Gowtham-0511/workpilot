@@ -135,6 +135,7 @@ export default function FinanceUsersClient({
     joiningDate: new Date().toISOString().split("T")[0],
     exitDate: "",
     isActive: true,
+    canManageProjects: false,
     countryId: countries[0]?.id || "",
     departmentId: departments[0]?.id || "",
     designationId: designations[0]?.id || "",
@@ -239,6 +240,7 @@ export default function FinanceUsersClient({
       joiningDate: new Date().toISOString().split("T")[0],
       exitDate: "",
       isActive: true,
+      canManageProjects: false,
       countryId: countries[0]?.id || "",
       departmentId: departments[0]?.id || "",
       designationId: designations[0]?.id || "",
@@ -268,6 +270,7 @@ export default function FinanceUsersClient({
         ? new Date(user.exitDate).toISOString().split("T")[0]
         : "",
       isActive: user.isActive,
+      canManageProjects: user.canManageProjects,
       countryId: user.countryId || countries[0]?.id || "",
       departmentId: user.departmentId || departments[0]?.id || "",
       designationId: user.designationId || designations[0]?.id || "",
@@ -316,6 +319,7 @@ export default function FinanceUsersClient({
         joiningDate: new Date(formData.joiningDate).toISOString(),
         exitDate: formData.exitDate ? new Date(formData.exitDate).toISOString() : null,
         isActive: formData.isActive,
+        canManageProjects: formData.canManageProjects,
         countryId: formData.countryId,
         departmentId: formData.departmentId,
         designationId: formData.designationId,
@@ -441,7 +445,7 @@ export default function FinanceUsersClient({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `workpilot_workforce_directory_${new Date().toISOString().split("T")[0]}.csv`;
+    link.download = `chronos_workforce_directory_${new Date().toISOString().split("T")[0]}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -1453,6 +1457,28 @@ export default function FinanceUsersClient({
                   <p className="text-[11px] text-muted-foreground leading-normal">
                     When active, this employee can submit weekly timesheets, be
                     staffed to project delivery lines, and log billable hours.
+                  </p>
+                </div>
+              </label>
+            </div>
+
+            <div className="rounded-xl border border-border/80 bg-muted/20 p-3.5 mt-2">
+              <label className="flex items-start gap-3 cursor-pointer select-none">
+                <Checkbox
+                  checked={formData.canManageProjects}
+                  onCheckedChange={(checked) =>
+                    setFormData({ ...formData, canManageProjects: Boolean(checked) })
+                  }
+                  disabled={isPending}
+                  className="mt-0.5"
+                />
+                <div className="space-y-0.5">
+                  <span className="text-xs font-semibold text-foreground block">
+                    Can Manage Projects
+                  </span>
+                  <p className="text-[11px] text-muted-foreground leading-normal">
+                    Can be chosen as a Project Manager or Delivery Manager.
+                    Turning this off does not remove them from current projects.
                   </p>
                 </div>
               </label>

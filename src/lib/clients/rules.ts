@@ -1,10 +1,36 @@
 import { z } from "zod";
 import { customFieldsSchema } from "./custom-fields";
+import { formatPhone } from "./phone";
 import {
   billingModelIdSchema,
   type BillingModelBreakdownItem,
   type BillingModelOption,
 } from "../billing-models/rules";
+
+const CURRENCY_CODES = new Set(Intl.supportedValuesOf("currency"));
+
+/** Rules shared by the client form and the save action; returns the first problem found. */
+export function clientSaveIssue(client: {
+  currency: string;
+  country: { code: string; name: string };
+  contacts: readonly { name: string; email: string; phone?: string | null; isActive: boolean }[];
+}): string | null {
+  if (!CURRENCY_CODES.has(client.currency.trim().toUpperCase())) {
+    return "Enter a valid 3-letter currency code, such as INR, USD or CAD.";
+  }
+  if (!client.contacts.some((contact) => contact.isActive)) {
+    return "Add at least one active liaison contact.";
+  }
+  for (const { name, phone } of client.contacts) {
+    if (!/\p{L}/u.test(name)) return `Contact name "${name.trim()}" must contain letters.`;
+    if (phone?.trim() && !formatPhone(phone, client.country.code)) {
+      return `Enter a valid phone number for ${name.trim()}. Use the format for ${client.country.name}, or start with + and the country code.`;
+    }
+  }
+  const emails = client.contacts.map((contact) => contact.email.trim().toLowerCase());
+  const duplicate = emails.find((email, index) => emails.indexOf(email) !== index);
+  return duplicate ? `${duplicate} is used by more than one contact. Each contact needs a different email address.` : null;
+}
 
 export const ClientContactValidation = z.object({
   id: z.string().optional(),
@@ -30,6 +56,23 @@ export const ClientValidation = z.object({
 });
 
 export type ClientInput = z.infer<typeof ClientValidation>;
+
+/**
+ * The client's own columns, shared by create and update so neither can miss a
+ * field. Omitted custom fields stay as they are; an empty list clears them.
+ */
+export function clientRecordData(client: Omit<ClientInput, "id" | "contacts">) {
+  return {
+    clientCode: client.clientCode,
+    name: client.name,
+    legalName: client.legalName || null,
+    countryId: client.countryId,
+    currency: client.currency,
+    billingModelId: client.billingModelId,
+    isActive: client.isActive,
+    customFields: client.customFields,
+  };
+}
 
 export interface EnrichedClientProject {
   id: string;

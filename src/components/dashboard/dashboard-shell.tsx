@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { withBasePath } from "@/lib/basePath";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -19,6 +20,8 @@ interface DashboardShellProps {
       name: string;
     };
   }[];
+  /** Resolved on the server with hasTimesheetApprovalDuties. */
+  hasApprovalDuties: boolean;
   children: React.ReactNode;
 }
 
@@ -39,7 +42,7 @@ function UserAvatar({ displayName }: { displayName: string }) {
 
     const fetchProfilePhoto = async () => {
       try {
-        const response = await fetch("/api/user/photo");
+        const response = await fetch(withBasePath("/api/user/photo"));
         if (response.status === 200) {
           const blob = await response.blob();
           objectUrl = URL.createObjectURL(blob);
@@ -88,7 +91,7 @@ function BrandMark({ subtitle, isCollapsed }: { subtitle: string; isCollapsed?: 
       {!isCollapsed && (
         <div className="flex flex-col min-w-0">
           <span className="font-display text-sm font-semibold leading-none tracking-tight text-foreground truncate">
-            Workpilot
+            Chronos
           </span>
           <span className="mt-1 font-clock text-[0.6rem] font-medium uppercase tracking-[0.2em] text-primary truncate">
             {subtitle}
@@ -103,6 +106,7 @@ export default function DashboardShell({
   roleKey,
   userDisplayName,
   userRoles,
+  hasApprovalDuties,
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
@@ -135,7 +139,7 @@ export default function DashboardShell({
   };
 
   // Compute navigation groups directly from the user's assigned roles
-  const navGroups = getNavGroupsForUser(userRoles);
+  const navGroups = getNavGroupsForUser(userRoles, { hasApprovalDuties });
 
   // Derive primary role display label
   const primaryRoleDisplay = userRoles.length > 0
@@ -255,6 +259,8 @@ export default function DashboardShell({
                     <Link
                       key={item.href}
                       href={item.href}
+                      // Prefetching every sidebar page would render all of them on the server at once.
+                      prefetch={false}
                       onClick={() => setIsOpen(false)}
                       title={isCollapsed ? item.name : undefined}
                       aria-current={isActive ? "page" : undefined}

@@ -1,4 +1,5 @@
 import React from "react";
+import { hasTimesheetApprovalDuties } from "@/lib/timesheets/approvalService";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import DashboardShell from "@/components/dashboard/dashboard-shell";
@@ -13,7 +14,7 @@ export default async function EmployeeLayout({
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect("/login");
+    redirect("/session-expired");
   }
 
   // Allow Employee and Admin roles to view the dashboard
@@ -31,6 +32,7 @@ export default async function EmployeeLayout({
       roleKey="employee"
       userDisplayName={user.displayName}
       userRoles={user.userRoles}
+      hasApprovalDuties={await hasTimesheetApprovalDuties(user)}
     >
       {children}
     </DashboardShell>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "../../../lib/auth";
 import { signOutAction } from "@/actions/auth-actions";
@@ -13,7 +14,7 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
   const { role } = await params;
 
   if (!user) {
-    redirect("/login");
+    redirect("/session-expired");
   }
 
   const userRoles = user.userRoles || [];
@@ -52,7 +53,7 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-tr from-blue-600 to-violet-600">
                 <span className="font-bold text-white text-sm">W</span>
               </div>
-              <span className="font-semibold text-lg tracking-tight text-white">Workpilot</span>
+              <span className="font-semibold text-lg tracking-tight text-white">Chronos</span>
             </div>
 
             <div className="flex items-center gap-4">
@@ -80,9 +81,9 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
               but your profile is only authorized for: <span className="font-bold capitalize">{rolesList.join(", ") || "no role"}</span>.
             </p>
             <div className="mt-4">
-              <a href="/dashboard" className="text-sm text-blue-400 underline hover:text-blue-300">
+              <Link href="/dashboard" className="text-sm text-blue-400 underline hover:text-blue-300">
                 Go to default Dashboard
-              </a>
+              </Link>
             </div>
           </div>
         ) : (
@@ -106,7 +107,7 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
                     }
                     const isActive = normalizeRole(ur.role.name) === normalizedTargetRole;
                     return (
-                      <a href={`/dashboard/${rSlug}`} key={ur.id} title={`Switch to ${ur.role.name} dashboard`}>
+                      <Link href={`/dashboard/${rSlug}`} key={ur.id} title={`Switch to ${ur.role.name} dashboard`}>
                         <span
                           className={`rounded-full px-3.5 py-1 text-xs font-semibold tracking-wide uppercase transition-all duration-200 cursor-pointer ${
                             isActive
@@ -116,7 +117,7 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
                         >
                           {ur.role.name}
                         </span>
-                      </a>
+                      </Link>
                     );
                   })}
                 </div>
@@ -148,7 +149,7 @@ export default async function DashboardRolePage({ params }: DashboardRolePagePro
               <div className="rounded-2xl border border-yellow-950/80 bg-yellow-950/10 p-6 text-center backdrop-blur-md">
                 <h2 className="text-xl font-semibold text-yellow-500">No Role Assigned</h2>
                 <p className="mt-2 text-sm text-slate-400 max-w-md mx-auto">
-                  Your Microsoft account is verified, but you have not been assigned any roles in Workpilot yet. 
+                  Your Microsoft account is verified, but you have not been assigned any roles in Chronos yet. 
                   Please contact your administrator to provision your access permissions.
                 </p>
               </div>

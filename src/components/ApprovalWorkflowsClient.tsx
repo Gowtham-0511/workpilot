@@ -457,7 +457,7 @@ export default function ApprovalWorkflowsClient({
     link.href = url;
     link.setAttribute(
       "download",
-      `workpilot_approval_workflows_${new Date().toISOString().split("T")[0]}.csv`
+      `chronos_approval_workflows_${new Date().toISOString().split("T")[0]}.csv`
     );
     document.body.appendChild(link);
     link.click();
