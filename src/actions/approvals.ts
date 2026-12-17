@@ -2,6 +2,7 @@
 
 import { canAccessAction } from "../lib/auth/actionPolicy";
 import { leaveDescription } from "../lib/leave/rules";
+import { decideLeave, readPendingLeavesForApprover, resolveLeaveApprover } from "../lib/leave/approvalRepository";
 
 import { loadPendingTimesheets, actOnTimesheet, requireTimesheetApprovalAccess } from "../lib/timesheets/approvalService";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
@@ -20,7 +21,6 @@ import {
   AllocationStatus, 
   ApprovalStatus, 
   TimesheetStatus, 
-  LeaveStatus, 
   ExpenseStatus,
   NotificationType,
   NotificationStatus
@@ -133,46 +133,9 @@ export async function getPendingApprovals(userId: string) {
       };
     }).filter(t => t.meta.entries.length > 0);
 
-    // 3. Fetch Leaves Pending Approval
-    // Never show the signed-in user's own leave requests in their approval inbox.
-    // Route each request via reporting manager -> next level up -> Admin/HR fallback,
-    // plus project DM scope and global Admin/TMG/VP scope for other users' requests.
-    const teamAllocations = dmProjectIds.length
-      ? await prisma.employeeAllocation.findMany({
-          where: {
-            projectId: { in: dmProjectIds },
-            isActive: true,
-            employeeId: { not: userId },
-          },
-          select: { employeeId: true }
-        })
-      : [];
-    const teamEmployeeIds = Array.from(new Set(teamAllocations.map(a => a.employeeId)));
-
-    const candidateLeaves = await prisma.leaveRequest.findMany({
-      where: {
-        status: LeaveStatus.PENDING,
-        isActive: true,
-        employeeId: { not: userId },
-      },
-      include: {
-        employee: { include: { designation: true } },
-        leaveType: true
-      }
-    });
-
-    const pendingLeaves = candidateLeaves.filter((l) => {
-      if (l.employeeId === userId) return false;
-      const routed = resolveNextApproverFromGraph({
-        requesterId: l.employeeId,
-        graph: approverGraph,
-      });
-      if (routed.approverId && approverIds.includes(routed.approverId)) {
-        return true;
-      }
-      if (isTMG || isVP) return true;
-      return teamEmployeeIds.includes(l.employeeId);
-    });
+    // 3. Leave requests go to the employee's current reporting manager (or
+    // their delegate), never to the employee and never company-wide.
+    const pendingLeaves = await readPendingLeavesForApprover(await resolveLeaveApprover(userId));
 
     const leaveApprovals = pendingLeaves.map(l => ({
       id: l.id,
@@ -401,6 +364,7 @@ export async function submitApprovalAction(
       return { success: true };
     }
 
+    let leaveApprover: Awaited<ReturnType<typeof resolveLeaveApprover>> | null = null;
     if (type === "Leave") {
       const leave = await prisma.leaveRequest.findUnique({
         where: { id },
@@ -410,7 +374,8 @@ export async function submitApprovalAction(
         return { success: false, error: "Leave request not found", statusCode: 404 };
       }
       assertNotSelfApproval(leave.employeeId, currentApproverId);
-      await assertCanActOnEmployeeRequest(currentUser, leave.employeeId);
+      // Authority (reporting manager or delegate) is enforced by decideLeave below.
+      leaveApprover = await resolveLeaveApprover(currentApproverId);
     } else if (type === "Expense") {
       const expense = await prisma.expense.findUnique({
         where: { id },
@@ -454,15 +419,8 @@ export async function submitApprovalAction(
 
     await prisma.$transaction(async (tx) => {
       // Timesheet actions are handled by the shared scoped service above.
-      if (type === "Leave") {
-        const statusVal = action === "APPROVE" ? LeaveStatus.APPROVED : LeaveStatus.REJECTED;
-        await tx.leaveRequest.update({
-          where: { id },
-          data: {
-            status: statusVal,
-            approvedById: currentApproverId
-          }
-        });
+      if (type === "Leave" && leaveApprover) {
+        await decideLeave(tx, { leaveId: id, actorId: currentApproverId, approver: leaveApprover, action, comments });
       }
 
       // 3. Process Expense

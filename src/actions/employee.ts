@@ -39,8 +39,7 @@ import { findOrCreateWeekHeader, saveWeekCorrections, type TimesheetDayCorrectio
 import { coverageForDate, isWeekOff, leaveDescription, WEEK_OFF_CODE_PREFIX } from "../lib/leave/rules";
 import { readActiveLeave, readLeaveCalendar } from "../lib/leave/repository";
 import { bookTimeOff } from "../lib/leave/service";
-import { loadTimesheetHistory } from "../lib/timesheets/loadHistory";
-import { countOverdueTimesheets } from "../lib/timesheets/historyService";
+import { loadOverdueTimesheetCount, loadTimesheetHistory } from "../lib/timesheets/loadHistory";
 import {
   buildProjectDayRules,
   entriesAfterAllocationEnd,
@@ -127,64 +126,66 @@ export async function getEmployeeDashboard(employeeId: string) {
     const authorizedUser = await requireActionAccess("employee");
     if (employeeId !== authorizedUser.id) throw new Error("Forbidden");
 
-    // Get employee with country for policy
-    const employee = await prisma.user.findUnique({
-      where: { id: employeeId },
-      include: {
-        country: {
-          include: { policies: true, holidays: true },
-        },
-      },
-    });
+    // The signed-in user record already carries the country, so every lookup
+    // below is independent: run them together instead of one after another.
+    const now = new Date();
+    const { weekStart, weekEnd } = getWeekBoundaries(now);
+    const thirtyDaysLater = new Date(now);
+    thirtyDaysLater.setDate(thirtyDaysLater.getDate() + 30);
 
-    if (!employee) {
+    const [
+      country,
+      currentTimesheet,
+      allocations,
+      pendingTimesheets,
+      pendingLeaves,
+      pendingExpenses,
+      upcomingHolidays,
+      unreadNotifications,
+    ] = await Promise.all([
+      prisma.country.findUnique({
+        where: { id: authorizedUser.countryId },
+        select: { policies: { where: { isActive: true }, select: { weeklyHours: true, workingHoursPerDay: true } } },
+      }),
+      prisma.timesheetHeader.findFirst({
+        where: { employeeId, weekStart: { gte: weekStart }, weekEnd: { lte: weekEnd }, isActive: true },
+        select: { status: true, days: { where: { isActive: true }, select: { loggedHours: true } } },
+      }),
+      prisma.employeeAllocation.findMany({
+        where: { employeeId, isActive: true },
+        include: { project: { include: { client: true } } },
+      }),
+      // Same calendar-complete overdue rules as the timesheet page, including
+      // unopened weeks, but reading only week dates and status.
+      loadOverdueTimesheetCount(employeeId, authorizedUser, now),
+      prisma.leaveRequest.count({ where: { employeeId, status: LeaveStatus.PENDING, isActive: true } }),
+      prisma.expense.count({ where: { employeeId, status: ExpenseStatus.PENDING, isActive: true } }),
+      prisma.holidayCalendar.findMany({
+        where: { countryId: authorizedUser.countryId, isActive: true, holidayDate: { gte: now, lte: thirtyDaysLater } },
+        orderBy: { holidayDate: "asc" },
+        take: 5,
+      }),
+      prisma.notification.count({
+        where: {
+          userId: employeeId,
+          status: { in: [NotificationStatus.PENDING, NotificationStatus.SENT] },
+          isActive: true,
+        },
+      }),
+    ]);
+
+    if (!country) {
       return { success: false, error: "Employee not found" };
     }
+    const employee = authorizedUser;
 
-    const policy = employee.country.policies.find((p) => p.isActive);
+    const policy = country.policies[0];
     const weeklyHours = policy ? Number(policy.weeklyHours) : 40;
     const workingHoursPerDay = policy ? Number(policy.workingHoursPerDay) : 8;
 
-    // Current week boundaries (Monday-based)
-    const now = new Date();
-    const { weekStart, weekEnd } = getWeekBoundaries(now);
-
-    // Current week timesheet with days
-    const currentTimesheet = await prisma.timesheetHeader.findFirst({
-      where: {
-        employeeId,
-        weekStart: { gte: weekStart },
-        weekEnd: { lte: weekEnd },
-        isActive: true,
-      },
-      include: {
-        days: {
-          where: { isActive: true },
-        },
-      },
-    });
-
     const loggedHours = currentTimesheet
-      ? currentTimesheet.days.reduce(
-          (sum, d) => sum + Number(d.loggedHours),
-          0
-        )
+      ? currentTimesheet.days.reduce((sum, d) => sum + Number(d.loggedHours), 0)
       : 0;
-
-    // Active allocations
-    const allocations = await prisma.employeeAllocation.findMany({
-      where: {
-        employeeId,
-        isActive: true,
-      },
-      include: {
-        project: {
-          include: {
-            client: true,
-          },
-        },
-      },
-    });
 
     const projectAllocations = allocations
       .filter((a) => a.allocationStatus === AllocationStatus.PROJECT && a.project)
@@ -201,51 +202,6 @@ export async function getEmployeeDashboard(employeeId: string) {
       (a) => a.allocationStatus === AllocationStatus.BENCH
     );
 
-    // Use the same calendar-complete history as the timesheet page, including
-    // unopened weeks. The current draft is displayed separately in This Week.
-    const pendingTimesheets = countOverdueTimesheets(await loadTimesheetHistory(employeeId, now));
-
-    const pendingLeaves = await prisma.leaveRequest.count({
-      where: {
-        employeeId,
-        status: LeaveStatus.PENDING,
-        isActive: true,
-      },
-    });
-
-    const pendingExpenses = await prisma.expense.count({
-      where: {
-        employeeId,
-        status: ExpenseStatus.PENDING,
-        isActive: true,
-      },
-    });
-
-    // Upcoming holidays (next 30 days)
-    const thirtyDaysLater = new Date();
-    thirtyDaysLater.setDate(thirtyDaysLater.getDate() + 30);
-
-    const upcomingHolidays = await prisma.holidayCalendar.findMany({
-      where: {
-        countryId: employee.countryId,
-        isActive: true,
-        holidayDate: {
-          gte: now,
-          lte: thirtyDaysLater,
-        },
-      },
-      orderBy: { holidayDate: "asc" },
-      take: 5,
-    });
-
-    // Unread notifications count
-    const unreadNotifications = await prisma.notification.count({
-      where: {
-        userId: employeeId,
-        status: { in: [NotificationStatus.PENDING, NotificationStatus.SENT] },
-        isActive: true,
-      },
-    });
 
     return {
       success: true,
