@@ -5,10 +5,10 @@ import {
   submitFinanceBulkLeaveDecision,
 } from "@/actions/finance-approvals";
 
+import { getApprovalErrorStatus } from "@/lib/approvals/routing";
+
 function statusFor(error: string): number {
-  if (error === "Unauthorized") return 401;
-  if (error === "Forbidden") return 403;
-  return 400;
+  return getApprovalErrorStatus(error, 400);
 }
 
 export async function GET(request: Request) {

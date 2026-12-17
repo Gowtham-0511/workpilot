@@ -63,11 +63,6 @@ export default async function TasksPage() {
               </span>
               Task Catalog &amp; Billing Governance
             </h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-              Centralized enterprise task directory standardizing timesheet work
-              items, enforcing billable vs non-billable classification, and
-              provisioning default project packages.
-            </p>
           </div>
 
           {/* Quick Cross-Module Shortcuts */}

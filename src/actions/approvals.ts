@@ -2,13 +2,20 @@
 
 import { canAccessAction } from "../lib/auth/actionPolicy";
 import { leaveDescription } from "../lib/leave/rules";
-import type { LeaveApprover } from "../lib/leave/approvalRules";
 import { decideLeave, readPendingLeavesForApprover, resolveLeaveApprover } from "../lib/leave/approvalRepository";
 
 import { loadPendingTimesheets, actOnTimesheet, requireTimesheetApprovalAccess } from "../lib/timesheets/approvalService";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
 import { revalidatePath } from "next/cache";
+import { getCurrentUser } from "../lib/auth";
+import {
+  assertNotSelfApproval,
+  getApprovalErrorStatus,
+  loadApproverGraph,
+  resolveNextApproverFromGraph,
+  resolveNextApproverId,
+} from "../lib/approvals/routing";
 import { prisma } from "../lib/prisma";
 import { 
   AllocationStatus, 
@@ -64,12 +71,16 @@ export async function getPendingApprovals(userId: string) {
     const approverIds = [userId, ...delegators];
 
     // Find the user's role names to check global permissions (like TMG or Admin/VP)
-    const userWithRoles = await prisma.user.findUnique({
-      where: { id: userId },
-      include: { userRoles: { include: { role: true } } }
-    });
+    const [userWithRoles, approverGraph] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        include: { userRoles: { include: { role: true } } }
+      }),
+      loadApproverGraph(prisma),
+    ]);
     const roles = userWithRoles?.userRoles.map(ur => ur.role.name.toLowerCase()) || [];
     const isTMG = roles.includes("tmg") || roles.includes("admin");
+    const isVP = roles.includes("vice president") || roles.includes("admin") || roles.includes("delivery manager");
 
     // 2. Fetch Timesheets Pending Approval
     // A timesheet is pending if:
@@ -77,7 +88,10 @@ export async function getPendingApprovals(userId: string) {
     // - The employee logged entries on projects managed by the DM (or delegators)
     const dmProjects = await prisma.project.findMany({
       where: {
-        deliveryManagerId: { in: approverIds },
+        OR: [
+          { deliveryManagerId: { in: approverIds } },
+          { projectManagerId: { in: approverIds } },
+        ],
         isActive: true
       },
       select: { id: true }
@@ -86,7 +100,9 @@ export async function getPendingApprovals(userId: string) {
 
     const pendingTimesheets = await loadPendingTimesheets(userId, undefined, undefined, delegators);
 
-    const timesheetApprovals = pendingTimesheets.map(t => {
+    const timesheetApprovals = pendingTimesheets
+      .filter(t => t.employeeId !== userId)
+      .map(t => {
       // The shared service has already filtered entries to this approver's authority.
       const filteredEntries = t.days.flatMap(day => day.entries.map(entry => ({
         id: entry.id,
@@ -137,22 +153,35 @@ export async function getPendingApprovals(userId: string) {
       }
     }));
 
-    if (!canAccessAction(authorizedUser, "approvals")) return { success: true, data: [...timesheetApprovals, ...leaveApprovals] };
-
-
-    // 4. Fetch Expenses Pending Approval
-    // Pending expenses on DM projects
-    const pendingExpenses = await prisma.expense.findMany({
+    // 4. Fetch Expenses Pending Approval (never requester's own)
+    const candidateExpenses = await prisma.expense.findMany({
       where: {
         status: ExpenseStatus.PENDING,
         isActive: true,
-        projectId: { in: dmProjectIds }
+        employeeId: { not: userId },
       },
       include: {
         employee: true,
         project: true,
         currency: true
       }
+    });
+
+    const pendingExpenses = candidateExpenses.filter((e) => {
+      if (e.employeeId === userId) return false;
+      const candidateIds = e.project
+        ? [e.project.projectManagerId, e.project.deliveryManagerId]
+        : [];
+      const routed = resolveNextApproverFromGraph({
+        requesterId: e.employeeId,
+        graph: approverGraph,
+        candidateApproverIds: candidateIds,
+      });
+      if (routed.approverId && approverIds.includes(routed.approverId)) {
+        return true;
+      }
+      if (e.projectId && dmProjectIds.includes(e.projectId)) return true;
+      return isTMG || isVP;
     });
 
     const expenseApprovals = pendingExpenses.map(e => ({
@@ -171,13 +200,14 @@ export async function getPendingApprovals(userId: string) {
       }
     }));
 
-    // 5. Fetch Resource Requests Pending Approval (Only for TMG / Admins)
+    // 5. Fetch Resource Requests Pending Approval (Only for TMG / Admins, never own)
     let resourceRequestApprovals: any[] = [];
     if (isTMG) {
       const pendingResourceRequests = await prisma.resourceRequest.findMany({
         where: {
           status: ApprovalStatus.PENDING,
-          isActive: true
+          isActive: true,
+          requestedById: { not: userId },
         },
         include: {
           project: true,
@@ -203,18 +233,15 @@ export async function getPendingApprovals(userId: string) {
       }));
     }
 
-    // 6. Fetch Employee Release Requests (Only for TMG / Admins)
-    // In our system, employee releases can be fetched from allocations that are pending TMG confirmation to return to BENCH.
-    // For demo/UX purposes, releases are simulated or fetched from active release requests.
-    // Let's check employee allocations ending soon, or look at allocations flagged.
-    // We will query active allocations that have ending dates set.
+    // 6. Fetch Employee Release Requests (Only for TMG / Admins, never own)
     let releaseApprovals: any[] = [];
     if (isTMG) {
       const pendingReleases = await prisma.employeeAllocation.findMany({
         where: {
           allocationStatus: AllocationStatus.PROJECT,
           isActive: true,
-          endDate: { gte: now }
+          endDate: { gte: now },
+          employeeId: { not: userId },
         },
         include: {
           employee: true,
@@ -260,6 +287,46 @@ export async function getPendingApprovals(userId: string) {
   }
 }
 
+async function assertCanActOnEmployeeRequest(
+  currentUser: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>,
+  requesterId: string,
+  candidateApproverIds: readonly (string | null | undefined)[] = []
+): Promise<void> {
+  if (canAccessAction(currentUser, "approvals")) return;
+
+  const now = new Date();
+  const [delegations, resolvedApproverId, managedTeam] = await Promise.all([
+    prisma.approvalDelegation.findMany({
+      where: {
+        delegateeId: currentUser.id,
+        isActive: true,
+        fromDate: { lte: now },
+        toDate: { gte: now },
+      },
+      select: { delegatorId: true },
+    }),
+    resolveNextApproverId(prisma, requesterId, candidateApproverIds),
+    prisma.employeeAllocation.findFirst({
+      where: {
+        employeeId: requesterId,
+        isActive: true,
+        project: {
+          isActive: true,
+          OR: [{ deliveryManagerId: currentUser.id }, { projectManagerId: currentUser.id }],
+        },
+      },
+      select: { id: true },
+    }),
+  ]);
+
+  const actorIds = new Set([currentUser.id, ...delegations.map((d) => d.delegatorId)]);
+  if ((resolvedApproverId && actorIds.has(resolvedApproverId)) || managedTeam) {
+    return;
+  }
+
+  throw new Error("Forbidden");
+}
+
 /**
  * Handle individual approval/rejection action
  */
@@ -269,26 +336,91 @@ export async function submitApprovalAction(
   action: "APPROVE" | "REJECT",
   comments?: string,
   approverId?: string
-) {
+): Promise<{ success: boolean; error?: string; statusCode?: number }> {
   try {
-    const authorizedUser = await (type === "Timesheet" || type === "Leave" ? requireTimesheetApprovalAccess() : requireActionAccess("approvals"));
-    if (approverId && approverId !== authorizedUser.id) throw new Error("Forbidden");
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+      return { success: false, error: "Unauthorized", statusCode: 401 };
+    }
+    if (approverId && approverId !== currentUser.id) {
+      return { success: false, error: "Forbidden", statusCode: 403 };
+    }
 
-    const currentApproverId = authorizedUser.id;
+    const currentApproverId = currentUser.id;
 
     if (type === "Timesheet") {
+      const header = await prisma.timesheetHeader.findUnique({
+        where: { id },
+        select: { employeeId: true },
+      });
+      if (!header) {
+        return { success: false, error: "Timesheet not found", statusCode: 404 };
+      }
+      assertNotSelfApproval(header.employeeId, currentApproverId);
+      await requireTimesheetApprovalAccess();
       await actOnTimesheet(id, currentApproverId, action, comments);
       revalidatePath("/dashboard/approvals");
       revalidatePath("/dashboard/approval-workspace/approvals");
       return { success: true };
     }
 
-    const leaveApprover = type === "Leave" ? await resolveLeaveApprover(currentApproverId) : null;
+    let leaveApprover: Awaited<ReturnType<typeof resolveLeaveApprover>> | null = null;
+    if (type === "Leave") {
+      const leave = await prisma.leaveRequest.findUnique({
+        where: { id },
+        select: { id: true, employeeId: true },
+      });
+      if (!leave) {
+        return { success: false, error: "Leave request not found", statusCode: 404 };
+      }
+      assertNotSelfApproval(leave.employeeId, currentApproverId);
+      // Authority (reporting manager or delegate) is enforced by decideLeave below.
+      leaveApprover = await resolveLeaveApprover(currentApproverId);
+    } else if (type === "Expense") {
+      const expense = await prisma.expense.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          employeeId: true,
+          project: { select: { projectManagerId: true, deliveryManagerId: true } },
+        },
+      });
+      if (!expense) {
+        return { success: false, error: "Expense not found", statusCode: 404 };
+      }
+      assertNotSelfApproval(expense.employeeId, currentApproverId);
+      const candidates = expense.project
+        ? [expense.project.projectManagerId, expense.project.deliveryManagerId]
+        : [];
+      await assertCanActOnEmployeeRequest(currentUser, expense.employeeId, candidates);
+    } else if (type === "Resource Request") {
+      const req = await prisma.resourceRequest.findUnique({
+        where: { id },
+        select: { id: true, requestedById: true },
+      });
+      if (!req) {
+        return { success: false, error: "Resource request not found", statusCode: 404 };
+      }
+      assertNotSelfApproval(req.requestedById, currentApproverId);
+      await requireActionAccess("approvals");
+    } else if (type === "Employee Release") {
+      const alloc = await prisma.employeeAllocation.findUnique({
+        where: { id },
+        select: { id: true, employeeId: true },
+      });
+      if (!alloc) {
+        return { success: false, error: "Allocation not found", statusCode: 404 };
+      }
+      assertNotSelfApproval(alloc.employeeId, currentApproverId);
+      await requireActionAccess("approvals");
+    } else {
+      return { success: false, error: "Unsupported approval type", statusCode: 400 };
+    }
 
     await prisma.$transaction(async (tx) => {
       // Timesheet actions are handled by the shared scoped service above.
-      if (type === "Leave") {
-        await decideLeave(tx, { leaveId: id, actorId: currentApproverId, approver: leaveApprover as LeaveApprover, action, comments });
+      if (type === "Leave" && leaveApprover) {
+        await decideLeave(tx, { leaveId: id, actorId: currentApproverId, approver: leaveApprover, action, comments });
       }
 
       // 3. Process Expense
@@ -337,11 +469,15 @@ export async function submitApprovalAction(
             });
 
             if (activeProjectAllocations.length === 0) {
+              const benchManagerId =
+                (await resolveNextApproverId(tx, allocation.employeeId, [currentApproverId])) ??
+                currentApproverId;
+
               // Create bench allocation
               await tx.employeeAllocation.create({
                 data: {
                   employeeId: allocation.employeeId,
-                  reportingManagerId: currentApproverId,
+                  reportingManagerId: benchManagerId,
                   allocationPercentage: 100,
                   allocationStatus: AllocationStatus.BENCH,
                   startDate: new Date(),
@@ -381,9 +517,15 @@ export async function submitApprovalAction(
     });
 
     revalidatePath("/dashboard/approvals");
+    revalidatePath("/dashboard/employee/leave");
+    revalidatePath("/dashboard/finance/leave-approvals");
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to process approval",
+      statusCode: getApprovalErrorStatus(error, 400),
+    };
   }
 }
 
@@ -394,18 +536,30 @@ export async function submitBulkApprovals(
   items: { id: string; type: string }[],
   action: "APPROVE" | "REJECT",
   approverId: string
-) {
+): Promise<{ success: boolean; error?: string; statusCode?: number }> {
   try {
     const authorizedUser = await requireTimesheetApprovalAccess();
-    if (approverId && approverId !== authorizedUser.id) throw new Error("Forbidden");
+    if (approverId && approverId !== authorizedUser.id) {
+      return { success: false, error: "Forbidden", statusCode: 403 };
+    }
 
     for (const item of items) {
       const result = await submitApprovalAction(item.id, item.type, action, "Bulk approved", approverId);
-      if (!result.success) throw new Error(result.error || "Approval failed.");
+      if (!result.success) {
+        return {
+          success: false,
+          error: result.error || "Approval failed.",
+          statusCode: result.statusCode ?? getApprovalErrorStatus(result.error, 400),
+        };
+      }
     }
     return { success: true };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Bulk approval failed.",
+      statusCode: getApprovalErrorStatus(error, 400),
+    };
   }
 }
 

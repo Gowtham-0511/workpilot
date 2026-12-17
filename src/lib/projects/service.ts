@@ -11,11 +11,13 @@ import {
   findProjectsWithFullRelations,
   findActiveClientsForProjects,
   findPotentialDeliveryManagers,
+  findPotentialProjectLeads,
 } from "./repository";
 import type {
   EnrichedProject,
   ProjectPortfolioMetrics,
   EnrichedProjectClient,
+  EnrichedProjectDM,
   ProjectLeaderOption,
 } from "./rules";
 
@@ -63,14 +65,19 @@ export function computeProjectPortfolioMetrics(
 }
 
 export async function loadProjectsWorkspaceData() {
-  const [rawProjects, clients, tasks, deliveryManagers, workflowCatalog, billingModels] = await Promise.all([
+  const [rawProjects, clients, tasks, rawDeliveryManagers, leadCandidates, workflowCatalog, billingModels] = await Promise.all([
     findProjectsWithFullRelations(),
     findActiveClientsForProjects(),
     loadTaskCatalog(),
     findPotentialDeliveryManagers(),
+    findPotentialProjectLeads(),
     loadWorkflowCatalog(),
     loadBillingModelOptions(),
   ]);
+  const deliveryManagers: ProjectLeaderOption[] = rawDeliveryManagers.map((manager) => ({
+    ...manager,
+    isEligibleManager: true,
+  }));
 
   const serializedProjects: EnrichedProject[] = rawProjects.map((p) => ({
     id: p.id,
@@ -150,7 +157,8 @@ export async function loadProjectsWorkspaceData() {
     billingModels,
     clients: clients as EnrichedProjectClient[],
     tasks: tasks as TaskOption[],
-    deliveryManagers: deliveryManagers satisfies ProjectLeaderOption[],
+    deliveryManagers,
+    leadCandidates: leadCandidates satisfies EnrichedProjectDM[],
     metrics,
   };
 }
@@ -158,4 +166,9 @@ export async function loadProjectsWorkspaceData() {
 
 export { saveProjectCustomFields } from "./custom-fields-service";
 
-export { auditProjectLeadChanges, validateProjectLeads, validateProjectManagers } from "./repository";
+export {
+  auditProjectLeadChanges,
+  ProjectManagerValidationError,
+  validateProjectLeads,
+  validateProjectManagers,
+} from "./repository";

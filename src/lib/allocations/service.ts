@@ -2,10 +2,12 @@ import {
   findProjectsWithAllocations,
   findEmployeesWithAllocations,
   findAssignableUsers,
+  findEligibleDeliveryManagers,
   findProjectRoles,
   findWorkflowsForAllocations,
 } from "./repository";
 import type { AllocationTelemetryMetrics } from "./rules";
+import type { ProjectLeaderOption } from "../projects/rules";
 import type { FinanceProjectRow, FinanceProjectMember } from "@/actions/finance-project-allocations";
 import type { FinanceEmployeeAllocations, FinanceAllocationLine } from "@/actions/finance-allocations";
 import { countryRulesSchema } from "@/lib/workflows/rules";
@@ -22,17 +24,23 @@ export async function loadAllocationsWorkspaceData(): Promise<{
     employeeCode: string;
     country?: { code: string; name: string };
   }[];
+  eligibleManagers: ProjectLeaderOption[];
   projectRoles: { id: string; name: string }[];
   metrics: AllocationTelemetryMetrics;
 }> {
-  const [rawProjects, rawEmpData, users, projectRoles, rawWorkflows] =
+  const [rawProjects, rawEmpData, users, rawEligibleManagers, projectRoles, rawWorkflows] =
     await Promise.all([
       findProjectsWithAllocations(),
       findEmployeesWithAllocations(),
       findAssignableUsers(),
+      findEligibleDeliveryManagers(),
       findProjectRoles(),
       findWorkflowsForAllocations(),
     ]);
+  const eligibleManagers: ProjectLeaderOption[] = rawEligibleManagers.map((manager) => ({
+    ...manager,
+    isEligibleManager: true,
+  }));
 
   const workflowCatalog = rawWorkflows.flatMap((wf) => {
     const latest = wf.versions[0];
@@ -42,6 +50,7 @@ export async function loadAllocationsWorkspaceData(): Promise<{
         {
           id: wf.id,
           name: wf.name,
+          description: wf.description,
           version: latest.version,
           rules: countryRulesSchema.parse(latest.rules),
         },
@@ -246,6 +255,7 @@ export async function loadAllocationsWorkspaceData(): Promise<{
     projects,
     employees,
     users,
+    eligibleManagers,
     projectRoles,
     metrics,
   };

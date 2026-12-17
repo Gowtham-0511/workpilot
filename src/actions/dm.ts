@@ -18,6 +18,7 @@ import { z } from "zod";
 import { getTimesheetStartDate } from "@/lib/settings";
 import { assignDeliveryProjectTask } from "../lib/tasks/service";
 import { loadDeliveryReport } from "../lib/reports/service";
+import { getApprovalErrorStatus, resolveNextApproverId } from "../lib/approvals/routing";
 
 // Validations
 const ResourceRequestSchema = z.object({
@@ -673,17 +674,23 @@ export async function sendDMOverdueReminder(data: {
 /**
  * Approve or Reject a Timesheet Header or Specific Entry
  */
-export async function submitTimesheetApproval(timesheetId: string, approverId: string, action: "APPROVE" | "REJECT" | "RETURN", comments?: string, entryId?: string) {
+export async function submitTimesheetApproval(timesheetId: string, approverId: string, action: "APPROVE" | "REJECT" | "RETURN", comments?: string, entryId?: string): Promise<{ success: boolean; error?: string; statusCode?: number }> {
   try {
     const user = await requireTimesheetApprovalAccess();
-    if (user.id !== approverId) throw new Error("Forbidden");
+    if (user.id !== approverId) {
+      return { success: false, error: "Forbidden", statusCode: 403 };
+    }
     await actOnTimesheet(timesheetId, user.id, action, comments, entryId);
     revalidatePath("/dashboard/approval-workspace/approvals");
     revalidatePath("/dashboard/approvals");
     revalidatePath("/dashboard/employee/timesheets");
     return { success: true };
   } catch (error: unknown) {
-    return { success: false, error: error instanceof Error ? error.message : "Failed to process timesheet." };
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to process timesheet.",
+      statusCode: getApprovalErrorStatus(error, 400),
+    };
   }
 }
 
@@ -792,25 +799,15 @@ export async function releaseEmployeeFromDM(data: {
       });
 
       if (activeProjectAllocations.length === 0) {
-        // Find TMG lead or default
-        const defaultTMG = await tx.user.findFirst({
-          where: {
-            userRoles: {
-              some: {
-                role: {
-                  name: "TMG",
-                },
-              },
-            },
-          },
-        });
+        const reportingManagerId =
+          (await resolveNextApproverId(tx, validated.employeeId)) ?? validated.employeeId;
 
         // Create new 100% Bench allocation
         await tx.employeeAllocation.create({
           data: {
             employeeId: validated.employeeId,
             projectId: null,
-            reportingManagerId: defaultTMG?.id || validated.employeeId,
+            reportingManagerId,
             allocationPercentage: 100,
             allocationStatus: AllocationStatus.BENCH,
             startDate: new Date(validated.releaseDate),

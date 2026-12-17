@@ -11,8 +11,6 @@ import {
   CheckCircle2,
   Search,
   Download,
-  LayoutGrid,
-  Table as TableIcon,
   X,
   AlertCircle,
   Plus,
@@ -80,7 +78,6 @@ export default function ProjectRolesClient({ roles: initialRoles }: ProjectRoles
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
-  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
 
   // Notifications
   const [successMsg, setSuccessMsg] = useState("");
@@ -474,38 +471,8 @@ export default function ProjectRolesClient({ roles: initialRoles }: ProjectRoles
           </div>
         </div>
 
-        {/* Action Group: View Mode Switcher, CSV Export & Add Button */}
+        {/* Action Group: CSV Export & Add Button */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* View Mode Toggle */}
-          <div className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5">
-            <button
-              type="button"
-              onClick={() => setViewMode("table")}
-              title="Ledger Table View"
-              className={cn(
-                "flex size-8 items-center justify-center rounded-lg transition",
-                viewMode === "table"
-                  ? "bg-card text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <TableIcon className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("cards")}
-              title="Bento Cards View"
-              className={cn(
-                "flex size-8 items-center justify-center rounded-lg transition",
-                viewMode === "cards"
-                  ? "bg-card text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <LayoutGrid className="size-3.5" />
-            </button>
-          </div>
-
           {/* Export CSV */}
           <Button
             variant="outline"
@@ -567,8 +534,8 @@ export default function ProjectRolesClient({ roles: initialRoles }: ProjectRoles
         </div>
       )}
 
-      {/* ─── Mode 1: High-Density Ledger Table View ─── */}
-      {viewMode === "table" && filteredRoles.length > 0 && (
+      {/* ─── High-Density Ledger Table View ─── */}
+      {filteredRoles.length > 0 && (
         <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
@@ -716,116 +683,6 @@ export default function ProjectRolesClient({ roles: initialRoles }: ProjectRoles
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-
-      {/* ─── Mode 2: Bento Dossier Cards View ─── */}
-      {viewMode === "cards" && filteredRoles.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredRoles.map((role) => {
-            const membersCount = role._count?.members ?? 0;
-            const billingRatesCount = role._count?.billingRates ?? 0;
-
-            return (
-              <div
-                key={role.id}
-                className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-5 shadow-xs transition hover:border-primary/40 hover:shadow-sm"
-              >
-                <div>
-                  {/* Card Header */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                        <Briefcase className="size-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <h4 className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors truncate">
-                          {role.name}
-                        </h4>
-                        <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-wider">
-                          Delivery Persona
-                        </span>
-                      </div>
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "text-[10px] shrink-0 font-medium",
-                        role.isActive
-                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                          : "bg-muted text-muted-foreground border-transparent"
-                      )}
-                    >
-                      {role.isActive ? "Available" : "Inactive"}
-                    </Badge>
-                  </div>
-
-                  {/* Description / Scope */}
-                  <div className="mt-4">
-                    {role.description ? (
-                      <p className="text-xs text-muted-foreground line-clamp-3 leading-relaxed">
-                        {role.description}
-                      </p>
-                    ) : (
-                      <p className="text-xs italic text-muted-foreground/60">
-                        No scope description specified for this delivery persona.
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Footprint Metrics & Card Footer */}
-                <div className="mt-5 space-y-3 pt-4 border-t border-border/60">
-                  <div className="grid grid-cols-2 gap-2 text-center">
-                    <div className="rounded-lg border border-border/50 bg-muted/30 p-2">
-                      <span className="text-[9px] uppercase font-mono text-muted-foreground block">
-                        Assigned Staff
-                      </span>
-                      <span className="font-mono text-xs font-bold text-foreground flex items-center justify-center gap-1 mt-0.5">
-                        <Users className="size-3 text-blue-500" />
-                        {membersCount} {membersCount === 1 ? "Member" : "Members"}
-                      </span>
-                    </div>
-                    <div className="rounded-lg border border-border/50 bg-muted/30 p-2">
-                      <span className="text-[9px] uppercase font-mono text-muted-foreground block">
-                        Rate Cards
-                      </span>
-                      <span className="font-mono text-xs font-bold text-foreground flex items-center justify-center gap-1 mt-0.5">
-                        <Coins className="size-3 text-amber-500" />
-                        {billingRatesCount} {billingRatesCount === 1 ? "Rate" : "Rates"}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openEditModal(role)}
-                      className="h-8 text-xs font-medium gap-1.5 flex-1 mr-2"
-                    >
-                      <Edit2 className="size-3 text-muted-foreground" />
-                      <span>Edit Scope</span>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setConfirmTarget(role)}
-                      title={role.isActive ? "Deactivate role" : "Reactivate role"}
-                      className={cn(
-                        "h-8 text-xs px-2.5",
-                        role.isActive
-                          ? "text-destructive hover:bg-destructive/10"
-                          : "text-emerald-600 hover:bg-emerald-500/10"
-                      )}
-                    >
-                      <Power className="size-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
         </div>
       )}
 

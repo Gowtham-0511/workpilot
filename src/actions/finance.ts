@@ -3,6 +3,7 @@
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
 import { revalidatePath } from "next/cache";
+import { assertNotSelfApproval } from "../lib/approvals/routing";
 import { prisma } from "../lib/prisma";
 import { readFinanceDashboardTotals } from "../lib/finance/dashboardRepository";
 import { summarizeFinanceDashboard } from "../lib/finance/dashboardSummary";
@@ -431,10 +432,10 @@ export async function updateInvoiceStatus(id: string, status: InvoiceStatus) {
 
 export async function getExpenses() {
   try {
-    await requireActionAccess("finance");
+    const auth = await requireActionAccess("finance");
 
     const expenses = await prisma.expense.findMany({
-      where: { isActive: true },
+      where: { isActive: true, employeeId: { not: auth.id } },
       include: {
         employee: true,
         project: true,
@@ -466,7 +467,16 @@ export async function getExpenses() {
 
 export async function approveRejectExpense(id: string, status: ExpenseStatus) {
   try {
-    await requireActionAccess("finance");
+    const auth = await requireActionAccess("finance");
+
+    const existing = await prisma.expense.findUnique({
+      where: { id },
+      select: { id: true, employeeId: true },
+    });
+    if (!existing) {
+      return { success: false, error: "Expense not found" };
+    }
+    assertNotSelfApproval(existing.employeeId, auth.id);
 
     const expense = await prisma.expense.update({
       where: { id },

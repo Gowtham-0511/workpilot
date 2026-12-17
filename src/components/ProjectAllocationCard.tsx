@@ -3,8 +3,13 @@
 import React, { useState, useTransition, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import WorkflowSelect from "./WorkflowSelect";
 import { assignApprovalWorkflow } from "../actions/workflows";
+import {
+  approverLabels,
+  approverShortLabels,
+  findCountryRule,
+  type WorkflowOption,
+} from "../lib/workflows/rules";
 import {
   addProjectMember,
   setMemberAllocation,
@@ -20,8 +25,6 @@ import {
   Trash2,
   UserPlus,
   Info,
-  User,
-  Sparkles,
   ChevronDown,
   ChevronUp,
   Search,
@@ -29,7 +32,6 @@ import {
   ChevronRight,
   AlertTriangle,
 } from "lucide-react";
-import { SearchableSelect } from "./ui/searchable-select";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import {
@@ -74,6 +76,90 @@ interface Msg {
 
 const PAGE_SIZE = 8;
 
+function summarizeWorkflowShort(workflow: WorkflowOption | undefined): string {
+  if (!workflow) return "Existing manager approval rules";
+  if (workflow.description?.trim()) return workflow.description.trim();
+  const preview = workflow.rules
+    .slice(0, 3)
+    .map(
+      (rule) =>
+        `${rule.countryCode === "*" ? "Default" : rule.countryCode}: ${approverShortLabels[rule.approver]}`
+    )
+    .join("; ");
+  return workflow.rules.length > 3 ? `${preview}…` : preview;
+}
+
+function describeWorkflowFull(
+  workflow: WorkflowOption | undefined,
+  inheritedWorkflow: WorkflowOption | undefined,
+  countryCode?: string,
+  ownerCategory?: "TEAM_MEMBER" | "PROJECT_MANAGER" | "DELIVERY_MANAGER"
+): string {
+  if (ownerCategory === "PROJECT_MANAGER") {
+    return "Project Manager entries → their reporting manager.";
+  }
+  if (ownerCategory === "DELIVERY_MANAGER") {
+    return "Delivery Manager entries → Project Manager.";
+  }
+  const active = workflow ?? inheritedWorkflow;
+  if (!active) return "Existing manager approval rules.";
+
+  const lines: string[] = [`${active.name} (v${active.version})`];
+  if (active.description?.trim()) {
+    lines.push(active.description.trim());
+  }
+  if (countryCode) {
+    const matching = findCountryRule(active.rules, countryCode);
+    if (matching) {
+      lines.push(`This member (${countryCode}): ${approverLabels[matching.approver]}`);
+    }
+  }
+  for (const rule of active.rules) {
+    const scope = rule.countryCode === "*" ? "Other countries" : rule.countryCode;
+    lines.push(`${scope}: ${approverLabels[rule.approver]}`);
+  }
+  return lines.join("\n");
+}
+
+function AllocationGauge({
+  currentPct,
+  otherPct,
+}: {
+  currentPct: number;
+  otherPct: number;
+}) {
+  const totalPct = Math.round((otherPct + currentPct) * 100) / 100;
+  const isOverAllocated = totalPct > 100;
+  return (
+    <div className="w-40">
+      <div className="mb-1 flex justify-between font-mono text-[10px] text-muted-foreground">
+        <span>This {currentPct}%</span>
+        <span>Other {otherPct}%</span>
+      </div>
+      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
+        <div
+          className={`h-full transition-all duration-300 ${isOverAllocated ? "bg-destructive" : "bg-primary"}`}
+          style={{ width: `${Math.min(100, Math.max(0, currentPct))}%` }}
+        />
+        <div
+          className="h-full bg-muted-foreground/35 transition-all duration-300"
+          style={{
+            width: `${Math.max(0, Math.min(100 - Math.max(0, currentPct), otherPct))}%`,
+          }}
+        />
+      </div>
+      <div
+        className={`mt-1 font-mono text-[10px] font-semibold ${
+          isOverAllocated ? "text-destructive" : "text-muted-foreground"
+        }`}
+      >
+        Total {totalPct}%
+        {isOverAllocated && " · Over-allocated"}
+      </div>
+    </div>
+  );
+}
+
 export default function ProjectAllocationCard({
   project,
   users,
@@ -93,8 +179,6 @@ export default function ProjectAllocationCard({
   // Card expansion, in-card search, and pagination
   const [isExpanded, setIsExpanded] = useState(true);
   const [memberSearch, setMemberSearch] = useState("");
-  // Allocation whose approval-route picker is open (one at a time).
-  const [editingRouteFor, setEditingRouteFor] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
 
   // Destructive Removal Confirmation State
@@ -135,13 +219,27 @@ export default function ProjectAllocationCard({
     });
   }
 
-  function handleSetEndDate(allocationId: string) {
-    const value = endEdits[allocationId];
-    if (value === undefined) return;
+  const workflowOptions = project.workflowOptions ?? [];
+  const projectDefaultWorkflow = workflowOptions.find(
+    (w) => w.id === project.approvalWorkflowId
+  );
+  const projectDefaultSummary = summarizeWorkflowShort(projectDefaultWorkflow);
+  const projectDefaultTooltip = describeWorkflowFull(
+    projectDefaultWorkflow,
+    undefined
+  );
+
+  function handleSaveEndDate(allocationId: string, nextValue: string) {
     run(`end-${allocationId}`, async () => {
-      const res = await setMemberEndDate({ allocationId, endDate: value || null });
+      const res = await setMemberEndDate({
+        allocationId,
+        endDate: nextValue || null,
+      });
       if (res.success) {
-        setMsg({ type: "success", text: value ? "End date updated." : "End date cleared." });
+        setMsg({
+          type: "success",
+          text: nextValue ? "End date updated." : "End date cleared.",
+        });
       }
       // Drop the local edit either way: on failure the saved date shows again.
       setEndEdits((prev) => {
@@ -151,6 +249,12 @@ export default function ProjectAllocationCard({
       });
       return res;
     });
+  }
+
+  function handleSetEndDate(allocationId: string) {
+    const value = endEdits[allocationId];
+    if (value === undefined) return;
+    handleSaveEndDate(allocationId, value);
   }
 
   function handleSetAllocation(allocationId: string) {
@@ -375,6 +479,60 @@ export default function ProjectAllocationCard({
       {/* Collapsible Content */}
       {isExpanded && (
         <>
+          {/* One-line Project Default Approval Workflow Bar */}
+          <div className="flex flex-wrap items-center gap-3 border-b border-border bg-muted/20 px-4 py-2.5 text-xs">
+            <label
+              htmlFor={`project-default-wf-${project.id}`}
+              className="shrink-0 font-semibold text-foreground"
+            >
+              Project default approval workflow
+            </label>
+            <select
+              id={`project-default-wf-${project.id}`}
+              value={project.approvalWorkflowId ?? ""}
+              disabled={isPending}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                run("project-workflow", () =>
+                  assignApprovalWorkflow({
+                    projectId: project.id,
+                    workflowId: nextId || null,
+                  })
+                );
+              }}
+              className="h-8 min-w-[210px] max-w-[260px] rounded-lg border border-border bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
+            >
+              <option value="">Existing manager approval rules</option>
+              {workflowOptions.map((wf) => (
+                <option key={wf.id} value={wf.id}>
+                  {wf.name} · v{wf.version}
+                </option>
+              ))}
+              {project.approvalWorkflowId && !projectDefaultWorkflow && (
+                <option value={project.approvalWorkflowId}>
+                  Previously selected workflow (inactive)
+                </option>
+              )}
+            </select>
+            {isPending && pendingKey === "project-workflow" && (
+              <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
+            )}
+            <span
+              className="min-w-0 flex-1 truncate text-muted-foreground"
+              title={projectDefaultTooltip}
+            >
+              {projectDefaultSummary}
+            </span>
+            <Link
+              href="/dashboard/finance/workflows"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 font-semibold text-primary hover:underline"
+            >
+              Create workflow
+            </Link>
+          </div>
+
           {/* Feedback message banner */}
           {msg && (
             <div
@@ -400,23 +558,18 @@ export default function ProjectAllocationCard({
             <div className="flex items-center gap-2.5 border-b border-amber-500/20 bg-amber-500/10 px-5 py-3 text-xs font-medium text-amber-800 dark:text-amber-300">
               <Info className="size-4 shrink-0" />
               <span>
-                This project has no Delivery Manager / Approver yet. Set one on the{" "}
-                <Link href="/dashboard/finance/projects" className="underline underline-offset-2 hover:no-underline">
-                  Projects page
-                </Link>{" "}
-                to allocate team members.
+                Select a Delivery Manager in the project row above to allocate team members.
               </span>
             </div>
           )}
 
-          {/* Project Team Members List */}
+          {/* Project Team Members Table (+ Inline Add Member Last Row) */}
           <div className="p-4 sm:p-5">
             <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground font-mono">
                 Assigned Team Members ({project.members.length})
               </h4>
 
-              {/* In-Card Search */}
               {project.members.length > 5 && (
                 <div className="relative w-full sm:w-56">
                   <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -431,38 +584,42 @@ export default function ProjectAllocationCard({
               )}
             </div>
 
-            {project.members.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center">
-                <User className="mx-auto mb-2 size-6 text-muted-foreground/40" />
-                <p className="text-xs font-semibold text-foreground">
-                  No team members assigned yet
-                </p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  Add employees to this project using the allocation form below.
-                </p>
-              </div>
-            ) : filteredMembers.length === 0 ? (
-              <div className="rounded-xl border border-border bg-muted/20 p-6 text-center">
-                <p className="text-xs font-medium text-muted-foreground">
-                  No members match &quot;{memberSearch}&quot;.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-hidden rounded-xl border border-border bg-card">
-                <div className="overflow-x-auto max-h-96 overflow-y-auto">
-                  <table className="w-full border-collapse text-left text-xs">
-                    <thead className="sticky top-0 z-10 bg-muted/90 backdrop-blur-xs font-mono">
-                      <tr className="border-b border-border text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                        <th className="py-2.5 px-3">Member</th>
-                        <th className="py-2.5 px-3">Role</th>
-                        <th className="py-2.5 px-3">Total Allocation</th>
-                        <th className="py-2.5 px-3 text-right">Project %</th>
-                        <th className="py-2.5 px-3">End Date</th>
-                        <th className="py-2.5 px-3 text-right">Action</th>
+            <div className="overflow-hidden rounded-xl border border-border bg-card">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1060px] border-collapse text-left text-xs">
+                  <thead className="bg-muted/90 font-mono">
+                    <tr className="border-b border-border text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <th className="py-2.5 px-3">Member</th>
+                      <th className="py-2.5 px-3">Role</th>
+                      <th className="py-2.5 px-3">Approval workflow</th>
+                      <th className="py-2.5 px-3">Allocation gauge</th>
+                      <th className="py-2.5 px-3 text-right">Project %</th>
+                      <th className="py-2.5 px-3">Start Date</th>
+                      <th className="py-2.5 px-3">End Date</th>
+                      <th className="py-2.5 px-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {project.members.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={8}
+                          className="py-5 px-3 text-center text-xs text-muted-foreground"
+                        >
+                          No team members assigned yet. Add a team member in the row below.
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {paginatedMembers.map((m) => {
+                    ) : filteredMembers.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={8}
+                          className="py-5 px-3 text-center text-xs text-muted-foreground"
+                        >
+                          No members match &quot;{memberSearch}&quot;.
+                        </td>
+                      </tr>
+                    ) : (
+                      paginatedMembers.map((m) => {
                         const currentPct =
                           pctEdits[m.allocationId ?? ""] ?? m.allocationPercentage;
                         const hasEdit =
@@ -470,137 +627,106 @@ export default function ProjectAllocationCard({
                           pctEdits[m.allocationId] !== undefined;
                         const busyPct =
                           isPending && pendingKey === `pct-${m.allocationId}`;
+                        const busyWf =
+                          isPending && pendingKey === `workflow-${m.allocationId}`;
 
                         const empDetail = employeesMap[m.userId];
                         const totalAcrossAll =
                           empDetail?.total ?? m.allocationPercentage;
-                        // employeesMap totals include this project's saved %, so
-                        // subtract it to get what the person has elsewhere.
                         const otherPct = Math.max(
                           0,
                           totalAcrossAll - m.allocationPercentage
                         );
-                        const totalPct = otherPct + currentPct;
-                        const isOverAllocated = totalPct > 100;
-                        const routeName = m.approvalWorkflowId
-                          ? project.workflowOptions?.find(
-                              (w) => w.id === m.approvalWorkflowId
-                            )?.name ?? "Inactive workflow"
-                          : "Project default";
+
+                        const memberWf = workflowOptions.find(
+                          (w) => w.id === m.approvalWorkflowId
+                        );
+                        const memberOwnerCategory =
+                          m.userId === project.projectManagerId
+                            ? "PROJECT_MANAGER"
+                            : m.userId === project.deliveryManagerId
+                              ? "DELIVERY_MANAGER"
+                              : "TEAM_MEMBER";
+                        const memberWfTooltip = describeWorkflowFull(
+                          memberWf,
+                          projectDefaultWorkflow,
+                          project.employeeCountries?.[m.userId],
+                          memberOwnerCategory
+                        );
 
                         return (
                           <tr
                             key={m.memberId}
                             className="transition-colors hover:bg-muted/25"
                           >
-                            <td className="py-2.5 px-3">
-                              <div className="font-semibold text-foreground">
-                                {m.name}
-                              </div>
-                              {m.allocationId &&
-                                (editingRouteFor === m.allocationId ? (
-                                  <div className="mt-2 min-w-64 space-y-1.5">
-                                    <WorkflowSelect
-                                      options={project.workflowOptions ?? []}
-                                      value={m.approvalWorkflowId ?? ""}
-                                      onChange={(id) => {
-                                        const aid = m.allocationId;
-                                        setEditingRouteFor(null);
-                                        run(`workflow-${aid}`, () =>
-                                          assignApprovalWorkflow({
-                                            allocationId: aid,
-                                            workflowId: id || null,
-                                          })
-                                        );
-                                      }}
-                                      disabled={isPending}
-                                      inheritedLabel="Project default"
-                                      inheritedWorkflowId={
-                                        project.approvalWorkflowId ?? undefined
-                                      }
-                                      countryCode={
-                                        project.employeeCountries?.[m.userId]
-                                      }
-                                      ownerCategory={
-                                        m.userId === project.projectManagerId
-                                          ? "PROJECT_MANAGER"
-                                          : m.userId === project.deliveryManagerId
-                                            ? "DELIVERY_MANAGER"
-                                            : "TEAM_MEMBER"
-                                      }
-                                      label={`Approval route for ${m.name}`}
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => setEditingRouteFor(null)}
-                                      className="text-[11px] font-medium text-muted-foreground hover:text-foreground"
-                                    >
-                                      Cancel
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                                    <span>
-                                      Approval:{" "}
-                                      <span className="text-foreground">
-                                        {routeName}
-                                      </span>
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setEditingRouteFor(m.allocationId)
-                                      }
-                                      disabled={isPending}
-                                      className="font-medium text-primary hover:underline disabled:opacity-50"
-                                    >
-                                      Change
-                                    </button>
-                                  </div>
-                                ))}
+                            <td className="py-2.5 px-3 font-semibold text-foreground whitespace-nowrap">
+                              {m.name}
                             </td>
 
-                            <td className="py-2.5 px-3">
+                            <td className="py-2.5 px-3 whitespace-nowrap">
                               <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
                                 {m.roleName}
                               </span>
                             </td>
 
                             <td className="py-2.5 px-3">
-                              <div className="w-40">
-                                <div className="mb-1 flex justify-between font-mono text-[10px] text-muted-foreground">
-                                  <span>This project {currentPct}%</span>
-                                  <span>Other {otherPct}%</span>
-                                </div>
-                                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                                  <div
-                                    className={`h-full transition-all duration-300 ${isOverAllocated ? "bg-destructive" : "bg-primary"}`}
-                                    style={{ width: `${Math.min(100, currentPct)}%` }}
-                                  />
-                                  <div
-                                    className="h-full bg-muted-foreground/35 transition-all duration-300"
-                                    style={{
-                                      width: `${Math.max(0, Math.min(100 - currentPct, otherPct))}%`,
+                              {m.allocationId ? (
+                                <div className="flex items-center gap-1.5">
+                                  <select
+                                    aria-label={`Approval workflow for ${m.name}`}
+                                    title={memberWfTooltip}
+                                    value={m.approvalWorkflowId ?? ""}
+                                    disabled={isPending}
+                                    onChange={(e) => {
+                                      const aid = m.allocationId;
+                                      const id = e.target.value;
+                                      run(`workflow-${aid}`, () =>
+                                        assignApprovalWorkflow({
+                                          allocationId: aid,
+                                          workflowId: id || null,
+                                        })
+                                      );
                                     }}
-                                  />
+                                    className="h-7 max-w-[175px] rounded-md border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
+                                  >
+                                    <option value="">Project default</option>
+                                    {workflowOptions.map((wf) => (
+                                      <option key={wf.id} value={wf.id}>
+                                        {wf.name} · v{wf.version}
+                                      </option>
+                                    ))}
+                                    {m.approvalWorkflowId && !memberWf && (
+                                      <option value={m.approvalWorkflowId}>
+                                        Inactive workflow
+                                      </option>
+                                    )}
+                                  </select>
+                                  {busyWf && (
+                                    <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
+                                  )}
                                 </div>
-                                <div
-                                  className={`mt-1 font-mono text-[10px] font-semibold ${
-                                    isOverAllocated
-                                      ? "text-destructive"
-                                      : "text-muted-foreground"
-                                  }`}
+                              ) : (
+                                <span
+                                  className="text-muted-foreground"
+                                  title={memberWfTooltip}
                                 >
-                                  Total {totalPct}%
-                                  {isOverAllocated && " · Over-allocated"}
-                                </div>
-                              </div>
+                                  —
+                                </span>
+                              )}
                             </td>
 
-                            <td className="py-2.5 px-3 text-right">
-                              <div className="inline-flex items-center justify-end gap-1.5">
+                            <td className="py-2.5 px-3">
+                              <AllocationGauge
+                                currentPct={currentPct}
+                                otherPct={otherPct}
+                              />
+                            </td>
+
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center justify-end gap-1">
                                 <input
                                   type="number"
+                                  aria-label={`Project allocation percentage for ${m.name}`}
                                   min={1}
                                   max={100}
                                   step={1}
@@ -632,10 +758,14 @@ export default function ProjectAllocationCard({
                               </div>
                             </td>
 
+                            <td className="py-2.5 px-3 font-mono text-[11px] text-foreground whitespace-nowrap">
+                              {m.startDate || "—"}
+                            </td>
+
                             <td className="py-2.5 px-3">
                               {m.allocationId !== null ? (
                                 <div className="flex flex-col gap-0.5">
-                                  <div className="flex items-center gap-1.5">
+                                  <div className="flex items-center gap-1">
                                     <input
                                       type="date"
                                       aria-label={`End date for ${m.name}`}
@@ -645,7 +775,10 @@ export default function ProjectAllocationCard({
                                       onChange={(e) => {
                                         const aid = m.allocationId;
                                         if (!aid) return;
-                                        setEndEdits((prev) => ({ ...prev, [aid]: e.target.value }));
+                                        setEndEdits((prev) => ({
+                                          ...prev,
+                                          [aid]: e.target.value,
+                                        }));
                                       }}
                                       onBlur={() => {
                                         const aid = m.allocationId;
@@ -662,14 +795,33 @@ export default function ProjectAllocationCard({
                                       }}
                                       className="w-32 rounded-lg border border-border bg-background px-2 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
                                     />
-                                    {isPending && pendingKey === `end-${m.allocationId}` && (
-                                      <Loader2 className="size-3.5 animate-spin text-primary" />
+                                    {m.endDate && (
+                                      <button
+                                        type="button"
+                                        aria-label={`Clear end date for ${m.name}`}
+                                        title="Clear end date (ongoing)"
+                                        disabled={!hasDm || isPending}
+                                        onClick={() =>
+                                          handleSaveEndDate(m.allocationId!, "")
+                                        }
+                                        className="rounded px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                                      >
+                                        Clear
+                                      </button>
                                     )}
+                                    {isPending &&
+                                      pendingKey === `end-${m.allocationId}` && (
+                                        <Loader2 className="size-3.5 animate-spin text-primary" />
+                                      )}
                                   </div>
                                   {!m.endDate ? (
-                                    <span className="text-[10px] text-muted-foreground">No end date</span>
+                                    <span className="text-[10px] text-muted-foreground">
+                                      — (ongoing)
+                                    </span>
                                   ) : m.endDate < todayStr ? (
-                                    <span className="text-[10px] font-semibold text-destructive">Ended</span>
+                                    <span className="text-[10px] font-semibold text-destructive">
+                                      Ended
+                                    </span>
                                   ) : null}
                                 </div>
                               ) : (
@@ -677,7 +829,7 @@ export default function ProjectAllocationCard({
                               )}
                             </td>
 
-                            <td className="py-2.5 px-3 text-right">
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
                               {m.allocationId !== null && (
                                 <button
                                   type="button"
@@ -699,268 +851,261 @@ export default function ProjectAllocationCard({
                             </td>
                           </tr>
                         );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                      })
+                    )}
 
-                {/* Pagination Controls */}
-                {filteredMembers.length > PAGE_SIZE && (
-                  <div className="flex items-center justify-between border-t border-border bg-muted/20 px-3 py-2 text-xs">
-                    <span className="text-[11px] text-muted-foreground font-mono">
-                      Showing {(currentPage - 1) * PAGE_SIZE + 1}–
-                      {Math.min(currentPage * PAGE_SIZE, filteredMembers.length)}{" "}
-                      of {filteredMembers.length} members
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() =>
-                          setCurrentPage((p) => Math.max(1, p - 1))
-                        }
-                        disabled={currentPage === 1}
-                        className="flex size-6 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-muted disabled:opacity-40"
-                      >
-                        <ChevronLeft className="size-3.5" />
-                      </button>
-                      <span className="px-2 text-[11px] font-semibold text-foreground font-mono">
-                        Page {currentPage} of {totalPages}
-                      </span>
-                      <button
-                        onClick={() =>
-                          setCurrentPage((p) => Math.min(totalPages, p + 1))
-                        }
-                        disabled={currentPage === totalPages}
-                        className="flex size-6 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-muted disabled:opacity-40"
-                      >
-                        <ChevronRight className="size-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Add Team Member Section */}
-            <div className="mt-5 rounded-xl border border-border bg-muted/20 p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h5 className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                  <UserPlus className="size-3.5 text-primary" />
-                  {isBenchProject
-                    ? "Add Member to Bench"
-                    : "Add Team Member to Project"}
-                </h5>
-                {selectedEmpData && (
-                  <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                    <Sparkles className="size-3 text-primary" />
-                    Current Status:{" "}
-                    <strong className="text-foreground">
-                      {selectedEmpAllocated === 0
-                        ? "100% Unallocated"
-                        : `${selectedEmpAllocated}% allocated, ${selectedEmpBench}% available`}
-                    </strong>
-                  </span>
-                )}
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {/* Select Employee */}
-                <div className="flex flex-col gap-1">
-                  <label className="text-[11px] font-semibold text-muted-foreground">
-                    Select Employee
-                  </label>
-                  <SearchableSelect
-                    value={addForm.userId}
-                    disabled={!hasDm || isPending}
-                    onChange={(val) => handleSelectEmployee(val)}
-                    placeholder="— Select Employee —"
-                    searchPlaceholder="Search employee by name..."
-                    options={availableUsers.map((u) => {
-                      const emp = employeesMap[u.id];
-                      const allocated = emp?.total ?? 0;
-                      const benchFree = Math.max(0, 100 - allocated);
-                      return {
-                        value: u.id,
-                        label: u.displayName,
-                        subLabel:
-                          allocated === 0
-                            ? "100% Unallocated"
-                            : benchFree > 0
-                              ? `${benchFree}% Available`
-                              : "100% Allocated",
-                        badge: (
-                          <span
-                            className={cn(
-                              "rounded px-1.5 py-0.5 text-[9px] font-semibold",
+                    {/* Last Row: Inline Add Team Member Form */}
+                    <tr className="bg-muted/25 border-t-2 border-border">
+                      <td className="py-2.5 px-3">
+                        <select
+                          aria-label={`Add employee to ${project.name}`}
+                          value={addForm.userId}
+                          disabled={!hasDm || isPending}
+                          onChange={(e) => handleSelectEmployee(e.target.value)}
+                          className="h-8 w-full min-w-[165px] rounded-lg border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
+                        >
+                          <option value="">+ Select employee…</option>
+                          {availableUsers.map((u) => {
+                            const emp = employeesMap[u.id];
+                            const allocated = emp?.total ?? 0;
+                            const benchFree = Math.max(0, 100 - allocated);
+                            const hint =
                               allocated === 0
-                                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                ? "Free"
                                 : benchFree > 0
-                                  ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                                  : "bg-destructive/10 text-destructive"
+                                  ? `${benchFree}% free`
+                                  : "100% allocated";
+                            return (
+                              <option key={u.id} value={u.id}>
+                                {u.displayName} ({hint})
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </td>
+
+                      <td className="py-2.5 px-3">
+                        <select
+                          aria-label={`Role for new member on ${project.name}`}
+                          value={addForm.projectRoleId}
+                          disabled={!hasDm || isPending}
+                          onChange={(e) =>
+                            setAddForm((f) => ({
+                              ...f,
+                              projectRoleId: e.target.value,
+                            }))
+                          }
+                          className="h-8 min-w-[130px] rounded-lg border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
+                        >
+                          {projectRoles.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.name}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+
+                      <td className="py-2.5 px-3">
+                        <select
+                          aria-label={`Workflow for new member on ${project.name}`}
+                          title={describeWorkflowFull(
+                            workflowOptions.find(
+                              (w) => w.id === addForm.approvalWorkflowId
+                            ),
+                            projectDefaultWorkflow,
+                            addForm.userId
+                              ? project.employeeCountries?.[addForm.userId]
+                              : undefined
+                          )}
+                          value={addForm.approvalWorkflowId}
+                          disabled={!hasDm || isPending}
+                          onChange={(e) =>
+                            setAddForm((f) => ({
+                              ...f,
+                              approvalWorkflowId: e.target.value,
+                            }))
+                          }
+                          className="h-8 max-w-[175px] rounded-lg border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
+                        >
+                          <option value="">Project default</option>
+                          {workflowOptions.map((wf) => (
+                            <option key={wf.id} value={wf.id}>
+                              {wf.name} · v{wf.version}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+
+                      <td className="py-2.5 px-3">
+                        {addForm.userId ? (
+                          <AllocationGauge
+                            currentPct={addForm.allocationPercentage}
+                            otherPct={selectedEmpAllocated}
+                          />
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground">
+                            {selectedEmpBench === 100
+                              ? "Select employee"
+                              : `${selectedEmpBench}% available`}
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="py-2.5 px-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <input
+                            type="number"
+                            aria-label="New member allocation percentage"
+                            min={1}
+                            max={100}
+                            step={1}
+                            value={addForm.allocationPercentage}
+                            disabled={!hasDm || isPending}
+                            onChange={(e) =>
+                              setAddForm((f) => ({
+                                ...f,
+                                allocationPercentage: Number(e.target.value),
+                              }))
+                            }
+                            className="h-8 w-16 rounded-lg border border-border bg-background px-2 text-right text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
+                          />
+                          <span className="text-xs font-semibold text-muted-foreground">
+                            %
+                          </span>
+                          <div
+                            role="group"
+                            aria-label="Allocation presets"
+                            className="inline-flex items-center gap-1 rounded-md border border-border bg-background p-0.5"
+                          >
+                            {([100, 50] as const).map((presetPct) => {
+                              const isSelected =
+                                addForm.allocationPercentage === presetPct;
+                              return (
+                                <Button
+                                  key={presetPct}
+                                  type="button"
+                                  size="xs"
+                                  variant={isSelected ? "default" : "outline"}
+                                  aria-pressed={isSelected}
+                                  disabled={!hasDm || isPending}
+                                  onClick={() =>
+                                    setAddForm((f) => ({
+                                      ...f,
+                                      allocationPercentage: presetPct,
+                                    }))
+                                  }
+                                  title={`${presetPct}% allocation`}
+                                  className="cursor-pointer font-semibold"
+                                >
+                                  {presetPct}%
+                                </Button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="py-2.5 px-3">
+                        <input
+                          type="date"
+                          aria-label="New member start date"
+                          value={addForm.startDate}
+                          disabled={!hasDm || isPending}
+                          onChange={(e) =>
+                            setAddForm((f) => ({ ...f, startDate: e.target.value }))
+                          }
+                          className="h-8 w-32 rounded-lg border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
+                        />
+                      </td>
+
+                      <td className="py-2.5 px-3">
+                        <div className="flex flex-col gap-0.5">
+                          <input
+                            type="date"
+                            aria-label="New member end date"
+                            value={addForm.endDate}
+                            min={addForm.startDate || undefined}
+                            disabled={!hasDm || isPending}
+                            onChange={(e) =>
+                              setAddForm((f) => ({ ...f, endDate: e.target.value }))
+                            }
+                            aria-describedby={`end-hint-${project.id}`}
+                            className="h-8 w-32 rounded-lg border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
+                          />
+                          <span
+                            id={`end-hint-${project.id}`}
+                            className={cn(
+                              "text-[10px]",
+                              addForm.endDate !== "" &&
+                                addForm.endDate < addForm.startDate
+                                ? "font-semibold text-destructive"
+                                : "text-muted-foreground"
                             )}
                           >
-                            {allocated === 0
-                              ? "Free"
-                              : benchFree > 0
-                                ? `${benchFree}% Free`
-                                : "Full"}
+                            {addForm.endDate !== "" &&
+                            addForm.endDate < addForm.startDate
+                              ? "Must be on or after start date."
+                              : project.projectEndDate
+                                ? `Blank = ${project.projectEndDate}`
+                                : "Blank = — (ongoing)"}
                           </span>
-                        ),
-                      };
-                    })}
-                  />
-                </div>
+                        </div>
+                      </td>
 
-                {/* Select Role */}
-                <div className="flex flex-col gap-1">
-                  <label className="text-[11px] font-semibold text-muted-foreground">
-                    Project Role
-                  </label>
-                  <SearchableSelect
-                    value={addForm.projectRoleId}
-                    disabled={!hasDm || isPending}
-                    onChange={(val) =>
-                      setAddForm((f) => ({ ...f, projectRoleId: val }))
-                    }
-                    placeholder="— Select Role —"
-                    searchPlaceholder="Search role..."
-                    options={projectRoles.map((r) => ({
-                      value: r.id,
-                      label: r.name,
-                    }))}
-                  />
-                </div>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={handleAddMember}
+                          disabled={!hasDm || !addFormValid || isPending}
+                          className="gap-1.5 text-xs"
+                        >
+                          {isPending && pendingKey === "add" ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <UserPlus className="size-3.5" />
+                          )}
+                          <span>Add</span>
+                        </Button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
 
-                {/* Start Date */}
-                <div className="flex flex-col gap-1">
-                  <label className="text-[11px] font-semibold text-muted-foreground">
-                    Start Date
-                  </label>
-                  <input
-                    type="date"
-                    value={addForm.startDate}
-                    disabled={!hasDm || isPending}
-                    onChange={(e) =>
-                      setAddForm((f) => ({ ...f, startDate: e.target.value }))
-                    }
-                    className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
-                  />
-                </div>
-
-                {/* End Date */}
-                <div className="flex flex-col gap-1">
-                  <label className="text-[11px] font-semibold text-muted-foreground">
-                    End Date <span className="font-normal">(optional)</span>
-                  </label>
-                  <input
-                    type="date"
-                    value={addForm.endDate}
-                    min={addForm.startDate || undefined}
-                    disabled={!hasDm || isPending}
-                    onChange={(e) =>
-                      setAddForm((f) => ({ ...f, endDate: e.target.value }))
-                    }
-                    aria-describedby={`end-hint-${project.id}`}
-                    className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
-                  />
-                  <span id={`end-hint-${project.id}`} className="text-[10px] text-muted-foreground">
-                    {addForm.endDate !== "" && addForm.endDate < addForm.startDate
-                      ? "Must be on or after the start date."
-                      : project.projectEndDate
-                        ? `Empty = ends with the project (${project.projectEndDate}).`
-                        : "Empty = no end date."}
+              {/* Pagination Controls */}
+              {filteredMembers.length > PAGE_SIZE && (
+                <div className="flex items-center justify-between border-t border-border bg-muted/20 px-3 py-2 text-xs">
+                  <span className="text-[11px] text-muted-foreground font-mono">
+                    Showing {(currentPage - 1) * PAGE_SIZE + 1}–
+                    {Math.min(currentPage * PAGE_SIZE, filteredMembers.length)} of{" "}
+                    {filteredMembers.length} members
                   </span>
-                </div>
-
-                {/* Allocation % & Quick Buttons */}
-                <div className="flex flex-col gap-1">
-                  <label className="text-[11px] font-semibold text-muted-foreground">
-                    Allocation %
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="number"
-                      min={1}
-                      max={100}
-                      step={1}
-                      value={addForm.allocationPercentage}
-                      disabled={!hasDm || isPending}
-                      onChange={(e) =>
-                        setAddForm((f) => ({
-                          ...f,
-                          allocationPercentage: Number(e.target.value),
-                        }))
-                      }
-                      className="w-20 rounded-lg border border-border bg-background px-2.5 py-2 text-right text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
-                    />
-                    <span className="text-xs font-semibold text-muted-foreground">
-                      %
-                    </span>
-
+                  <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={() =>
-                        setAddForm((f) => ({
-                          ...f,
-                          allocationPercentage: 100,
-                        }))
-                      }
-                      disabled={!hasDm || isPending}
-                      aria-pressed={addForm.allocationPercentage === 100}
-                      className={cn(
-                        "cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-semibold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-                        addForm.allocationPercentage === 100
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
-                      )}
-                      title="100% Full-time allocation"
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      disabled={currentPage === 1}
+                      className="flex size-6 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-muted disabled:opacity-40"
                     >
-                      100%
+                      <ChevronLeft className="size-3.5" />
                     </button>
+                    <span className="px-2 text-[11px] font-semibold text-foreground font-mono">
+                      Page {currentPage} of {totalPages}
+                    </span>
                     <button
                       type="button"
                       onClick={() =>
-                        setAddForm((f) => ({
-                          ...f,
-                          allocationPercentage: 50,
-                        }))
+                        setCurrentPage((p) => Math.min(totalPages, p + 1))
                       }
-                      disabled={!hasDm || isPending}
-                      aria-pressed={addForm.allocationPercentage === 50}
-                      className={cn(
-                        "cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-semibold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-                        addForm.allocationPercentage === 50
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-primary/40 bg-primary/10 text-primary hover:bg-primary/20"
-                      )}
-                      title="50% Half-time allocation"
+                      disabled={currentPage === totalPages}
+                      className="flex size-6 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-muted disabled:opacity-40"
                     >
-                      50%
+                      <ChevronRight className="size-3.5" />
                     </button>
                   </div>
                 </div>
-
-                {/* Submit Allocation Button */}
-                <div className="flex items-end">
-                  <Button
-                    type="button"
-                    onClick={handleAddMember}
-                    disabled={!hasDm || !addFormValid || isPending}
-                    className="w-full gap-2 text-xs"
-                  >
-                    {isPending && pendingKey === "add" ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <UserPlus className="size-3.5" />
-                    )}
-                    <span>Allocate to Project</span>
-                  </Button>
-                </div>
-              </div>
-              <p className="mt-2.5 text-[11px] text-muted-foreground">
-                New members follow the project&apos;s default approval workflow, set on
-                the Projects page. Use &quot;Change&quot; on a member to give them a
-                different route.
-              </p>
+              )}
             </div>
           </div>
         </>

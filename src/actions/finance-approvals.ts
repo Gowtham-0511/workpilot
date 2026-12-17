@@ -3,6 +3,7 @@
 import { leaveDescription } from "../lib/leave/rules";
 
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
+import { assertNotSelfApproval } from "../lib/approvals/routing";
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "../lib/prisma";
@@ -120,7 +121,7 @@ export async function getFinanceTimesheets(
   filter: unknown
 ): Promise<Result<{ rows: FinanceTimesheetRow[]; total: number; stats: FinanceTimesheetStats }>> {
   try {
-    await requireActionAccess("finance");
+    const auth = await requireActionAccess("finance");
 
     const f = financeTimesheetFilterSchema.parse(filter ?? {});
     const weekRange = dateRangeWhere(f.fromDate, f.toDate);
@@ -149,8 +150,11 @@ export async function getFinanceTimesheets(
 
     const where = {
       isActive: true,
+      AND: [
+        { employeeId: { not: auth.id } },
+        ...(f.employeeId ? [{ employeeId: f.employeeId }] : []),
+      ],
       ...statusFilter,
-      ...(f.employeeId ? { employeeId: f.employeeId } : {}),
       ...(weekRange ? { weekStart: weekRange } : {}),
       ...searchFilter,
     };
@@ -253,8 +257,11 @@ export async function getFinanceTimesheets(
           where: {
             isActive: true,
             status: "ACTIVE",
+            AND: [
+              { id: { not: auth.id } },
+              ...(f.employeeId ? [{ id: f.employeeId }] : []),
+            ],
             ...(searchFilter.employee ? searchFilter.employee : {}),
-            ...(f.employeeId ? { id: f.employeeId } : {}),
           },
           include: {
             department: { select: { name: true } },
@@ -354,7 +361,7 @@ export async function getFinanceLeaves(
   filter: unknown
 ): Promise<Result<{ rows: FinanceLeaveRow[]; total: number; stats: FinanceLeaveStats }>> {
   try {
-    await requireActionAccess("finance");
+    const auth = await requireActionAccess("finance");
 
     const f = financeLeaveFilterSchema.parse(filter ?? {});
     const dateRange = dateRangeWhere(f.fromDate, f.toDate);
@@ -380,8 +387,11 @@ export async function getFinanceLeaves(
 
     const where = {
       isActive: true,
+      AND: [
+        { employeeId: { not: auth.id } },
+        ...(f.employeeId ? [{ employeeId: f.employeeId }] : []),
+      ],
       ...statusFilter,
-      ...(f.employeeId ? { employeeId: f.employeeId } : {}),
       ...(dateRange ? { fromDate: dateRange } : {}),
       ...searchFilter,
     };
@@ -459,6 +469,7 @@ export async function submitFinanceTimesheetDecision(
         include: { days: { include: { entries: true } } },
       });
       if (!header) throw new Error("Timesheet not found");
+      assertNotSelfApproval(header.employeeId, auth.userId);
 
       for (const day of header.days) {
         for (const entry of day.entries) {
@@ -536,6 +547,7 @@ export async function submitFinanceLeaveDecision(
     await prisma.$transaction(async (tx) => {
       const leave = await tx.leaveRequest.findUnique({ where: { id: leaveId } });
       if (!leave) throw new Error("Leave request not found");
+      assertNotSelfApproval(leave.employeeId, auth.userId);
 
       await tx.leaveRequest.update({
         where: { id: leaveId },

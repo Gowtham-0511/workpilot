@@ -13,6 +13,7 @@ import type { TaskOption } from "@/lib/tasks/rules";
 import type {
   EnrichedProject,
   EnrichedProjectClient,
+  EnrichedProjectDM,
   ProjectLeaderOption,
   ProjectPortfolioMetrics,
   ProjectStatusType,
@@ -20,7 +21,15 @@ import type {
 import type { BillingModelOption } from "@/lib/billing-models/rules";
 import { selectableBillingModels } from "@/lib/billing-models/rules";
 import { billingModelBadgeClass, billingModelOptionLabel } from "./billingModelStyles";
-import { managerOptions, projectFormSchema, type ProjectFormInput } from "@/lib/projects/rules";
+import {
+  duplicateProjectCodeIssue,
+  duplicateProjectNameIssue,
+  EMPTY_ELIGIBLE_MANAGERS_MESSAGE,
+  formatManagerOptionLabel,
+  managerOptions,
+  projectFormSchema,
+  type ProjectFormInput,
+} from "@/lib/projects/rules";
 import { upsertProject } from "@/actions/admin";
 import { csvCell } from "@/lib/reports/analytics";
 import { Button } from "@/components/ui/button";
@@ -68,6 +77,7 @@ interface ProjectManagementClientProps {
   clients: EnrichedProjectClient[];
   tasks: TaskOption[];
   deliveryManagers?: ProjectLeaderOption[];
+  leadCandidates?: EnrichedProjectDM[];
   metrics?: ProjectPortfolioMetrics;
   workflowOptions?: WorkflowOption[];
   billingModels: BillingModelOption[];
@@ -121,6 +131,7 @@ export default function ProjectManagementClient({
   clients,
   tasks,
   deliveryManagers = [],
+  leadCandidates,
   metrics,
   workflowOptions = [],
   billingModels,
@@ -169,7 +180,9 @@ export default function ProjectManagementClient({
     reset,
     control,
     setValue,
+    formState: { errors },
   } = useForm<ProjectFormInput>({
+    mode: "all",
     resolver: zodResolver(projectFormSchema),
     defaultValues: {
       approvalWorkflowId: workflowOptions.find(workflow => workflow.name === "Country-based project approvals")?.id ?? "",
@@ -202,6 +215,25 @@ export default function ProjectManagementClient({
   const billingModelChoices = selectableBillingModels(
     billingModels,
     editedProject?.billingModelId
+  );
+
+  const leadOptions = leadCandidates ?? deliveryManagers;
+  const duplicateCodeError = !editProjectId
+    ? duplicateProjectCodeIssue({ projectCode: formData.projectCode ?? "" }, projects)
+    : null;
+  const duplicateNameError = duplicateProjectNameIssue(
+    { id: editProjectId || undefined, name: formData.name ?? "" },
+    projects
+  );
+  const projectCodeError = duplicateCodeError ?? errors.projectCode?.message;
+  const projectNameError = duplicateNameError ?? errors.name?.message;
+  const projectManagerChoices = managerOptions(
+    deliveryManagers,
+    editedProject?.projectManager
+  );
+  const deliveryManagerChoices = managerOptions(
+    deliveryManagers,
+    editedProject?.deliveryManager
   );
 
   /* ------------------------------------------------------------------ */
@@ -329,6 +361,17 @@ export default function ProjectManagementClient({
   /* ------------------------------------------------------------------ */
 
   const handleFormSubmit = submitForm(async (values) => {
+    const codeIssue = !editProjectId
+      ? duplicateProjectCodeIssue({ projectCode: values.projectCode }, projects)
+      : null;
+    const nameIssue = duplicateProjectNameIssue(
+      { id: editProjectId || undefined, name: values.name },
+      projects
+    );
+    if (codeIssue || nameIssue) {
+      setErrorMsg(codeIssue ?? nameIssue ?? "");
+      return;
+    }
     if (!await customForm.trigger()) return;
     setErrorMsg("");
     setSuccessMsg("");
@@ -1326,28 +1369,50 @@ export default function ProjectManagementClient({
           <form onSubmit={handleFormSubmit} className="space-y-5 pt-2">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className={FIELD_LABEL}>Project Code (Unique) *</label>
+                <label htmlFor="project-code" className={FIELD_LABEL}>Project Code (Unique) *</label>
                 <input
+                  id="project-code"
                   type="text"
                   required
+                  aria-invalid={Boolean(projectCodeError)}
                   {...register("projectCode")}
                   readOnly={!!editProjectId}
                   aria-describedby={editProjectId ? "project-code-help" : undefined}
                   placeholder="e.g. PRJ-ALPHA"
-                  className={INPUT_CLASS}
+                  className={
+                    projectCodeError
+                      ? `${INPUT_CLASS} border-destructive focus-visible:border-destructive focus-visible:ring-destructive/40`
+                      : INPUT_CLASS
+                  }
                 />
+                {projectCodeError && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-destructive">
+                    {projectCodeError}
+                  </p>
+                )}
                 {editProjectId && <p id="project-code-help" className="mt-1 text-xs text-muted-foreground">Project code cannot be changed after creation.</p>}
               </div>
 
               <div>
-                <label className={FIELD_LABEL}>Project Name *</label>
+                <label htmlFor="project-name" className={FIELD_LABEL}>Project Name *</label>
                 <input
+                  id="project-name"
                   type="text"
                   required
+                  aria-invalid={Boolean(projectNameError)}
                   {...register("name")}
                   placeholder="e.g. Workforce Enterprise Migration"
-                  className={INPUT_CLASS}
+                  className={
+                    projectNameError
+                      ? `${INPUT_CLASS} border-destructive focus-visible:border-destructive focus-visible:ring-destructive/40`
+                      : INPUT_CLASS
+                  }
                 />
+                {projectNameError && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-destructive">
+                    {projectNameError}
+                  </p>
+                )}
               </div>
 
               <div className="sm:col-span-2">
@@ -1449,32 +1514,52 @@ export default function ProjectManagementClient({
               <div>
                 <label htmlFor="project-manager" className={FIELD_LABEL}>Project Manager *</label>
                 <select id="project-manager" {...register("projectManagerId")} required className={INPUT_CLASS}>
-                  <option value="">Select Project Manager</option>
-                  {managerOptions(deliveryManagers, editedProject?.projectManagerId).map(manager => <option key={manager.id} value={manager.id}>{manager.displayName} ({manager.email})</option>)}
+                  <option value="">
+                    {deliveryManagers.length === 0
+                      ? EMPTY_ELIGIBLE_MANAGERS_MESSAGE
+                      : "Select Project Manager"}
+                  </option>
+                  {projectManagerChoices.map((manager) => (
+                    <option key={manager.id} value={manager.id}>
+                      {formatManagerOptionLabel(manager)}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
                 <label htmlFor="delivery-manager" className={FIELD_LABEL}>Delivery Manager *</label>
                 <select id="delivery-manager" {...register("deliveryManagerId")} required className={INPUT_CLASS}>
-                  <option value="">Select Delivery Manager</option>
-                  {managerOptions(deliveryManagers, editedProject?.deliveryManagerId).map(manager => <option key={manager.id} value={manager.id}>{manager.displayName} ({manager.email})</option>)}
+                  <option value="">
+                    {deliveryManagers.length === 0
+                      ? EMPTY_ELIGIBLE_MANAGERS_MESSAGE
+                      : "Select Delivery Manager"}
+                  </option>
+                  {deliveryManagerChoices.map((manager) => (
+                    <option key={manager.id} value={manager.id}>
+                      {formatManagerOptionLabel(manager)}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
                 <label htmlFor="offshoreLead-project" className={FIELD_LABEL}>Offshore Lead</label>
                 <select id="offshoreLead-project" {...register("offshoreLeadId", { setValueAs: value => value || null })} className={INPUT_CLASS}>
                   <option value="">Unassigned</option>
-                  {deliveryManagers.map(user => <option key={user.id} value={user.id}>{user.displayName} ({user.email})</option>)}
+                  {leadOptions.map((user) => <option key={user.id} value={user.id}>{user.displayName} ({user.email})</option>)}
                 </select>
               </div>
               <div>
                 <label htmlFor="onsiteLead-project" className={FIELD_LABEL}>On-site Lead</label>
                 <select id="onsiteLead-project" {...register("onsiteLeadId", { setValueAs: value => value || null })} className={INPUT_CLASS}>
                   <option value="">Unassigned</option>
-                  {deliveryManagers.map(user => <option key={user.id} value={user.id}>{user.displayName} ({user.email})</option>)}
+                  {leadOptions.map((user) => <option key={user.id} value={user.id}>{user.displayName} ({user.email})</option>)}
                 </select>
               </div>
-              <p className="text-xs text-muted-foreground sm:col-span-2">Managers missing from the list? Turn on &quot;Can manage projects&quot; for them on the Users page.</p>
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                {deliveryManagers.length === 0
+                  ? EMPTY_ELIGIBLE_MANAGERS_MESSAGE
+                  : "Only active users with the Approver or Admin role are eligible for Project Manager and Delivery Manager."}
+              </p>
             </fieldset>
 
             <WorkflowSelect options={workflowOptions} value={formData.approvalWorkflowId ?? ""} onChange={id => setValue("approvalWorkflowId", id, { shouldDirty: true })} disabled={isPending} label="Default approval workflow" />
@@ -1621,7 +1706,7 @@ export default function ProjectManagementClient({
               </Button>
               <Button
                 type="submit"
-                disabled={isPending}
+                disabled={isPending || Boolean(duplicateNameError) || Boolean(duplicateCodeError)}
                 className="gap-1.5 bg-primary font-semibold"
               >
                 {isPending && <Loader2 className="size-3.5 animate-spin" />}

@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import { loadWorkflowCatalog } from "../lib/workflows/service";
 import { validateWorkflowSelection } from "../lib/workflows/repository";
 import type { WorkflowOption } from "../lib/workflows/rules";
@@ -9,7 +10,10 @@ import { revalidatePath } from "next/cache";
 import { AllocationStatus } from "../generated/prisma";
 import { prisma } from "../lib/prisma";
 import { resolveReportingManagerId } from "../lib/reportingManager";
-import { validateProjectManagers } from "../lib/projects/repository";
+import {
+  ProjectManagerValidationError,
+  validateProjectManagers,
+} from "../lib/projects/repository";
 import {
   assignDeliveryManagerSchema,
   addProjectMemberSchema,
@@ -53,7 +57,9 @@ export interface FinanceProjectRow {
   projectEndDate?: string | null;
 }
 
-type Result<T> = { success: true; data: T } | { success: false; error: string };
+type Result<T> =
+  | { success: true; data: T }
+  | { success: false; error: string; status?: number };
 
 export async function getFinanceProjects(): Promise<
   Result<{ projects: FinanceProjectRow[] }>
@@ -263,6 +269,16 @@ export async function assignProjectDeliveryManager(
     revalidatePath("/dashboard/finance/allocations");
     return { success: true, data: { projectId } };
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return {
+        success: false,
+        status: 400,
+        error: error.issues[0]?.message || "Invalid Delivery Manager selection.",
+      };
+    }
+    if (error instanceof ProjectManagerValidationError) {
+      return { success: false, status: 400, error: error.message };
+    }
     return { success: false, error: (error as Error).message };
   }
 }

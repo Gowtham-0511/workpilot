@@ -43,7 +43,39 @@ export function projectSaveIssue(project: {
   return null;
 }
 
-const identityKey = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+export function normalizeProjectName(name: string): string {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+export function projectNameKey(name: string): string {
+  return normalizeProjectName(name).toLowerCase();
+}
+
+const identityKey = (value: string) => projectNameKey(value);
+
+export function duplicateProjectCodeIssue(
+  project: { id?: string; projectCode: string },
+  existing: readonly { id: string; projectCode: string }[]
+): string | null {
+  const others = existing.filter((other) => other.id !== project.id);
+  const sameCode = others.find(
+    (other) => identityKey(other.projectCode) === identityKey(project.projectCode)
+  );
+  return sameCode ? `Project code '${sameCode.projectCode}' already exists.` : null;
+}
+
+export function duplicateProjectNameIssue(
+  project: { id?: string; name: string },
+  existing: readonly { id: string; projectCode: string; name: string }[]
+): string | null {
+  const key = projectNameKey(project.name);
+  if (!key) return null;
+  const others = existing.filter((other) => other.id !== project.id);
+  const sameName = others.find((other) => projectNameKey(other.name) === key);
+  return sameName
+    ? `This name is already used by project ${sameName.projectCode} – ${sameName.name}.`
+    : null;
+}
 
 /**
  * Project codes and names are unique across all clients, including inactive
@@ -51,14 +83,12 @@ const identityKey = (value: string) => value.trim().replace(/\s+/g, " ").toLower
  */
 export function duplicateProjectIssue(
   project: { id?: string; projectCode: string; name: string },
-  existing: readonly { id: string; projectCode: string; name: string }[],
+  existing: readonly { id: string; projectCode: string; name: string }[]
 ): string | null {
-  const others = existing.filter((other) => other.id !== project.id);
-  const sameCode = others.find((other) => identityKey(other.projectCode) === identityKey(project.projectCode));
-  if (sameCode) return `Project code '${sameCode.projectCode}' already exists.`;
-  const sameName = others.find((other) => identityKey(other.name) === identityKey(project.name));
-  if (sameName) return `Project name '${sameName.name}' is already used by project ${sameName.projectCode}. Enter a different name.`;
-  return null;
+  return (
+    duplicateProjectCodeIssue(project, existing) ??
+    duplicateProjectNameIssue(project, existing)
+  );
 }
 
 export const projectFormSchema = z.object({
@@ -69,7 +99,10 @@ export const projectFormSchema = z.object({
     .trim()
     .min(2, "Project code must be at least 2 characters")
     .toUpperCase(),
-  name: z.string().trim().min(2, "Project name must be at least 2 characters"),
+  name: z
+    .string()
+    .transform(normalizeProjectName)
+    .pipe(z.string().min(2, "Project name must be at least 2 characters")),
   description: z.string().optional(),
   clientId: z.string().min(1, "Client selection is required"),
   ...projectLeadFields,
@@ -126,19 +159,82 @@ export interface EnrichedProjectClient {
   billingModelId?: string;
 }
 
+export const ELIGIBLE_MANAGER_ROLE_NAMES = ["Approver", "Admin"] as const;
+export const EMPTY_ELIGIBLE_MANAGERS_MESSAGE =
+  "No eligible managers – assign the Approver role in User Management";
+export const INELIGIBLE_MANAGER_ERROR_MESSAGE =
+  "Selected manager must be an active user with the Approver or Admin role.";
+
+export function hasEligibleManagerRole(
+  userRoles: readonly {
+    isActive?: boolean;
+    role: { name: string; isActive?: boolean };
+  }[]
+): boolean {
+  return userRoles.some(
+    (assignment) =>
+      assignment.isActive !== false &&
+      assignment.role.isActive !== false &&
+      ELIGIBLE_MANAGER_ROLE_NAMES.some(
+        (allowed) =>
+          allowed.toLowerCase() === assignment.role.name.trim().toLowerCase()
+      )
+  );
+}
+
 export interface EnrichedProjectDM {
   id: string;
   displayName: string;
   email: string;
 }
 
-export interface ProjectLeaderOption extends EnrichedProjectDM {
-  canManageProjects: boolean;
+export interface EligibleManagerOption {
+  id: string;
+  displayName: string;
+  email?: string;
+  isEligibleManager?: boolean;
 }
 
-/** People to offer as a manager: everyone allowed, plus whoever holds the post now. */
-export function managerOptions(people: readonly ProjectLeaderOption[], currentId?: string | null) {
-  return people.filter((person) => person.canManageProjects || person.id === currentId);
+export interface ProjectLeaderOption extends EnrichedProjectDM {
+  isEligibleManager: boolean;
+}
+
+/**
+ * People to offer as PM/DM: backend-filtered eligible managers sorted by name,
+ * plus the project's current holder marked `(not eligible)` if they lack an
+ * eligible role so existing assignments remain visible when editing.
+ */
+export function managerOptions<T extends EligibleManagerOption>(
+  eligibleManagers: readonly T[],
+  currentManager?: { id: string; displayName: string; email?: string } | null
+): (EligibleManagerOption & { isEligibleManager: boolean })[] {
+  const options: (EligibleManagerOption & { isEligibleManager: boolean })[] =
+    eligibleManagers
+      .filter((person) => person.isEligibleManager !== false)
+      .map((person) => ({ ...person, isEligibleManager: true }));
+
+  if (
+    currentManager &&
+    !options.some((person) => person.id === currentManager.id)
+  ) {
+    options.push({
+      id: currentManager.id,
+      displayName: currentManager.displayName,
+      email: currentManager.email,
+      isEligibleManager: false,
+    });
+  }
+
+  return options.sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
+export function formatManagerOptionLabel(manager: EligibleManagerOption): string {
+  const base = manager.email
+    ? `${manager.displayName} (${manager.email})`
+    : manager.displayName;
+  return manager.isEligibleManager === false
+    ? `${base} (not eligible)`
+    : base;
 }
 
 export interface EnrichedProject {

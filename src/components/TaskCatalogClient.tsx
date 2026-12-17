@@ -590,6 +590,7 @@ export default function TaskCatalogClient({
             </Button>
           </div>
         ) : (
+          /* ─── Table view ─── */
           <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
             <Table>
               <TableHeader>

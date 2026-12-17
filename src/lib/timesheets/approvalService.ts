@@ -3,6 +3,7 @@ import { resolveWorkflowRoute } from "../workflows/routeResolver";
 import { prisma } from "../prisma";
 import { getCurrentUser } from "../auth";
 import { canAccessAction } from "../auth/actionPolicy";
+import { assertNotSelfApproval, resolveNextApproverId } from "../approvals/routing";
 import { resolveEntryApprovers } from "./approvalPolicy";
 import { readApprovalCandidates, readApprovalHeader, type ApprovalDatabase } from "./approvalRepository";
 
@@ -63,6 +64,7 @@ export async function actOnTimesheet(id: string, actorId: string, action: "APPRO
 
 export async function actOnTimesheetInTransaction(tx: ApprovalDatabase, id: string, actorId: string, action: "APPROVE" | "REJECT" | "RETURN", comments?: string, entryId?: string) {
     const header = await readApprovalHeader(id, tx);
+    assertNotSelfApproval(header.employeeId, actorId);
     if (!header.isActive || !["SUBMITTED", "PARTIALLY_APPROVED"].includes(header.status)) throw new Error("This timesheet is no longer awaiting approval.");
     const delegations = await tx.approvalDelegation.findMany({ where: { delegateeId: actorId, isActive: true, fromDate: { lte: new Date() }, toDate: { gte: new Date() } } });
     const allowed = eligibleEntryIds(header, [actorId, ...delegations.map(item => item.delegatorId)]);
@@ -176,7 +178,11 @@ export async function resolveSubmissionRoute(
 export async function createSubmissionApprovals(tx: ApprovalDatabase, id: string) {
   const header = await readApprovalHeader(id, tx);
   const reporting = header.employee.employeeReporting[0];
-  const managerId = reporting?.manager.isActive ? reporting.managerId : null;
+  const directManagerId = reporting?.manager.isActive ? reporting.managerId : null;
+  const managerId =
+    directManagerId && directManagerId !== header.employeeId
+      ? directManagerId
+      : await resolveNextApproverId(tx, header.employeeId);
   const resolve = createRouteResolver(tx, header.employeeId, header.employee.country.code, managerId);
   const assignments: { entry: Header["days"][number]["entries"][number]; ids: string[]; route: ApprovalRoute; versionId: string | null }[] = [];
   for (const day of header.days) for (const entry of day.entries) {

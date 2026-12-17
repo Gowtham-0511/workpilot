@@ -9,21 +9,16 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
   Copy,
   Download,
   Edit3,
   GitBranch,
   History,
-  LayoutGrid,
   PlayCircle,
   Plus,
   Power,
   Search,
   Sparkles,
-  Table as TableIcon,
   X,
 } from "lucide-react";
 import { Button } from "./ui/button";
@@ -102,11 +97,7 @@ export default function ApprovalWorkflowsClient({
     "name" | "version" | "projects" | "updated"
   >("name");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
-  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const [showTemplatesShelf, setShowTemplatesShelf] = useState(false);
-  const [expandedRuleCards, setExpandedRuleCards] = useState<Set<string>>(
-    () => new Set()
-  );
 
   // Notifications
   const [errorMsg, setErrorMsg] = useState("");
@@ -161,18 +152,6 @@ export default function ApprovalWorkflowsClient({
       : approverShortLabels[rule.approver];
     const custom = Object.keys(rule.roleRoutes ?? {}).length;
     return custom ? `${base} (+${custom} role route${custom === 1 ? "" : "s"})` : base;
-  };
-
-  const toggleExpandRules = (workflowId: string) => {
-    setExpandedRuleCards((prev) => {
-      const next = new Set(prev);
-      if (next.has(workflowId)) {
-        next.delete(workflowId);
-      } else {
-        next.add(workflowId);
-      }
-      return next;
-    });
   };
 
   // Open editor for Create, Template, or Edit/New Version
@@ -465,41 +444,6 @@ export default function ApprovalWorkflowsClient({
     URL.revokeObjectURL(url);
   };
 
-  const renderRuleValue = (rule: CountryRules[number]) => {
-    const customRoutes = Object.keys(rule.roleRoutes ?? {}).length;
-    const routesBadge = customRoutes > 0 && (
-      <span className="rounded-md border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300">
-        +{customRoutes} role route{customRoutes === 1 ? "" : "s"}
-      </span>
-    );
-    if (usesCustomApprovers(rule.approver) && rule.levels?.length) {
-      const ordered = rule.approver === "SEQUENTIAL";
-      return (
-        <span className="inline-flex flex-wrap items-center justify-end gap-1 text-xs font-medium text-foreground">
-          {!ordered && <span className="text-muted-foreground">All of:</span>}
-          {rule.levels.map((level, i) => (
-            <React.Fragment key={`${level}-${i}`}>
-              {i > 0 && ordered && (
-                <ChevronRight className="size-3 shrink-0 text-muted-foreground" strokeWidth={2} />
-              )}
-              <span className="rounded-md bg-secondary px-1.5 py-0.5 text-xs font-medium text-secondary-foreground">
-                {levelLabel(level)}
-              </span>
-            </React.Fragment>
-          ))}
-          {routesBadge}
-        </span>
-      );
-    }
-
-    return (
-      <span className="inline-flex flex-wrap items-center justify-end gap-1 text-xs font-medium text-foreground">
-        {approverShortLabels[rule.approver]}
-        {routesBadge}
-      </span>
-    );
-  };
-
   return (
     <div className="space-y-5">
       {/* ─── Feedback Alerts ─── */}
@@ -597,38 +541,6 @@ export default function ApprovalWorkflowsClient({
               <Download className="size-3.5" strokeWidth={1.75} />
               <span>Export CSV</span>
             </Button>
-
-            {/* View Switcher */}
-            <div
-              role="group"
-              aria-label="Workspace layout"
-              className="inline-flex h-9 items-center rounded-lg border border-border bg-muted/50 p-0.5"
-            >
-              <button
-                type="button"
-                onClick={() => setViewMode("cards")}
-                aria-pressed={viewMode === "cards"}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${viewMode === "cards"
-                  ? "bg-card text-foreground shadow-2xs"
-                  : "text-muted-foreground hover:text-foreground"
-                  }`}
-              >
-                <LayoutGrid className="size-3.5" strokeWidth={1.75} />
-                <span className="hidden sm:inline">Matrix</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("table")}
-                aria-pressed={viewMode === "table"}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${viewMode === "table"
-                  ? "bg-card text-foreground shadow-2xs"
-                  : "text-muted-foreground hover:text-foreground"
-                  }`}
-              >
-                <TableIcon className="size-3.5" strokeWidth={1.75} />
-                <span className="hidden sm:inline">Table</span>
-              </button>
-            </div>
           </div>
         </div>
 
@@ -870,251 +782,8 @@ export default function ApprovalWorkflowsClient({
         </div>
       )}
 
-      {/* ─── View Mode: 2-Column Architectural Matrix Cards (Zero Nested Cards) ─── */}
-      {viewMode === "cards" && filteredWorkflows.length > 0 && (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-          {filteredWorkflows.map((wf) => {
-            const fallbackRule = wf.rules.find((r) => r.countryCode === "*");
-            const specificRules = wf.rules.filter((r) => r.countryCode !== "*");
-            const isExpanded = expandedRuleCards.has(wf.id);
-            const visibleSpecific = isExpanded
-              ? specificRules
-              : specificRules.slice(0, 4);
-            const hiddenCount = specificRules.length - visibleSpecific.length;
-
-            return (
-              <article
-                key={wf.id}
-                className={`flex flex-col justify-between overflow-hidden rounded-xl border bg-card transition-colors duration-150 ${wf.isActive
-                  ? "border-border hover:border-foreground/20"
-                  : "border-border/70 bg-muted/20"
-                  }`}
-              >
-                <div>
-                  {/* Card Header */}
-                  <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-4">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-semibold tracking-tight text-foreground">
-                          {wf.name}
-                        </h3>
-                        <span className="rounded-md border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums text-foreground">
-                          v{wf.version}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium ${wf.isActive
-                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                            : "bg-muted text-muted-foreground"
-                            }`}
-                        >
-                          <span
-                            className={`size-1.5 rounded-full ${wf.isActive
-                              ? "bg-emerald-500"
-                              : "bg-muted-foreground/50"
-                              }`}
-                          />
-                          {wf.isActive ? "Active" : "Inactive"}
-                        </span>
-                      </div>
-                      <p className="text-xs leading-relaxed text-muted-foreground">
-                        {wf.description || "No policy summary provided."}
-                      </p>
-                    </div>
-
-                    {/* Secondary Utility Actions */}
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => openSimulator(wf)}
-                        title="Simulate route"
-                        aria-label={`Simulate route for ${wf.name}`}
-                        className="text-muted-foreground hover:text-foreground"
-                      >
-                        <PlayCircle className="size-4" strokeWidth={1.75} />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setHistoryWorkflow(wf)}
-                        title="Version history"
-                        aria-label={`View version history for ${wf.name}`}
-                        className="text-muted-foreground hover:text-foreground"
-                      >
-                        <History className="size-4" strokeWidth={1.75} />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleDuplicate(wf)}
-                        disabled={isPending}
-                        title="Duplicate workflow"
-                        aria-label={`Duplicate ${wf.name}`}
-                        className="text-muted-foreground hover:text-foreground"
-                      >
-                        <Copy className="size-4" strokeWidth={1.75} />
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Flat Hairline-Divided Country Routing Matrix */}
-                  <div className="border-t border-border">
-                    <div className="flex items-center justify-between bg-muted/30 px-5 py-2 text-xs font-medium text-muted-foreground">
-                      <span>Country routing matrix</span>
-                      <span className="font-mono tabular-nums">
-                        {wf.rules.length}{" "}
-                        {wf.rules.length === 1 ? "rule" : "rules"}
-                      </span>
-                    </div>
-
-                    <div className="divide-y divide-border/70">
-                      {visibleSpecific.map((rule) => {
-                        const countryName =
-                          countryNameMap.get(rule.countryCode) ||
-                          rule.countryCode;
-                        return (
-                          <div
-                            key={rule.countryCode}
-                            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-5 py-2.5 text-xs"
-                          >
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <span className="w-7 shrink-0 font-mono text-xs font-semibold text-primary">
-                                {rule.countryCode}
-                              </span>
-                              <span className="truncate font-medium text-foreground">
-                                {countryName}
-                              </span>
-                            </div>
-                            <div className="ml-auto text-right">
-                              {renderRuleValue(rule)}
-                            </div>
-                          </div>
-                        );
-                      })}
-
-                      {specificRules.length > 4 && (
-                        <div className="px-5 py-2">
-                          <button
-                            type="button"
-                            onClick={() => toggleExpandRules(wf.id)}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                          >
-                            {isExpanded ? (
-                              <>
-                                <ChevronUp className="size-3.5" />
-                                <span>Show fewer countries</span>
-                              </>
-                            ) : (
-                              <>
-                                <ChevronDown className="size-3.5" />
-                                <span>
-                                  Show {hiddenCount} more{" "}
-                                  {hiddenCount === 1 ? "country" : "countries"}
-                                </span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      )}
-
-                      {fallbackRule && (
-                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 bg-primary/[0.035] px-5 py-2.5 text-xs">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span className="w-7 shrink-0 font-mono text-xs font-semibold text-primary">
-                              *
-                            </span>
-                            <span className="font-medium text-foreground">
-                              All other countries
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              Fallback
-                            </span>
-                          </div>
-                          <div className="ml-auto text-right">
-                            {renderRuleValue(fallbackRule)}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Card Footer: Operational Footprint + Primary Actions */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-5 py-3">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    <span className="font-mono tabular-nums">
-                      <strong className="font-semibold text-foreground">
-                        {wf.projectCount}
-                      </strong>{" "}
-                      {wf.projectCount === 1 ? "project" : "projects"}
-                    </span>
-                    <span aria-hidden="true" className="text-border">
-                      ·
-                    </span>
-                    <span className="font-mono tabular-nums">
-                      <strong className="font-semibold text-foreground">
-                        {wf.allocationCount}
-                      </strong>{" "}
-                      {wf.allocationCount === 1 ? "allocation" : "allocations"}
-                    </span>
-                    {wf.activeProjectsPreview.length > 0 && (
-                      <>
-                        <span aria-hidden="true" className="text-border">
-                          ·
-                        </span>
-                        <span
-                          className="max-w-[140px] truncate font-mono text-xs"
-                          title={wf.activeProjectsPreview
-                            .map((p) => `${p.projectCode} — ${p.name}`)
-                            .join(", ")}
-                        >
-                          {wf.activeProjectsPreview[0].projectCode}
-                          {wf.activeProjectsPreview.length > 1
-                            ? ` +${wf.activeProjectsPreview.length - 1}`
-                            : ""}
-                        </span>
-                      </>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openEditor(wf)}
-                      disabled={!wf.isActive || isPending}
-                      className="h-8 gap-1.5 px-3 text-xs"
-                    >
-                      <Edit3 className="size-3.5" strokeWidth={1.75} />
-                      <span>Edit / New version</span>
-                    </Button>
-
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleToggleStatus(wf)}
-                      disabled={isPending}
-                      className={`h-8 gap-1.5 px-2.5 text-xs ${wf.isActive
-                        ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        : "text-emerald-700 hover:bg-emerald-500/10 hover:text-emerald-800 dark:text-emerald-400"
-                        }`}
-                    >
-                      <Power className="size-3.5" strokeWidth={1.75} />
-                      <span>{wf.isActive ? "Deactivate" : "Activate"}</span>
-                    </Button>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ─── View Mode: High-Density Ledger Table ─── */}
-      {viewMode === "table" && filteredWorkflows.length > 0 && (
+      {/* ─── High-Density Ledger Table View ─── */}
+      {filteredWorkflows.length > 0 && (
         <div className="overflow-hidden rounded-xl border border-border bg-card">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
