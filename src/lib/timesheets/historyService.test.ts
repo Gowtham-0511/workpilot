@@ -63,6 +63,23 @@ test("an opened missing week replaces its placeholder without duplicate weeks", 
   assert.equal(result.find((item) => item.weekStart === record.weekStart)?.id, record.id);
 });
 
+test("overdue count does not depend on holidays, leave or hours (dashboard fast path)", () => {
+  const savedWeeks = [saved(9, 21, "SUBMITTED"), saved(10, 5, "DRAFT"), saved(11, 2, "DRAFT")];
+  const now = new Date(2026, 10, 2, 12);
+  const full = buildTimesheetHistory(savedWeeks, {
+    ...calendar,
+    holidays: [new Date(Date.UTC(2026, 9, 14))],
+    leaves: [{ fromDate: new Date(2026, 9, 19), toDate: new Date(2026, 9, 23), totalDays: 5 }],
+  }, now);
+  const statusOnly = buildTimesheetHistory(
+    savedWeeks.map((week) => ({ ...week, expectedHours: 0, submittedHours: 0, coveredHours: 0 })),
+    { ...calendar, workingHoursPerDay: 0, weekendDays: [], holidays: [], leaves: [] },
+    now,
+  );
+  assert.equal(countOverdueTimesheets(statusOnly), countOverdueTimesheets(full));
+  assert.deepEqual(statusOnly.map((item) => item.status), full.map((item) => item.status));
+});
+
 test("history window starts on the Monday of the later of joining date and timesheet start date", () => {
   // Joined Wednesday 2026-09-23, no start date: window opens Monday 2026-09-21.
   assert.equal(formatDateKey(historyWindowStart(new Date(Date.UTC(2026, 8, 23)), null)), "2026-09-21");

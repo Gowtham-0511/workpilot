@@ -39,8 +39,7 @@ import { findOrCreateWeekHeader, saveWeekCorrections, type TimesheetDayCorrectio
 import { coverageForDate, isWeekOff, leaveDescription, WEEK_OFF_CODE_PREFIX } from "../lib/leave/rules";
 import { readActiveLeave, readLeaveCalendar } from "../lib/leave/repository";
 import { bookTimeOff } from "../lib/leave/service";
-import { loadTimesheetHistory } from "../lib/timesheets/loadHistory";
-import { countOverdueTimesheets } from "../lib/timesheets/historyService";
+import { loadOverdueTimesheetCount, loadTimesheetHistory } from "../lib/timesheets/loadHistory";
 import {
   buildProjectDayRules,
   entriesAfterAllocationEnd,
@@ -138,7 +137,7 @@ export async function getEmployeeDashboard(employeeId: string) {
       country,
       currentTimesheet,
       allocations,
-      history,
+      pendingTimesheets,
       pendingLeaves,
       pendingExpenses,
       upcomingHolidays,
@@ -156,9 +155,9 @@ export async function getEmployeeDashboard(employeeId: string) {
         where: { employeeId, isActive: true },
         include: { project: { include: { client: true } } },
       }),
-      // Same calendar-complete history as the timesheet page, including
-      // unopened weeks. The current draft is displayed separately in This Week.
-      loadTimesheetHistory(employeeId, now),
+      // Same calendar-complete overdue rules as the timesheet page, including
+      // unopened weeks, but reading only week dates and status.
+      loadOverdueTimesheetCount(employeeId, authorizedUser, now),
       prisma.leaveRequest.count({ where: { employeeId, status: LeaveStatus.PENDING, isActive: true } }),
       prisma.expense.count({ where: { employeeId, status: ExpenseStatus.PENDING, isActive: true } }),
       prisma.holidayCalendar.findMany({
@@ -203,7 +202,6 @@ export async function getEmployeeDashboard(employeeId: string) {
       (a) => a.allocationStatus === AllocationStatus.BENCH
     );
 
-    const pendingTimesheets = countOverdueTimesheets(history);
 
     return {
       success: true,
