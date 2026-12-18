@@ -2,6 +2,7 @@ import NextAuth, { type DefaultSession } from "next-auth";
 import { authConfig } from "./auth.config";
 import { prisma } from "@/lib/prisma";
 import { refreshMicrosoftAccessToken } from "@/lib/auth/refreshMicrosoftAccessToken";
+import { createCachedTokenRefresher } from "@/lib/auth/cachedTokenRefresh";
 
 declare module "@auth/core/jwt" {
   interface JWT {
@@ -21,6 +22,15 @@ declare module "next-auth" {
     } & DefaultSession["user"];
   }
 }
+
+// Shared across requests: see cachedTokenRefresh.ts for why the memo is needed.
+const refreshMicrosoftTokenCached = createCachedTokenRefresher((refreshToken) =>
+  refreshMicrosoftAccessToken(refreshToken, {
+    tenantId: process.env.AZURE_AD_TENANT_ID!,
+    clientId: process.env.AZURE_AD_CLIENT_ID!,
+    clientSecret: process.env.AZURE_AD_CLIENT_SECRET!,
+  })
+);
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -94,14 +104,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
 
       try {
-        const refreshed = await refreshMicrosoftAccessToken(
-          token.refreshToken,
-          {
-            tenantId: process.env.AZURE_AD_TENANT_ID!,
-            clientId: process.env.AZURE_AD_CLIENT_ID!,
-            clientSecret: process.env.AZURE_AD_CLIENT_SECRET!,
-          }
-        );
+        const refreshed = await refreshMicrosoftTokenCached(token.refreshToken);
 
         token.accessToken = refreshed.accessToken;
         token.refreshToken = refreshed.refreshToken;
