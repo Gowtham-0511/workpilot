@@ -22,6 +22,11 @@ if (typeof process !== "undefined" && typeof process.emitWarning === "function")
   };
 }
 
+function positiveIntegerFromEnv(name: string, fallback: number): number {
+  const parsed = Number.parseInt(process.env[name] ?? "", 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
   prismaSchemaSignature: string | undefined;
@@ -35,14 +40,24 @@ let prismaInstance: PrismaClient;
 if (globalForPrisma.prisma && globalForPrisma.prismaSchemaSignature === schemaSignature) {
   prismaInstance = globalForPrisma.prisma;
 } else {
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  const maxConnections = positiveIntegerFromEnv("DATABASE_POOL_MAX", 10);
+  const pool = new pg.Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: maxConnections,
+    // Keep a few connections open: the database is remote, and pg's default
+    // 10s idle timeout made the first page after a short pause pay for new
+    // TCP + TLS handshakes.
+    min: Math.min(positiveIntegerFromEnv("DATABASE_POOL_MIN", 2), maxConnections),
+    idleTimeoutMillis: 5 * 60_000,
+    keepAlive: true,
+  });
   const adapter = new PrismaPg(pool);
   prismaInstance = new PrismaClient({ adapter });
 
-  if (process.env.NODE_ENV !== "production") {
-    globalForPrisma.prisma = prismaInstance;
-    globalForPrisma.prismaSchemaSignature = schemaSignature;
-  }
+  // Cached in every environment so separately bundled server chunks share one
+  // pool instead of each opening its own connections.
+  globalForPrisma.prisma = prismaInstance;
+  globalForPrisma.prismaSchemaSignature = schemaSignature;
 }
 
 export const prisma = prismaInstance;
