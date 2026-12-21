@@ -9,47 +9,44 @@ export default async function DMApprovalsPage() {
   const user = await getCurrentUser();
   if (!user) return null;
 
-  // 1. Get initial pending timesheets & overdue timesheets in parallel
-  const [pendingRes, overdueRes] = await Promise.all([
+  // Pending and overdue timesheets plus the filter options all load together.
+  // Filter employees are matched through the project relation, so they no
+  // longer wait for the project list.
+  const [pendingRes, overdueRes, projects, allocations] = await Promise.all([
     getPendingApprovals(user.id),
     getDMOverdueTimesheets(user.id),
+    prisma.project.findMany({
+      where: {
+        ...activeProjectLeadershipScope(user.id),
+      },
+      select: {
+        id: true,
+        name: true,
+      },
+      orderBy: {
+        name: "asc",
+      },
+    }),
+    prisma.employeeAllocation.findMany({
+      where: {
+        project: activeProjectLeadershipScope(user.id),
+        employeeId: { not: user.id },
+        isActive: true,
+      },
+      include: {
+        employee: true,
+      },
+      orderBy: {
+        employee: {
+          firstName: "asc",
+        },
+      },
+    }),
   ]);
 
   const initialTimesheets = pendingRes.success && pendingRes.data ? pendingRes.data : [];
   const initialOverdue = overdueRes.success && overdueRes.data ? overdueRes.data : [];
 
-  // 2. Fetch list of projects managed by this DM for filters
-  const projects = await prisma.project.findMany({
-    where: {
-      ...activeProjectLeadershipScope(user.id),
-    },
-    select: {
-      id: true,
-      name: true,
-    },
-    orderBy: {
-      name: "asc",
-    },
-  });
-
-  const projectIds = projects.map((p) => p.id);
-
-  // 3. Fetch unique employees allocated to these projects for filter options (excluding the DM themselves)
-  const allocations = await prisma.employeeAllocation.findMany({
-    where: {
-      projectId: { in: projectIds },
-      employeeId: { not: user.id },
-      isActive: true,
-    },
-    include: {
-      employee: true,
-    },
-    orderBy: {
-      employee: {
-        firstName: "asc",
-      },
-    },
-  });
 
   const employeeMap = new Map();
   allocations.forEach((a) => {

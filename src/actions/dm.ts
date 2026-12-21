@@ -1,5 +1,6 @@
 "use server";
 
+import { countOverdueRowsForMembers } from "../lib/timesheets/overdueCounts";
 import { loadPendingTimesheets, actOnTimesheet, requireTimesheetApprovalAccess } from "../lib/timesheets/approvalService";
 import { activeProjectLeadershipScope } from "../lib/projects/repository";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
@@ -57,7 +58,8 @@ export async function getDMDashboardData(dmId: string) {
 
     const projectIds = projects.map(p => p.id);
 
-    // 2. Team Size (Unique active team members allocated to these projects excluding the DM themselves)
+    // 2. Team Size and utilization share one allocation query
+    // (unique active team members excluding the DM themselves).
     const activeAllocations = await prisma.employeeAllocation.findMany({
       where: {
         projectId: { in: projectIds },
@@ -66,6 +68,7 @@ export async function getDMDashboardData(dmId: string) {
       },
       select: {
         employeeId: true,
+        allocationPercentage: true,
       },
     });
     // Exclude the DM themselves from their own approval/reminder queue to avoid self-approval
@@ -74,69 +77,58 @@ export async function getDMDashboardData(dmId: string) {
     );
     const teamSize = uniqueEmployeeIds.length;
 
-    // 3. Pending Timesheets count
-    // Count distinct submitted timesheet headers from allocated team members (excluding DM themselves)
-    const pendingTimesheetsCount = await prisma.timesheetHeader.count({
-      where: {
-        status: TimesheetStatus.SUBMITTED,
-        isActive: true,
-        employeeId: { in: uniqueEmployeeIds },
-        days: {
-          some: {
-            isActive: true,
-            entries: {
-              some: {
-                projectId: { in: projectIds },
-                approvalStatus: ApprovalStatus.PENDING,
-                isActive: true,
+    // 3-5. Independent counts, run together.
+    const thirtyDaysFromNow = new Date();
+    thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
+    const [pendingTimesheetsCount, overdueRes, pendingRequestsCount, employeesReleasingCount] = await Promise.all([
+      // Distinct submitted timesheet headers from allocated team members (excluding DM themselves)
+      prisma.timesheetHeader.count({
+        where: {
+          status: TimesheetStatus.SUBMITTED,
+          isActive: true,
+          employeeId: { in: uniqueEmployeeIds },
+          days: {
+            some: {
+              isActive: true,
+              entries: {
+                some: {
+                  projectId: { in: projectIds },
+                  approvalStatus: ApprovalStatus.PENDING,
+                  isActive: true,
+                },
               },
             },
           },
         },
-      },
-    });
-
-    // Overdue Timesheets count from common resolution logic:
-    const overdueRes = await getDMOverdueTimesheets(dmId);
+      }),
+      // Overdue timesheets from the common resolution logic
+      getDMOverdueTimesheets(dmId),
+      // Pending resource requests
+      prisma.resourceRequest.count({
+        where: {
+          projectId: { in: projectIds },
+          status: ApprovalStatus.PENDING,
+          isActive: true,
+        },
+      }),
+      // Employees releasing: active allocations ending in the next 30 days
+      prisma.employeeAllocation.count({
+        where: {
+          projectId: { in: projectIds },
+          isActive: true,
+          allocationStatus: AllocationStatus.PROJECT,
+          endDate: {
+            gte: new Date(),
+            lte: thirtyDaysFromNow,
+          },
+        },
+      }),
+    ]);
     const overdueTimesheetsCount = overdueRes.success && overdueRes.data ? overdueRes.data.length : 0;
 
-    // 4. Pending Resource Requests count
-    const pendingRequestsCount = await prisma.resourceRequest.count({
-      where: {
-        projectId: { in: projectIds },
-        status: ApprovalStatus.PENDING,
-        isActive: true,
-      },
-    });
-
-    // 5. Employees Releasing (Active allocations ending in next 30 days)
-    const thirtyDaysFromNow = new Date();
-    thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
-    const employeesReleasingCount = await prisma.employeeAllocation.count({
-      where: {
-        projectId: { in: projectIds },
-        isActive: true,
-        allocationStatus: AllocationStatus.PROJECT,
-        endDate: {
-          gte: new Date(),
-          lte: thirtyDaysFromNow,
-        },
-      },
-    });
-
-    // 6. Utilization % calculation: Avg allocation of all members across the DM's projects
-    const allocationsForUtilization = await prisma.employeeAllocation.findMany({
-      where: {
-        projectId: { in: projectIds },
-        isActive: true,
-        allocationStatus: AllocationStatus.PROJECT,
-      },
-      select: {
-        allocationPercentage: true,
-      },
-    });
-    const totalAllocPercent = allocationsForUtilization.reduce((sum, item) => sum + Number(item.allocationPercentage || 0), 0);
-    const avgUtilization = allocationsForUtilization.length > 0 ? Math.round(totalAllocPercent / allocationsForUtilization.length) : 0;
+    // 6. Utilization %: average allocation of all members across the DM's projects
+    const totalAllocPercent = activeAllocations.reduce((sum, item) => sum + Number(item.allocationPercentage || 0), 0);
+    const avgUtilization = activeAllocations.length > 0 ? Math.round(totalAllocPercent / activeAllocations.length) : 0;
 
     // 7. Project Status Overview list
     const projectStatusOverview = projects.map(p => ({
@@ -172,7 +164,9 @@ export async function getDMProjects(dmId: string) {
     const authorizedUser = await requireTimesheetApprovalAccess();
     if (dmId !== authorizedUser.id) throw new Error("Forbidden");
 
-    const projects = await prisma.project.findMany({
+    // The overdue list is computed once for all of the DM's projects and counted
+    // per project below, instead of re-running the whole calculation per project.
+    const [projects, overdueRes] = await Promise.all([prisma.project.findMany({
       where: {
         ...activeProjectLeadershipScope(dmId),
       },
@@ -191,7 +185,10 @@ export async function getDMProjects(dmId: string) {
       orderBy: {
         name: "asc",
       },
-    });
+    }), getDMOverdueTimesheets(dmId)]);
+    const overdueEmployeeIds: string[] = overdueRes.success && overdueRes.data
+      ? overdueRes.data.map((row: { employeeId: string }) => row.employeeId)
+      : [];
 
     // For each project, compute summary stats
     const serialized = await Promise.all(
@@ -226,9 +223,9 @@ export async function getDMProjects(dmId: string) {
           },
         });
 
-        // Overdue timesheets (unsubmitted or missing past weekEnd) for allocated members of this project (excluding DM)
-        const projOverdueRes = await getDMOverdueTimesheets(dmId, project.id);
-        const overdueTimesheets = projOverdueRes.success && projOverdueRes.data ? projOverdueRes.data.length : 0;
+        // Overdue timesheets (unsubmitted or missing past weekEnd) for allocated members of this project (excluding DM).
+        // Overdue rows are per employee-week, so this project's count is the rows of its members.
+        const overdueTimesheets = countOverdueRowsForMembers(overdueEmployeeIds, uniqueEmps);
 
         return {
           id: project.id,
@@ -436,23 +433,26 @@ export async function getDMOverdueTimesheets(dmId: string, projectIdFilter?: str
     const dmProjectIds = projects.map(p => p.id);
     const projectMap = new Map(projects.map(p => [p.id, p]));
 
-    // 2. Fetch active allocations for these projects
-    const allocations = await prisma.employeeAllocation.findMany({
-      where: {
-        projectId: { in: dmProjectIds },
-        isActive: true,
-        allocationStatus: AllocationStatus.PROJECT,
-        ...(employeeIdFilter ? { employeeId: employeeIdFilter } : {}),
-      },
-      include: {
-        employee: {
-          include: {
-            designation: true,
-            department: true,
+    // 2. Fetch active allocations for these projects (and the go-live date, independently)
+    const [allocations, timesheetStartDate] = await Promise.all([
+      prisma.employeeAllocation.findMany({
+        where: {
+          projectId: { in: dmProjectIds },
+          isActive: true,
+          allocationStatus: AllocationStatus.PROJECT,
+          ...(employeeIdFilter ? { employeeId: employeeIdFilter } : {}),
+        },
+        include: {
+          employee: {
+            include: {
+              designation: true,
+              department: true,
+            },
           },
         },
-      },
-    });
+      }),
+      getTimesheetStartDate(),
+    ]);
 
     // Exclude the DM from their own overdue queue (self-reminders and self-tracking not applicable)
     const uniqueEmployeeIds = Array.from(
@@ -481,7 +481,6 @@ export async function getDMOverdueTimesheets(dmId: string, projectIdFilter?: str
     });
 
     const now = new Date();
-    const timesheetStartDate = await getTimesheetStartDate();
 
     // 3. Compute past 4 completed weekly period boundaries (Monday..Sunday)
     const pastCompletedWeeks: { weekStart: Date; weekEnd: Date }[] = [];
@@ -514,29 +513,24 @@ export async function getDMOverdueTimesheets(dmId: string, projectIdFilter?: str
 
     // 4. Fetch all existing timesheet headers for these team members across the target weeks
     const earliestWeekStart = pastCompletedWeeks[pastCompletedWeeks.length - 1]?.weekStart || new Date();
+    // Only the fields used below: the employee comes from the allocation, and
+    // entries are never read, so they are not loaded.
     const existingHeaders = await prisma.timesheetHeader.findMany({
       where: {
         employeeId: { in: uniqueEmployeeIds },
         weekStart: { gte: earliestWeekStart },
         isActive: true,
       },
-      include: {
-        employee: {
-          include: {
-            designation: true,
-            department: true,
-          },
-        },
+      select: {
+        id: true,
+        employeeId: true,
+        weekStart: true,
+        weekEnd: true,
+        status: true,
+        expectedHours: true,
         days: {
           where: { isActive: true },
-          include: {
-            entries: {
-              where: { isActive: true },
-              include: {
-                project: true,
-              },
-            },
-          },
+          select: { loggedHours: true },
         },
       },
       orderBy: {

@@ -240,31 +240,32 @@ export async function getEmployeeProjects(employeeId: string) {
     const authorizedUser = await requireActionAccess("employee");
     if (employeeId !== authorizedUser.id) throw new Error("Forbidden");
 
-    const memberships = await prisma.projectMember.findMany({
-      where: {
-        userId: employeeId,
-        isActive: true,
-      },
-      include: {
-        project: {
-          include: {
-            client: true,
-            deliveryManager: true,
-          },
+    // Memberships, led projects and allocations are independent: load them together.
+    const [memberships, ledProjects, allocations] = await Promise.all([
+      prisma.projectMember.findMany({
+        where: {
+          userId: employeeId,
+          isActive: true,
         },
-        projectRole: true,
-      },
-    });
-
-    const ledProjects = await findActiveProjectsLedBy(employeeId);
-
-    const allocations = await prisma.employeeAllocation.findMany({
-      where: {
-        employeeId,
-        isActive: true,
-        allocationStatus: AllocationStatus.PROJECT,
-      },
-    });
+        include: {
+          project: {
+            include: {
+              client: true,
+              deliveryManager: true,
+            },
+          },
+          projectRole: true,
+        },
+      }),
+      findActiveProjectsLedBy(employeeId),
+      prisma.employeeAllocation.findMany({
+        where: {
+          employeeId,
+          isActive: true,
+          allocationStatus: AllocationStatus.PROJECT,
+        },
+      }),
+    ]);
 
     const allocationMap = new Map(
       allocations
