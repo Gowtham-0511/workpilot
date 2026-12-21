@@ -29,7 +29,14 @@ export function clientSaveIssue(client: {
   }
   const emails = client.contacts.map((contact) => contact.email.trim().toLowerCase());
   const duplicate = emails.find((email, index) => emails.indexOf(email) !== index);
-  return duplicate ? `${duplicate} is used by more than one contact. Each contact needs a different email address.` : null;
+  if (duplicate) return `${duplicate} is used by more than one contact. Each contact needs a different email address.`;
+  // Phones are compared in their saved standard format, so "+91 98765 43210" and
+  // "9876543210" count as the same number. Namesakes are allowed (DF_0012).
+  const phones = client.contacts
+    .map((contact) => (contact.phone?.trim() ? formatPhone(contact.phone, client.country.code) : null))
+    .filter((phone): phone is string => !!phone);
+  const duplicatePhone = phones.find((phone, index) => phones.indexOf(phone) !== index);
+  return duplicatePhone ? `${duplicatePhone} is used by more than one contact. Each contact needs a different phone number.` : null;
 }
 
 export const ClientContactValidation = z.object({

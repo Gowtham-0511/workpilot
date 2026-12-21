@@ -1194,7 +1194,11 @@ export default function FinanceUsersClient({
                   id="employmentType"
                   value={formData.employmentType}
                   onChange={(e) =>
-                    setFormData({ ...formData, employmentType: e.target.value })
+                    setFormData({
+                      ...formData,
+                      employmentType: e.target.value,
+                      canManageProjects: e.target.value === "INTERN" ? false : formData.canManageProjects,
+                    })
                   }
                   disabled={isPending}
                   className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
@@ -1293,7 +1297,7 @@ export default function FinanceUsersClient({
                   onCheckedChange={(checked) =>
                     setFormData({ ...formData, canManageProjects: Boolean(checked) })
                   }
-                  disabled={isPending}
+                  disabled={isPending || formData.employmentType === "INTERN"}
                   className="mt-0.5"
                 />
                 <div className="space-y-0.5">
@@ -1301,8 +1305,9 @@ export default function FinanceUsersClient({
                     Can Manage Projects
                   </span>
                   <p className="text-[11px] text-muted-foreground leading-normal">
-                    Can be chosen as a Project Manager or Delivery Manager.
-                    Turning this off does not remove them from current projects.
+                    {formData.employmentType === "INTERN"
+                      ? "Not available for interns."
+                      : "Can be chosen as a Project Manager or Delivery Manager. Turning this off does not remove them from current projects."}
                   </p>
                 </div>
               </label>

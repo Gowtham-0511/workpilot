@@ -59,6 +59,7 @@ export default async function AdminLookupsPage() {
   const readouts = [
     { label: "Leave Types", value: leaves.length },
     { label: "Currencies", value: currencies.length },
+    { label: "Timesheet Options", value: shifts.length + locations.length + categories.length },
     { label: "Active", value: activeLookups, accent: "text-success" },
   ];
 

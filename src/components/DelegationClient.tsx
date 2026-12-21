@@ -26,6 +26,10 @@ export default function DelegationClient({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!delegateeId || !fromDate || !toDate) return;
+    if (toDate < fromDate) {
+      setMessage({ type: "error", text: "To Date must be on or after From Date" });
+      return;
+    }
 
     setLoading(true);
     setMessage(null);
@@ -52,8 +56,8 @@ export default function DelegationClient({
         {
           id: data.data.id,
           delegateeName,
-          fromDate: new Date(fromDate),
-          toDate: new Date(toDate),
+          fromDate: new Date(data.data.fromDate),
+          toDate: new Date(data.data.toDate),
           isActive: true
         },
         ...prev
@@ -100,7 +104,10 @@ export default function DelegationClient({
             <input
               type="date"
               value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
+              onChange={(e) => {
+                setFromDate(e.target.value);
+                if (toDate && e.target.value > toDate) setToDate("");
+              }}
               required
               className="w-full rounded-xl border border-slate-900 bg-slate-900/40 px-3.5 py-3 text-xs text-white focus:outline-none focus:border-blue-500"
             />
@@ -111,6 +118,7 @@ export default function DelegationClient({
             <input
               type="date"
               value={toDate}
+              min={fromDate || undefined}
               onChange={(e) => setToDate(e.target.value)}
               required
               className="w-full rounded-xl border border-slate-900 bg-slate-900/40 px-3.5 py-3 text-xs text-white focus:outline-none focus:border-blue-500"
@@ -168,11 +176,11 @@ export default function DelegationClient({
 
                 <div className="flex items-center gap-3">
                   <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider border ${
-                    d.isActive 
+                    d.isActive && new Date(d.toDate) >= new Date()
                       ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" 
                       : "bg-slate-800 text-slate-400 border-slate-700"
                   }`}>
-                    {d.isActive ? "Active" : "Expired"}
+                    {d.isActive && new Date(d.toDate) >= new Date() ? "Active" : "Expired"}
                   </span>
                 </div>
               </div>

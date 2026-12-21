@@ -136,3 +136,10 @@ export interface UserTelemetryMetrics {
   managerCoveragePercent: number;
 }
 
+
+export const INTERN_CANNOT_MANAGE_PROJECTS = "Interns can't be marked as able to manage projects.";
+
+/** Interns can never be chosen as Project or Delivery Manager (DF_0035). */
+export function canManageProjectsIssue(employmentType: string, canManageProjects: boolean | undefined): string | null {
+  return employmentType === "INTERN" && canManageProjects === true ? INTERN_CANNOT_MANAGE_PROJECTS : null;
+}

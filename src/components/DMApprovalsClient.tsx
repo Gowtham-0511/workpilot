@@ -496,7 +496,7 @@ export default function DMApprovalsClient({
                                     {entry.project?.name || "Project"}
                                   </span>
                                 </div>
-                                <p className="text-muted-foreground text-[0.74rem]">
+                                <p className="whitespace-pre-line text-muted-foreground text-[0.74rem]">
                                   {entry.description || entry.projectActivity?.name || "No description"}
                                 </p>
                               </div>

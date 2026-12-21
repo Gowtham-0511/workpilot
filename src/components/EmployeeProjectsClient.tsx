@@ -1,5 +1,7 @@
 "use client";
 
+import { roundSharesToWhole } from "@/lib/allocations/shares";
+
 import React, { useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import {
@@ -258,6 +260,12 @@ export default function EmployeeProjectsClient({
     }));
   }, [allocations, projects, scale]);
 
+  // Whole-number shares that still add up to the displayed total (DF_0024).
+  const roundedShares = useMemo(
+    () => roundSharesToWhole(allocations.map((a) => a.allocationPercentage * scale)),
+    [allocations, scale]
+  );
+
   const activeCount = projects.filter((p) => p.status === "ACTIVE").length;
 
   // Filter projects by tab & search query
@@ -388,7 +396,7 @@ export default function EmployeeProjectsClient({
             <ul className="mt-4 space-y-2.5">
               {allocations.map((alloc, idx) => {
                 const color = PALETTE[idx % PALETTE.length];
-                const share = Math.round(shareOf(alloc.allocationPercentage));
+                const share = roundedShares[idx] ?? 0;
                 return (
                   <li key={alloc.id} className="flex items-center gap-3">
                     <span
@@ -607,7 +615,7 @@ export default function EmployeeProjectsClient({
               return (
                 <section
                   key={project.id}
-                  className="wp-rise flex flex-col overflow-hidden rounded-3xl border border-border bg-card transition-all duration-200 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5"
+                  className="wp-rise flex flex-col overflow-hidden rounded-3xl border border-border bg-card"
                   style={{ animationDelay: `${180 + i * 50}ms` }}
                 >
                   <div className="flex items-start justify-between gap-4 p-5">

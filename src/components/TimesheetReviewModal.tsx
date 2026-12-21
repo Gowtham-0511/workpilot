@@ -457,7 +457,7 @@ export default function TimesheetReviewModal({
                                   {note && (
                                     <span
                                       title={note}
-                                      className="line-clamp-2 max-w-[85px] text-[0.62rem] text-muted-foreground leading-tight px-0.5"
+                                      className="line-clamp-2 max-w-[85px] whitespace-pre-line text-[0.62rem] text-muted-foreground leading-tight px-0.5"
                                     >
                                       {note}
                                     </span>

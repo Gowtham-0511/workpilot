@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { upsertCountry, addHoliday, deleteHoliday } from "../actions/admin";
 import {
   Plus,
@@ -13,6 +14,8 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { lettersOnly, supportedTimeZones, weeklyHoursFor } from "@/lib/countries/rules";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,9 +55,15 @@ const fieldLabel =
 export default function CountriesManagementClient({
   countries,
 }: CountriesManagementClientProps) {
-  const [selectedCountry, setSelectedCountry] = useState<any>(
-    countries[0] || null
-  );
+  const router = useRouter();
+  // Keep only the id in state so the panel shows fresh data after router.refresh().
+  const [selectedCountryId, setSelectedCountryId] = useState<string | null>(countries[0]?.id ?? null);
+  const selectedCountry = countries.find((c) => c.id === selectedCountryId) ?? countries[0] ?? null;
+  const setSelectedCountry = (c: { id: string }) => setSelectedCountryId(c.id);
+  const timeZoneOptions = useMemo(() => {
+    const zones = supportedTimeZones();
+    return zones.map((zone) => ({ value: zone, label: zone.replace(/_/g, " ") }));
+  }, []);
   const [isPending, startTransition] = useTransition();
 
   // Country Modal
@@ -70,11 +79,11 @@ export default function CountriesManagementClient({
     isActive: true,
     workingDays: 5,
     workingHoursPerDay: 8,
-    weeklyHours: 40,
     weekStart: "MONDAY",
     allowOvertime: false,
     weekendDays: "SATURDAY,SUNDAY",
   });
+  const computedWeeklyHours = weeklyHoursFor(countryForm.workingDays, countryForm.workingHoursPerDay);
 
   // Holiday Modal
   const [isHolidayModalOpen, setIsHolidayModalOpen] = useState(false);
@@ -99,7 +108,6 @@ export default function CountriesManagementClient({
       isActive: true,
       workingDays: 5,
       workingHoursPerDay: 8,
-      weeklyHours: 40,
       weekStart: "MONDAY",
       allowOvertime: false,
       weekendDays: "SATURDAY,SUNDAY",
@@ -122,7 +130,6 @@ export default function CountriesManagementClient({
       isActive: c.isActive,
       workingDays: policy.workingDays || 5,
       workingHoursPerDay: Number(policy.workingHoursPerDay) || 8,
-      weeklyHours: Number(policy.weeklyHours) || 40,
       weekStart: policy.weekStart || "MONDAY",
       allowOvertime: policy.allowOvertime || false,
       weekendDays: policy.weekendDays || "SATURDAY,SUNDAY",
@@ -137,8 +144,12 @@ export default function CountriesManagementClient({
     setErrorMsg("");
     setSuccessMsg("");
 
-    if (!countryForm.code || !countryForm.name || !countryForm.currency) {
+    if (!countryForm.code || !countryForm.name.trim() || !countryForm.currency) {
       setErrorMsg("Please fill in code, name, and currency.");
+      return;
+    }
+    if (countryForm.code.length !== 2 || countryForm.currency.length !== 3) {
+      setErrorMsg("Country code needs 2 letters and currency code needs 3 letters.");
       return;
     }
 
@@ -155,8 +166,8 @@ export default function CountriesManagementClient({
         );
         setTimeout(() => {
           setIsCountryModalOpen(false);
-          window.location.reload();
-        }, 1000);
+          router.refresh();
+        }, 800);
       } else {
         setErrorMsg(res.error || "Failed to save country policy.");
       }
@@ -168,8 +179,12 @@ export default function CountriesManagementClient({
     setErrorMsg("");
     setSuccessMsg("");
 
-    if (!holidayForm.holidayName) {
+    if (!holidayForm.holidayName.trim()) {
       setErrorMsg("Holiday name is required.");
+      return;
+    }
+    if (!holidayForm.holidayDate) {
+      setErrorMsg("Holiday date is required.");
       return;
     }
 
@@ -183,8 +198,8 @@ export default function CountriesManagementClient({
         setSuccessMsg("Holiday added successfully!");
         setTimeout(() => {
           setIsHolidayModalOpen(false);
-          window.location.reload();
-        }, 1000);
+          router.refresh();
+        }, 800);
       } else {
         setErrorMsg(res.error || "Failed to add holiday.");
       }
@@ -197,7 +212,7 @@ export default function CountriesManagementClient({
     startTransition(async () => {
       const res = await deleteHoliday(holidayId);
       if (res.success) {
-        window.location.reload();
+        router.refresh();
       } else {
         alert(res.error || "Failed to delete holiday");
       }
@@ -368,9 +383,9 @@ export default function CountriesManagementClient({
                   </p>
                 </div>
                 <Button
-                  variant="outline"
                   size="sm"
                   onClick={() => openEditCountry(selectedCountry)}
+                  aria-label={`Edit ${selectedCountry.name} working policy`}
                 >
                   <Edit2 /> Edit Policy
                 </Button>
@@ -610,9 +625,14 @@ export default function CountriesManagementClient({
                     onChange={(e) =>
                       setCountryForm((p) => ({
                         ...p,
-                        code: e.target.value.toUpperCase(),
+                        code: lettersOnly(e.target.value, 2),
                       }))
                     }
+                    maxLength={2}
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    pattern="[A-Za-z]{2}"
+                    title="Two letters, e.g. IN"
                     placeholder="IN, US, SG"
                   />
                 </div>
@@ -635,21 +655,29 @@ export default function CountriesManagementClient({
                     onChange={(e) =>
                       setCountryForm((p) => ({
                         ...p,
-                        currency: e.target.value.toUpperCase(),
+                        currency: lettersOnly(e.target.value, 3),
                       }))
                     }
+                    maxLength={3}
+                    autoCapitalize="characters"
+                    pattern="[A-Za-z]{3}"
+                    title="Three letters, e.g. INR"
                     placeholder="INR, USD, SGD"
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label className={fieldLabel}>System Timezone *</Label>
-                  <Input
-                    required
-                    value={countryForm.timezone}
-                    onChange={(e) =>
-                      setCountryForm((p) => ({ ...p, timezone: e.target.value }))
+                  <SearchableSelect
+                    options={
+                      timeZoneOptions.some((o) => o.value === countryForm.timezone)
+                        ? timeZoneOptions
+                        : [{ value: countryForm.timezone, label: countryForm.timezone }, ...timeZoneOptions]
                     }
-                    placeholder="Asia/Kolkata"
+                    value={countryForm.timezone}
+                    onChange={(zone) => setCountryForm((p) => ({ ...p, timezone: zone || "UTC" }))}
+                    placeholder="Select a time zone"
+                    searchPlaceholder="Search, e.g. Kolkata or New York"
+                    emptyMessage="No matching time zone"
                   />
                 </div>
               </div>
@@ -664,11 +692,14 @@ export default function CountriesManagementClient({
                     <Label className={fieldLabel}>Working Days / Wk</Label>
                     <Input
                       type="number"
+                      min={1}
+                      max={7}
+                      step={1}
                       value={countryForm.workingDays}
                       onChange={(e) =>
                         setCountryForm((p) => ({
                           ...p,
-                          workingDays: parseInt(e.target.value) || 5,
+                          workingDays: Math.min(7, Math.max(1, parseInt(e.target.value) || 5)),
                         }))
                       }
                     />
@@ -678,11 +709,13 @@ export default function CountriesManagementClient({
                     <Input
                       type="number"
                       step="0.5"
+                      min={0.5}
+                      max={24}
                       value={countryForm.workingHoursPerDay}
                       onChange={(e) =>
                         setCountryForm((p) => ({
                           ...p,
-                          workingHoursPerDay: parseFloat(e.target.value) || 8,
+                          workingHoursPerDay: Math.min(24, Math.max(0.5, parseFloat(e.target.value) || 8)),
                         }))
                       }
                     />
@@ -691,14 +724,16 @@ export default function CountriesManagementClient({
                     <Label className={fieldLabel}>Hours / Wk</Label>
                     <Input
                       type="number"
-                      value={countryForm.weeklyHours}
-                      onChange={(e) =>
-                        setCountryForm((p) => ({
-                          ...p,
-                          weeklyHours: parseInt(e.target.value) || 40,
-                        }))
-                      }
+                      value={computedWeeklyHours}
+                      readOnly
+                      aria-readonly
+                      tabIndex={-1}
+                      className="bg-muted/50 text-muted-foreground"
+                      title="Calculated as working days × hours per day"
                     />
+                    <p className="text-[11px] text-muted-foreground">
+                      {countryForm.workingDays} × {countryForm.workingHoursPerDay}h, calculated
+                    </p>
                   </div>
                   <div className="space-y-1.5">
                     <Label className={fieldLabel}>Week Starts On</Label>

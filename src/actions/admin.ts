@@ -16,8 +16,12 @@ import {
   validateProjectManagers,
 } from "@/lib/projects/service";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
+import { countryPolicySchema, holidaySchema } from "../lib/countries/rules";
+import { importRowSchema, matchByName, matchDepartment, type ImportRow } from "../lib/users/importRules";
+import { departmentSchema, designationSchema, duplicateNameMessage, projectRoleSchema, roleSchema } from "../lib/organization/rules";
 
 import { setOrganizationReportingManager } from "../lib/users/service";
+import { canManageProjectsIssue } from "../lib/users/rules";
 import { revalidatePath } from "next/cache";
 import { prisma } from "../lib/prisma";
 import {
@@ -56,60 +60,6 @@ async function auditBillingModelChange(
     },
   });
 }
-
-// Zod validation schemas for Country Policy & Holiday
-const CountryPolicyValidation = z.object({
-  code: z.string().length(2, "Country code must be exactly 2 characters").toUpperCase(),
-  name: z.string().min(2, "Country name must be at least 2 characters"),
-  currency: z.string().length(3, "Currency code must be exactly 3 characters").toUpperCase(),
-  timezone: z.string().min(1, "Timezone is required"),
-  dateFormat: z.string().min(1, "Date format is required"),
-  timeFormat: z.string().min(1, "Time format is required"),
-  isActive: z.boolean(),
-  workingDays: z.number().int().min(1).max(7),
-  workingHoursPerDay: z.number().min(0).max(24),
-  weeklyHours: z.number().min(0).max(168),
-  weekStart: z.enum(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]),
-  allowOvertime: z.boolean(),
-  weekendDays: z.string(),
-});
-
-const HolidayValidation = z.object({
-  countryId: z.string().min(1, "Country ID is required"),
-  holidayName: z.string().min(2, "Holiday name must be at least 2 characters"),
-  holidayDate: z.string().refine((val) => !isNaN(Date.parse(val)), {
-    message: "Invalid date format",
-  }),
-  isOptional: z.boolean(),
-});
-
-const DepartmentValidation = z.object({
-  code: z.string().min(2, "Department code must be at least 2 characters").toUpperCase(),
-  name: z.string().min(2, "Department name must be at least 2 characters"),
-  description: z.string().optional().nullable(),
-  isActive: z.boolean(),
-});
-
-const DesignationValidation = z.object({
-  name: z.string().min(2, "Designation name must be at least 2 characters"),
-  level: z.number().int().min(1, "Hierarchy level must be a positive integer"),
-  description: z.string().optional().nullable(),
-  isActive: z.boolean(),
-});
-
-const ProjectRoleValidation = z.object({
-  name: z.string().min(2, "Project Role name must be at least 2 characters"),
-  description: z.string().optional().nullable(),
-  isActive: z.boolean(),
-});
-
-
-
-const RoleValidation = z.object({
-  name: z.string().min(2, "Role name must be at least 2 characters"),
-  description: z.string().optional().nullable(),
-  isActive: z.boolean(),
-});
 
 const ClientContactValidation = z.object({
   id: z.string().optional(),
@@ -193,6 +143,9 @@ export async function upsertUser(data: {
   try {
     const actor = await requireActionAccess("finance");
 
+    const managerIssue = canManageProjectsIssue(data.employmentType, data.canManageProjects);
+    if (managerIssue) return { success: false, error: managerIssue };
+
     const userData = {
       employeeCode: data.employeeCode,
       firstName: data.firstName,
@@ -208,7 +161,8 @@ export async function upsertUser(data: {
       countryId: data.countryId,
       departmentId: data.departmentId,
       designationId: data.designationId,
-      canManageProjects: data.canManageProjects,
+      // An intern never keeps the flag, even when the form omits it.
+      canManageProjects: data.employmentType === "INTERN" ? false : data.canManageProjects,
     };
 
     const user = await prisma.$transaction(async (tx) => {
@@ -294,19 +248,22 @@ export async function upsertCountry(data: {
   isActive: boolean;
   workingDays: number;
   workingHoursPerDay: number;
-  weeklyHours: number;
   weekStart: WeekStartDay;
   allowOvertime: boolean;
   weekendDays: string; // e.g. "SATURDAY,SUNDAY"
 }) {
   try {
-    await requireActionAccess("admin");
+    const actor = await requireActionAccess("admin");
 
-    const validated = CountryPolicyValidation.parse(data);
+    const parsed = countryPolicySchema.safeParse(data);
+    if (!parsed.success) {
+      return { success: false, error: parsed.error.issues[0]?.message || "Validation failed" };
+    }
+    const validated = parsed.data;
 
-    // Check code uniqueness
     const existing = await prisma.country.findUnique({
       where: { code: validated.code },
+      select: { id: true },
     });
     if (existing && existing.id !== data.id) {
       return { success: false, error: `Country code '${validated.code}' already exists.` };
@@ -321,63 +278,42 @@ export async function upsertCountry(data: {
       timeFormat: validated.timeFormat,
       isActive: validated.isActive,
     };
+    const policyData = {
+      workingDays: validated.workingDays,
+      workingHoursPerDay: new Decimal(validated.workingHoursPerDay),
+      weeklyHours: new Decimal(validated.weeklyHours),
+      weekStart: validated.weekStart,
+      allowOvertime: validated.allowOvertime,
+      weekendDays: validated.weekendDays,
+    };
 
-    let country;
-
-    if (data.id) {
-      country = await prisma.country.update({
-        where: { id: data.id },
-        data: countryData,
+    // Country and policy are saved together so a failure can never leave half a change.
+    const country = await prisma.$transaction(async (tx) => {
+      const saved = data.id
+        ? await tx.country.update({ where: { id: data.id }, data: countryData })
+        : await tx.country.create({ data: countryData });
+      await tx.countryPolicy.upsert({
+        where: { countryId: saved.id },
+        create: { countryId: saved.id, ...policyData, isActive: true },
+        update: policyData,
       });
-
-      await prisma.countryPolicy.upsert({
-        where: { countryId: country.id },
-        create: {
-          countryId: country.id,
-          workingDays: validated.workingDays,
-          workingHoursPerDay: new Decimal(validated.workingHoursPerDay),
-          weeklyHours: new Decimal(validated.weeklyHours),
-          weekStart: validated.weekStart,
-          allowOvertime: validated.allowOvertime,
-          weekendDays: validated.weekendDays,
-          isActive: true,
-        },
-        update: {
-          workingDays: validated.workingDays,
-          workingHoursPerDay: new Decimal(validated.workingHoursPerDay),
-          weeklyHours: new Decimal(validated.weeklyHours),
-          weekStart: validated.weekStart,
-          allowOvertime: validated.allowOvertime,
-          weekendDays: validated.weekendDays,
-        },
-      });
-    } else {
-      country = await prisma.country.create({
-        data: countryData,
-      });
-
-      await prisma.countryPolicy.create({
+      await tx.auditLog.create({
         data: {
-          countryId: country.id,
-          workingDays: validated.workingDays,
-          workingHoursPerDay: new Decimal(validated.workingHoursPerDay),
-          weeklyHours: new Decimal(validated.weeklyHours),
-          weekStart: validated.weekStart,
-          allowOvertime: validated.allowOvertime,
-          weekendDays: validated.weekendDays,
-          isActive: true,
+          userId: actor.id,
+          entity: "Country",
+          entityId: saved.id,
+          action: data.id ? "UPDATE" : "CREATE",
+          newValue: { ...countryData, ...policyData, workingHoursPerDay: validated.workingHoursPerDay, weeklyHours: validated.weeklyHours },
         },
       });
-    }
+      return saved;
+    });
 
     revalidatePath("/dashboard/admin/countries");
     return { success: true, country };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("upsertCountry error:", error);
-    if (error instanceof z.ZodError) {
-      return { success: false, error: error.issues[0]?.message || "Validation failed" };
-    }
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
@@ -388,59 +324,97 @@ export async function addHoliday(data: {
   isOptional: boolean;
 }) {
   try {
-    await requireActionAccess("admin");
+    const actor = await requireActionAccess("admin");
 
-    const validated = HolidayValidation.parse(data);
+    const parsed = holidaySchema.safeParse(data);
+    if (!parsed.success) {
+      return { success: false, error: parsed.error.issues[0]?.message || "Validation failed" };
+    }
+    const validated = parsed.data;
 
-    // Check duplicate date
     const dateParsed = new Date(validated.holidayDate);
     const existing = await prisma.holidayCalendar.findFirst({
-      where: {
-        countryId: validated.countryId,
-        holidayDate: dateParsed,
-      },
+      where: { countryId: validated.countryId, holidayDate: dateParsed },
+      select: { id: true },
     });
-
     if (existing) {
       return { success: false, error: "A holiday is already registered on this date." };
     }
 
-    const holiday = await prisma.holidayCalendar.create({
-      data: {
-        countryId: validated.countryId,
-        holidayName: validated.holidayName,
-        holidayDate: dateParsed,
-        isOptional: validated.isOptional,
-        isActive: true,
-      },
+    const holiday = await prisma.$transaction(async (tx) => {
+      const created = await tx.holidayCalendar.create({
+        data: {
+          countryId: validated.countryId,
+          holidayName: validated.holidayName,
+          holidayDate: dateParsed,
+          isOptional: validated.isOptional,
+          isActive: true,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: actor.id,
+          entity: "HolidayCalendar",
+          entityId: created.id,
+          action: "CREATE",
+          newValue: { countryId: created.countryId, holidayName: created.holidayName, holidayDate: validated.holidayDate },
+        },
+      });
+      return created;
     });
 
     revalidatePath("/dashboard/admin/countries");
     return { success: true, holiday };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("addHoliday error:", error);
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
 export async function deleteHoliday(id: string) {
   try {
-    await requireActionAccess("admin");
+    const actor = await requireActionAccess("admin");
 
-    await prisma.holidayCalendar.delete({
-      where: { id },
+    await prisma.$transaction(async (tx) => {
+      const removed = await tx.holidayCalendar.delete({ where: { id } });
+      await tx.auditLog.create({
+        data: {
+          userId: actor.id,
+          entity: "HolidayCalendar",
+          entityId: id,
+          action: "DELETE",
+          oldValue: { countryId: removed.countryId, holidayName: removed.holidayName, holidayDate: removed.holidayDate.toISOString() },
+        },
+      });
     });
     revalidatePath("/dashboard/admin/countries");
     return { success: true };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("deleteHoliday error:", error);
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
 // ----------------------------------------------------
 // DEPARTMENT, DESIGNATION & PROJECT ROLE ACTIONS
 // ----------------------------------------------------
+
+function firstIssue(error: z.ZodError) {
+  return error.issues[0]?.message || "Validation failed";
+}
+
+async function auditUnitChange(
+  tx: Prisma.TransactionClient,
+  actorId: string,
+  entity: string,
+  entityId: string,
+  isUpdate: boolean,
+  newValue: Prisma.InputJsonValue
+) {
+  await tx.auditLog.create({
+    data: { userId: actorId, entity, entityId, action: isUpdate ? "UPDATE" : "CREATE", newValue },
+  });
+}
 
 export async function upsertDepartment(data: {
   id?: string;
@@ -450,47 +424,36 @@ export async function upsertDepartment(data: {
   isActive: boolean;
 }) {
   try {
-    await requireActionAccess("admin");
+    const actor = await requireActionAccess("admin");
+    const parsed = departmentSchema.safeParse(data);
+    if (!parsed.success) return { success: false, error: firstIssue(parsed.error) };
+    const validated = parsed.data;
 
-    const validated = DepartmentValidation.parse(data);
+    const [codeClash, nameClash] = await Promise.all([
+      prisma.department.findFirst({
+        where: { code: { equals: validated.code, mode: "insensitive" }, NOT: data.id ? { id: data.id } : undefined },
+        select: { code: true },
+      }),
+      prisma.department.findFirst({
+        where: { name: { equals: validated.name, mode: "insensitive" }, NOT: data.id ? { id: data.id } : undefined },
+        select: { name: true },
+      }),
+    ]);
+    if (codeClash) return { success: false, error: `Department code '${codeClash.code}' already exists.` };
+    if (nameClash) return { success: false, error: duplicateNameMessage("Department name", nameClash.name) };
 
-    // Check code uniqueness
-    const existing = await prisma.department.findUnique({
-      where: { code: validated.code },
+    const department = await prisma.$transaction(async (tx) => {
+      const saved = data.id
+        ? await tx.department.update({ where: { id: data.id }, data: validated })
+        : await tx.department.create({ data: validated });
+      await auditUnitChange(tx, actor.id, "Department", saved.id, !!data.id, validated);
+      return saved;
     });
-    if (existing && existing.id !== data.id) {
-      return { success: false, error: `Department code '${validated.code}' already exists.` };
-    }
-
-    let department;
-    if (data.id) {
-      department = await prisma.department.update({
-        where: { id: data.id },
-        data: {
-          code: validated.code,
-          name: validated.name,
-          description: validated.description || null,
-          isActive: validated.isActive,
-        },
-      });
-    } else {
-      department = await prisma.department.create({
-        data: {
-          code: validated.code,
-          name: validated.name,
-          description: validated.description || null,
-          isActive: validated.isActive,
-        },
-      });
-    }
     revalidatePath("/dashboard/admin/organization");
     return { success: true, department };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("upsertDepartment error:", error);
-    if (error instanceof z.ZodError) {
-      return { success: false, error: error.issues[0]?.message || "Validation failed" };
-    }
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
@@ -502,47 +465,29 @@ export async function upsertDesignation(data: {
   isActive: boolean;
 }) {
   try {
-    await requireActionAccess("admin");
+    const actor = await requireActionAccess("admin");
+    const parsed = designationSchema.safeParse(data);
+    if (!parsed.success) return { success: false, error: firstIssue(parsed.error) };
+    const validated = parsed.data;
 
-    const validated = DesignationValidation.parse(data);
-
-    // Check name uniqueness
-    const existing = await prisma.designation.findUnique({
-      where: { name: validated.name },
+    const clash = await prisma.designation.findFirst({
+      where: { name: { equals: validated.name, mode: "insensitive" }, NOT: data.id ? { id: data.id } : undefined },
+      select: { name: true },
     });
-    if (existing && existing.id !== data.id) {
-      return { success: false, error: `Designation name '${validated.name}' already exists.` };
-    }
+    if (clash) return { success: false, error: duplicateNameMessage("Designation", clash.name) };
 
-    let designation;
-    if (data.id) {
-      designation = await prisma.designation.update({
-        where: { id: data.id },
-        data: {
-          name: validated.name,
-          level: validated.level,
-          description: validated.description || null,
-          isActive: validated.isActive,
-        },
-      });
-    } else {
-      designation = await prisma.designation.create({
-        data: {
-          name: validated.name,
-          level: validated.level,
-          description: validated.description || null,
-          isActive: validated.isActive,
-        },
-      });
-    }
+    const designation = await prisma.$transaction(async (tx) => {
+      const saved = data.id
+        ? await tx.designation.update({ where: { id: data.id }, data: validated })
+        : await tx.designation.create({ data: validated });
+      await auditUnitChange(tx, actor.id, "Designation", saved.id, !!data.id, validated);
+      return saved;
+    });
     revalidatePath("/dashboard/admin/organization");
     return { success: true, designation };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("upsertDesignation error:", error);
-    if (error instanceof z.ZodError) {
-      return { success: false, error: error.issues[0]?.message || "Validation failed" };
-    }
-    return { success: false, error: error.message || "An error occurred" };
+    return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
 
@@ -553,44 +498,29 @@ export async function upsertProjectRole(data: {
   isActive: boolean;
 }) {
   try {
-    await requireActionAccess("admin");
+    const actor = await requireActionAccess("admin");
+    const parsed = projectRoleSchema.safeParse(data);
+    if (!parsed.success) return { success: false, error: firstIssue(parsed.error) };
+    const validated = parsed.data;
 
-    const validated = ProjectRoleValidation.parse(data);
-
-    // Check name uniqueness
-    const existing = await prisma.projectRole.findUnique({
-      where: { name: validated.name },
+    const clash = await prisma.projectRole.findFirst({
+      where: { name: { equals: validated.name, mode: "insensitive" }, NOT: data.id ? { id: data.id } : undefined },
+      select: { name: true },
     });
-    if (existing && existing.id !== data.id) {
-      return { success: false, error: `Project Role name '${validated.name}' already exists.` };
-    }
+    if (clash) return { success: false, error: duplicateNameMessage("Project role", clash.name) };
 
-    let projectRole;
-    if (data.id) {
-      projectRole = await prisma.projectRole.update({
-        where: { id: data.id },
-        data: {
-          name: validated.name,
-          description: validated.description || null,
-          isActive: validated.isActive,
-        },
-      });
-    } else {
-      projectRole = await prisma.projectRole.create({
-        data: {
-          name: validated.name,
-          description: validated.description || null,
-          isActive: validated.isActive,
-        },
-      });
-    }
+    const projectRole = await prisma.$transaction(async (tx) => {
+      const saved = data.id
+        ? await tx.projectRole.update({ where: { id: data.id }, data: validated })
+        : await tx.projectRole.create({ data: validated });
+      await auditUnitChange(tx, actor.id, "ProjectRole", saved.id, !!data.id, validated);
+      return saved;
+    });
     revalidatePath("/dashboard/admin/organization");
+    revalidatePath("/dashboard/finance/project-roles");
     return { success: true, projectRole };
   } catch (error: unknown) {
     console.error("upsertProjectRole error:", error);
-    if (error instanceof z.ZodError) {
-      return { success: false, error: error.issues[0]?.message || "Validation failed" };
-    }
     return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }
@@ -603,17 +533,17 @@ export async function upsertRole(data: {
   permissionIds: string[];
 }) {
   try {
-    await requireActionAccess("admin");
+    const actor = await requireActionAccess("admin");
 
-    const validated = RoleValidation.parse(data);
+    const parsed = roleSchema.safeParse(data);
+    if (!parsed.success) return { success: false, error: firstIssue(parsed.error) };
+    const validated = parsed.data;
 
-    // Check name uniqueness
-    const existing = await prisma.role.findUnique({
-      where: { name: validated.name },
+    const clash = await prisma.role.findFirst({
+      where: { name: { equals: validated.name, mode: "insensitive" }, NOT: data.id ? { id: data.id } : undefined },
+      select: { name: true },
     });
-    if (existing && existing.id !== data.id) {
-      return { success: false, error: `Role name '${validated.name}' already exists.` };
-    }
+    if (clash) return { success: false, error: duplicateNameMessage("Role", clash.name) };
 
     let role;
     if (data.id) {
@@ -641,6 +571,7 @@ export async function upsertRole(data: {
           });
         }
 
+        await auditUnitChange(tx, actor.id, "Role", updatedRole.id, true, { ...validated, permissionIds: data.permissionIds });
         return updatedRole;
       });
     } else {
@@ -663,6 +594,7 @@ export async function upsertRole(data: {
           });
         }
 
+        await auditUnitChange(tx, actor.id, "Role", createdRole.id, false, { ...validated, permissionIds: data.permissionIds });
         return createdRole;
       });
     }
@@ -818,73 +750,90 @@ export async function resetUserPassword(userId: string) {
   }
 }
 
-export async function importEmployees(employees: {
-  employeeCode: string;
-  firstName: string;
-  lastName: string;
-  displayName: string;
-  email: string;
-  phone?: string;
-  employmentType: string;
-  status: string;
-  joiningDate: string;
-  countryCode: string;
-  departmentCode: string;
-  designationName: string;
-}[]) {
+/**
+ * Creates employees from import rows. Every row is validated here (never trust
+ * the browser); a bad row is reported with its line number and the rest still import.
+ */
+export async function importEmployees(rows: ImportRow[]) {
   try {
-    await requireActionAccess("admin");
+    const actor = await requireActionAccess("admin");
+    const input = z.array(z.record(z.string(), z.string().optional())).max(2000, "Import at most 2,000 rows at a time").parse(rows);
 
-    const results = [];
+    const [countries, departments, designations, employeeRole, existing] = await Promise.all([
+      prisma.country.findMany({ select: { id: true, code: true } }),
+      prisma.department.findMany({ where: { isActive: true }, select: { id: true, code: true, name: true } }),
+      prisma.designation.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
+      prisma.role.findFirst({ where: { name: { equals: "Employee", mode: "insensitive" }, isActive: true }, select: { id: true } }),
+      prisma.user.findMany({ select: { employeeCode: true, email: true } }),
+    ]);
+    const takenCodes = new Set(existing.map((user) => user.employeeCode.toUpperCase()));
+    const takenEmails = new Set(existing.map((user) => user.email.toLowerCase()));
+
+    const errors: { row: number; employeeCode: string; error: string }[] = [];
     let importedCount = 0;
-    let failedCount = 0;
 
-    for (const emp of employees) {
+    for (const [index, raw] of input.entries()) {
+      const rowNumber = index + 2; // header is line 1
+      const parsed = importRowSchema.safeParse(raw);
+      const employeeCode = parsed.success ? parsed.data.employeeCode : (raw["Employee Code"] ?? "").trim() || "(blank)";
+      if (!parsed.success) {
+        errors.push({ row: rowNumber, employeeCode, error: parsed.error.issues.map((issue) => issue.message).join("; ") });
+        continue;
+      }
+      const emp = parsed.data;
+      const country = countries.find((c) => c.code.toUpperCase() === emp.countryCode);
+      const department = matchDepartment(emp.department, departments);
+      const designation = matchByName(emp.designationName, designations);
+      const problem =
+        !country ? `Country Code '${emp.countryCode}' not found` :
+        !department ? `Department '${emp.department}' not found. Use a code or name from the reference list` :
+        !designation ? `Designation '${emp.designationName}' not found` :
+        takenCodes.has(emp.employeeCode) ? `Employee Code '${emp.employeeCode}' is already used` :
+        takenEmails.has(emp.email) ? `Email '${emp.email}' is already used` : null;
+      if (problem || !country || !department || !designation) {
+        errors.push({ row: rowNumber, employeeCode, error: problem ?? "Invalid row" });
+        continue;
+      }
+
       try {
-        const country = await prisma.country.findUnique({ where: { code: emp.countryCode.toUpperCase() } });
-        if (!country) throw new Error(`Country code ${emp.countryCode} not found`);
-
-        const dept = await prisma.department.findUnique({ where: { code: emp.departmentCode.toUpperCase() } });
-        if (!dept) throw new Error(`Department code ${emp.departmentCode} not found`);
-
-        const desig = await prisma.designation.findUnique({ where: { name: emp.designationName } });
-        if (!desig) throw new Error(`Designation ${emp.designationName} not found`);
-
-        const existingCode = await prisma.user.findUnique({ where: { employeeCode: emp.employeeCode } });
-        const existingEmail = await prisma.user.findUnique({ where: { email: emp.email } });
-
-        if (existingCode || existingEmail) {
-          throw new Error(`Employee code '${emp.employeeCode}' or email '${emp.email}' already registered.`);
-        }
-
-        await prisma.user.create({
-          data: {
-            employeeCode: emp.employeeCode,
-            firstName: emp.firstName,
-            lastName: emp.lastName,
-            displayName: emp.displayName,
-            email: emp.email,
-            phone: emp.phone || null,
-            employmentType: emp.employmentType as any,
-            status: emp.status as any,
-            joiningDate: new Date(emp.joiningDate),
-            countryId: country.id,
-            departmentId: dept.id,
-            designationId: desig.id,
-            isActive: true,
-          },
+        await prisma.$transaction(async (tx) => {
+          const created = await tx.user.create({
+            data: {
+              employeeCode: emp.employeeCode,
+              firstName: emp.firstName,
+              lastName: emp.lastName,
+              displayName: emp.displayName,
+              email: emp.email,
+              phone: emp.phone,
+              employmentType: emp.employmentType,
+              status: emp.status,
+              joiningDate: new Date(`${emp.joiningDate}T00:00:00Z`),
+              countryId: country.id,
+              departmentId: department.id,
+              designationId: designation.id,
+              isActive: emp.status !== "INACTIVE" && emp.status !== "TERMINATED",
+              userRoles: employeeRole ? { create: [{ roleId: employeeRole.id, isActive: true }] } : undefined,
+            },
+          });
+          await tx.auditLog.create({
+            data: { userId: actor.id, entity: "User", entityId: created.id, action: "IMPORT", newValue: { employeeCode: emp.employeeCode, email: emp.email } },
+          });
         });
+        takenCodes.add(emp.employeeCode);
+        takenEmails.add(emp.email);
         importedCount++;
-      } catch (err: any) {
-        failedCount++;
-        results.push({ employeeCode: emp.employeeCode, error: err.message });
+      } catch (err: unknown) {
+        console.error("importEmployees row error:", err);
+        errors.push({ row: rowNumber, employeeCode, error: "Could not be saved. Check the row and try again." });
       }
     }
 
     revalidatePath("/dashboard/admin/users");
-    return { success: true, importedCount, failedCount, errors: results };
+    revalidatePath("/dashboard/finance/users");
+    return { success: true, importedCount, failedCount: errors.length, errors };
   } catch (error: unknown) {
     console.error("importEmployees error:", error);
+    if (error instanceof z.ZodError) return { success: false, error: error.issues[0]?.message ?? "Invalid import file" };
     return { success: false, error: error instanceof Error ? error.message : "An error occurred" };
   }
 }

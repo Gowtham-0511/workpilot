@@ -169,15 +169,11 @@ export default async function DMProjectsPage() {
               <div
                 key={s.label}
                 className={cn(
-                  "group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-card p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md",
-                  isWarn
-                    ? "border-warning/30 hover:border-warning/50 hover:shadow-warning/5"
-                    : isSuccess
-                      ? "border-success/30 hover:border-success/50 hover:shadow-success/5"
-                      : "border-border hover:border-primary/40 hover:shadow-primary/5"
+                  // Summary figures only: no hover effect, so they don't look clickable (DF_0049).
+                  "relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-card p-5 shadow-sm",
+                  isWarn ? "border-warning/30" : isSuccess ? "border-success/30" : "border-border"
                 )}
               >
-                <span className="pointer-events-none absolute inset-x-5 top-0 h-px scale-x-0 bg-gradient-to-r from-transparent via-primary to-transparent opacity-0 transition-all duration-300 group-hover:scale-x-100 group-hover:opacity-100" />
                 <div className="flex items-center justify-between">
                   <span className="font-clock text-[0.6rem] font-medium uppercase tracking-[0.18em] text-muted-foreground">
                     {s.label}
@@ -189,7 +185,7 @@ export default async function DMProjectsPage() {
                         ? "bg-warning/12 text-warning"
                         : isSuccess
                           ? "bg-success/12 text-success"
-                          : "bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground"
+                          : "bg-primary/10 text-primary"
                     )}
                   >
                     <Icon className="size-4.5" />
@@ -250,7 +246,15 @@ export default async function DMProjectsPage() {
                 {/* Top accent border line */}
                 <span className="pointer-events-none absolute inset-x-6 top-0 h-px scale-x-0 bg-gradient-to-r from-transparent via-primary to-transparent opacity-0 transition-all duration-300 group-hover:scale-x-100 group-hover:opacity-100" />
 
-                <div className="relative">
+                {/* Clicking anywhere on the card opens the workspace; keyboard users use the title link. */}
+                <Link
+                  href={`/dashboard/approval-workspace/projects/${proj.id}`}
+                  aria-hidden
+                  tabIndex={-1}
+                  className="absolute inset-0 rounded-3xl"
+                />
+
+                <div className="pointer-events-none relative">
                   {/* Top card header */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
@@ -259,7 +263,13 @@ export default async function DMProjectsPage() {
                       </span>
                       <div className="min-w-0">
                         <h3 className="truncate font-display text-base font-bold text-foreground group-hover:text-primary transition-colors">
-                          {proj.name}
+                          {/* The whole card opens the project workspace (DF_0049). */}
+                          <Link
+                            href={`/dashboard/approval-workspace/projects/${proj.id}`}
+                            className="pointer-events-auto rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {proj.name}
+                          </Link>
                         </h3>
                         <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                           <Building2 className="size-3.5 shrink-0" />
@@ -327,7 +337,7 @@ export default async function DMProjectsPage() {
                   {proj.overdueTimesheets > 0 ? (
                     <Link
                       href={`/dashboard/approval-workspace/projects/${proj.id}?tab=overdue`}
-                      className="mt-4 flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/15"
+                      className="pointer-events-auto relative z-10 mt-4 flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/15"
                     >
                       <div className="flex items-center gap-2">
                         <AlertTriangle className="size-4 shrink-0" />
@@ -340,7 +350,7 @@ export default async function DMProjectsPage() {
                   ) : proj.pendingTimesheets > 0 ? (
                     <Link
                       href={`/dashboard/approval-workspace/projects/${proj.id}?tab=timesheets`}
-                      className="mt-4 flex items-center justify-between rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2 text-xs font-semibold text-warning transition-colors hover:bg-warning/15"
+                      className="pointer-events-auto relative z-10 mt-4 flex items-center justify-between rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-2 text-xs font-semibold text-warning transition-colors hover:bg-warning/15"
                     >
                       <div className="flex items-center gap-2">
                         <FileClock className="size-4 shrink-0" />
@@ -359,7 +369,7 @@ export default async function DMProjectsPage() {
                 </div>
 
                 {/* Actions bottom bar */}
-                <div className="relative mt-6 space-y-2 border-t border-border/80 pt-4">
+                <div className="relative z-10 mt-6 space-y-2 border-t border-border/80 pt-4">
                   <Link
                     href={`/dashboard/approval-workspace/projects/${proj.id}`}
                     className="group/btn flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:bg-primary/90 hover:shadow-md hover:shadow-primary/30"

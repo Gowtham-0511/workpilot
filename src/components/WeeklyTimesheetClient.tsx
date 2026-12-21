@@ -1,5 +1,7 @@
 "use client";
 
+import { copyFirstWorkingDay } from "@/lib/timesheets/copyRowDays";
+
 import { useState, useTransition, useEffect, useMemo, useRef, useCallback } from "react";
 import { cn } from "@/lib/utils";
 import { missingWorkHours, weekEndDay } from "@/lib/timesheets/calendar";
@@ -156,6 +158,8 @@ interface ProjectOption {
   allocationEndDate?: string | null;
   /** Timesheet day ids after the allocation ended. */
   closedDayIds?: string[];
+  /** Why a closed day is closed, keyed by day id. */
+  closedDayReasons?: Record<string, string>;
 }
 
 interface ProjectActivityOption {
@@ -949,31 +953,30 @@ export default function WeeklyTimesheetClient({
     setGridRows(updated);
   };
 
-  // 1-Click: Copy Monday's hours & note across Tue-Fri
+  // 1-Click: copy the first working day's hours & note to the row's other working days.
   const copyRowMonToFri = (rowIndex: number) => {
-    const updated = [...gridRows];
-    const row = { ...updated[rowIndex] };
-    const monHours = row.dayHours[0] || workingHoursPerDay;
-    const monNote = row.dayNotes[0] || "";
-
-    const newHours = [...row.dayHours];
-    const newNotes = [...row.dayNotes];
-
-    for (let d = 0; d < 5; d++) {
-      const day = days[d];
-      if (day && !day.isPreJoin && !day.isPostExit && !day.isHoliday && !day.isRestDay && !(day.isLeave && day.expectedHours === 0)) {
-        newHours[d] = Math.min(monHours, workingHoursPerDay - (day.leaveHours ?? 0));
-        if (!newNotes[d]) newNotes[d] = monNote;
-      }
+    const row = gridRows[rowIndex];
+    if (!row) return;
+    const rowProject = allocatedProjects.find((p) => p.id === row.projectId);
+    const copyable = days.map((day) => {
+      const isWeekend = weekendDays.includes(formatDate(day.workDate, "day").toLowerCase());
+      const isClosed =
+        isWeekend || day.isHoliday || day.isRestDay || !!day.isPreJoin || !!day.isPostExit || !!day.isBeforeAppStart ||
+        (day.isLeave && day.expectedHours === 0) || !!rowProject?.closedDayIds?.includes(day.id);
+      return { isOpen: !isClosed, maxHours: workingHoursPerDay - (day.leaveHours ?? 0) };
+    });
+    const result = copyFirstWorkingDay(row.dayHours, row.dayNotes, copyable);
+    if (!result.ok) {
+      setMessage({ type: "error", text: result.error });
+      setTimeout(() => setMessage(null), 4000);
+      return;
     }
-
-    row.dayHours = newHours;
-    row.dayNotes = newNotes;
-    updated[rowIndex] = row;
+    const updated = [...gridRows];
+    updated[rowIndex] = { ...row, dayHours: result.hours, dayNotes: result.notes };
     setGridRows(updated);
     setMessage({
       type: "success",
-      text: "Applied standard weekday hours for this row.",
+      text: `Copied ${formatDate(days[result.sourceIndex].workDate, "day")}'s hours and note to ${result.copiedTo} other working day${result.copiedTo === 1 ? "" : "s"}.`,
     });
     setTimeout(() => setMessage(null), 2500);
   };
@@ -2155,7 +2158,7 @@ export default function WeeklyTimesheetClient({
                               aria-invalid={isAllocationEnded && hours > 0 ? true : undefined}
                               title={
                                 isAllocationEnded
-                                  ? `${dayFull}: Your allocation to ${rowProject?.projectCode ?? "this project"} ended on ${rowProject?.allocationEndDate ?? "an earlier date"}${hours > 0 ? ". Remove these hours." : ""}`
+                                  ? `${dayFull}: ${rowProject?.closedDayReasons?.[day.id] ?? `Your allocation to ${rowProject?.projectCode ?? "this project"} ended on ${rowProject?.allocationEndDate ?? "an earlier date"}`}${hours > 0 ? ". Remove these hours." : ""}`
                                   : isBeforeAppStart
                                   ? `${dayFull}: Prior to application start date`
                                   : isPreJoin
@@ -2185,11 +2188,12 @@ export default function WeeklyTimesheetClient({
 
                             {/* Direct Note Input per Day with Tooltip */}
                             {!isBlocked && (
-                              <input
-                                type="text"
+                              <textarea
+                                rows={1}
                                 disabled={!isEditable}
                                 value={note}
-                                placeholder="Note..."
+                                placeholder="Note…"
+                                aria-label={`Note for ${dayFull}`}
                                 title={
                                   note
                                     ? `${dayFull} Note: "${note}"`
@@ -2199,7 +2203,8 @@ export default function WeeklyTimesheetClient({
                                   updateDayNote(rIdx, dIdx, e.target.value)
                                 }
                                 className={cn(
-                                  "w-full rounded-md border border-input/60 bg-background px-1.5 py-0.5 text-[0.68rem] text-foreground transition placeholder:text-muted-foreground/40 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:bg-muted/40",
+                                  // Grows with its text; Enter starts a new line (DF_0030).
+                                  "field-sizing-content min-h-6 max-h-28 w-full resize-none overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-input/60 bg-background px-1.5 py-0.5 text-left text-[0.68rem] leading-snug text-foreground transition placeholder:text-muted-foreground/40 focus:min-h-16 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:cursor-not-allowed disabled:bg-muted/40",
                                   note ? "border-primary/30" : ""
                                 )}
                               />
@@ -2246,7 +2251,8 @@ export default function WeeklyTimesheetClient({
                             <button
                               type="button"
                               onClick={() => copyRowMonToFri(rIdx)}
-                              title="Copy Monday hours & note to all working days (Mon-Fri)"
+                              title="Copy the first working day's hours & note to the other working days"
+                              aria-label="Copy the first working day's hours and note to the other working days"
                               className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary transition"
                             >
                               <Copy className="size-3.5" />

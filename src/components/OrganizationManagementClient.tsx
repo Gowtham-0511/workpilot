@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   upsertDepartment,
   upsertDesignation,
@@ -87,10 +88,12 @@ export default function OrganizationManagementClient({
   initialDesignations,
   initialProjectRoles,
 }: OrganizationManagementClientProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<TabKey>("departments");
-  const [departments] = useState(initialDepartments);
-  const [designations] = useState(initialDesignations);
-  const [projectRoles] = useState(initialProjectRoles);
+  // Read straight from props: router.refresh() re-renders with fresh data and keeps the open tab.
+  const departments = initialDepartments;
+  const designations = initialDesignations;
+  const projectRoles = initialProjectRoles;
   const [isPending, startTransition] = useTransition();
 
   // Modal states
@@ -191,7 +194,7 @@ export default function OrganizationManagementClient({
     setErrorMsg("");
     setSuccessMsg("");
 
-    if (!deptForm.code || !deptForm.name) {
+    if (!deptForm.code.trim() || !deptForm.name.trim()) {
       setErrorMsg("Code and name are required.");
       return;
     }
@@ -210,8 +213,8 @@ export default function OrganizationManagementClient({
         );
         setTimeout(() => {
           setIsModalOpen(false);
-          window.location.reload();
-        }, 1000);
+          router.refresh();
+        }, 800);
       } else {
         setErrorMsg(res.error || "Failed to save department.");
       }
@@ -223,7 +226,7 @@ export default function OrganizationManagementClient({
     setErrorMsg("");
     setSuccessMsg("");
 
-    if (!desigForm.name) {
+    if (!desigForm.name.trim()) {
       setErrorMsg("Name is required.");
       return;
     }
@@ -242,8 +245,8 @@ export default function OrganizationManagementClient({
         );
         setTimeout(() => {
           setIsModalOpen(false);
-          window.location.reload();
-        }, 1000);
+          router.refresh();
+        }, 800);
       } else {
         setErrorMsg(res.error || "Failed to save designation.");
       }
@@ -255,7 +258,7 @@ export default function OrganizationManagementClient({
     setErrorMsg("");
     setSuccessMsg("");
 
-    if (!projRoleForm.name) {
+    if (!projRoleForm.name.trim()) {
       setErrorMsg("Project role name is required.");
       return;
     }
@@ -272,8 +275,8 @@ export default function OrganizationManagementClient({
         );
         setTimeout(() => {
           setIsModalOpen(false);
-          window.location.reload();
-        }, 1000);
+          router.refresh();
+        }, 800);
       } else {
         setErrorMsg(res.error || "Failed to save project role.");
       }
@@ -373,7 +376,7 @@ export default function OrganizationManagementClient({
                       <TableCell className="font-medium text-foreground">
                         {dept.name}
                       </TableCell>
-                      <TableCell className="max-w-[280px] truncate text-xs text-muted-foreground">
+                      <TableCell className="max-w-[420px] whitespace-normal break-words text-xs text-muted-foreground">
                         {dept.description || "—"}
                       </TableCell>
                       <TableCell>
@@ -430,7 +433,7 @@ export default function OrganizationManagementClient({
                       <TableCell className="font-medium text-foreground">
                         {desig.name}
                       </TableCell>
-                      <TableCell className="max-w-[280px] truncate text-xs text-muted-foreground">
+                      <TableCell className="max-w-[420px] whitespace-normal break-words text-xs text-muted-foreground">
                         {desig.description || "—"}
                       </TableCell>
                       <TableCell>
@@ -478,7 +481,7 @@ export default function OrganizationManagementClient({
                       <TableCell className="font-medium text-foreground">
                         {role.name}
                       </TableCell>
-                      <TableCell className="max-w-[360px] truncate text-xs text-muted-foreground">
+                      <TableCell className="max-w-[420px] whitespace-normal break-words text-xs text-muted-foreground">
                         {role.description || "—"}
                       </TableCell>
                       <TableCell>

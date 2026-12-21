@@ -529,7 +529,7 @@ export default function UniversalApprovalsClient({
                                     <span className="block font-semibold text-foreground">
                                       {entry.projectName} ({entry.projectCode})
                                     </span>
-                                    <span className="text-[0.7rem] text-muted-foreground">
+                                    <span className="whitespace-pre-line text-[0.7rem] text-muted-foreground">
                                       {entry.activityName} — {entry.description}
                                     </span>
                                   </div>
