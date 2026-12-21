@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { IMPORT_HEADERS, importReferenceCsv, importTemplateCsv, rowsFromCsv } from "@/lib/users/importRules";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -561,6 +562,17 @@ export default function UserManagementClient({
 
   const [importError, setImportError] = useState("");
 
+  const downloadCsv = (fileName: string, content: string) => {
+    const url = URL.createObjectURL(new Blob([`\uFEFF${content}`], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   const handleImportSubmit = () => {
     setImportError("");
     if (!csvFileContent) {
@@ -568,47 +580,18 @@ export default function UserManagementClient({
       return;
     }
 
-    const lines = csvFileContent
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean);
-    if (lines.length <= 1) {
+    const { rows, missingHeaders } = rowsFromCsv(csvFileContent);
+    if (missingHeaders.length > 0) {
+      setImportError(`The file is missing these columns: ${missingHeaders.join(", ")}. Download the template to get the right headers.`);
+      return;
+    }
+    if (rows.length === 0) {
       setImportError("CSV contains no rows.");
       return;
     }
 
-    // Simple parser
-    const headers = lines[0].split(",").map((h) => h.replace(/"/g, "").trim());
-    const parsedData = lines.slice(1).map((line) => {
-      const values = line.split(",").map((v) => v.replace(/"/g, "").trim());
-      const rowObj: any = {};
-      headers.forEach((header, index) => {
-        rowObj[header] = values[index];
-      });
-      return {
-        employeeCode: rowObj["Employee Code"] || rowObj["employeeCode"] || "",
-        firstName: rowObj["First Name"] || rowObj["firstName"] || "",
-        lastName: rowObj["Last Name"] || rowObj["lastName"] || "",
-        displayName: rowObj["Display Name"] || rowObj["displayName"] || "",
-        email: rowObj["Email"] || rowObj["email"] || "",
-        phone: rowObj["Phone"] || rowObj["phone"] || "",
-        employmentType:
-          rowObj["Employment Type"] || rowObj["employmentType"] || "FULL_TIME",
-        status: rowObj["Status"] || rowObj["status"] || "ACTIVE",
-        joiningDate:
-          rowObj["Joining Date"] ||
-          rowObj["joiningDate"] ||
-          new Date().toISOString().split("T")[0],
-        countryCode: rowObj["Country Code"] || rowObj["countryCode"] || "",
-        departmentCode:
-          rowObj["Department Code"] || rowObj["departmentCode"] || "",
-        designationName:
-          rowObj["Designation Name"] || rowObj["designationName"] || "",
-      };
-    });
-
     startTransition(async () => {
-      const res = await importEmployees(parsedData);
+      const res = await importEmployees(rows);
       if (res.success) {
         setImportReport(res);
       } else {
@@ -1344,7 +1327,11 @@ export default function UserManagementClient({
                     <Select
                       value={formData.employmentType}
                       onValueChange={(v) =>
-                        setFormData((prev) => ({ ...prev, employmentType: v }))
+                        setFormData((prev) => ({
+                          ...prev,
+                          employmentType: v,
+                          canManageProjects: v === "INTERN" ? false : prev.canManageProjects,
+                        }))
                       }
                     >
                       <SelectTrigger className="w-full">
@@ -1410,9 +1397,10 @@ export default function UserManagementClient({
                 </div>
               )}
 
-              <label className="flex cursor-pointer select-none items-start gap-3 rounded-lg border border-border bg-background px-3 py-2.5">
+              <label className={cn("flex select-none items-start gap-3 rounded-lg border border-border bg-background px-3 py-2.5", formData.employmentType === "INTERN" ? "cursor-not-allowed opacity-60" : "cursor-pointer")}>
                 <Checkbox
                   checked={formData.canManageProjects}
+                  disabled={formData.employmentType === "INTERN"}
                   onCheckedChange={(checked) =>
                     setFormData((prev) => ({ ...prev, canManageProjects: Boolean(checked) }))
                   }
@@ -1421,7 +1409,9 @@ export default function UserManagementClient({
                 <div className="flex flex-col">
                   <span className="text-xs font-semibold leading-none text-foreground">Can Manage Projects</span>
                   <span className="mt-1 text-[10px] leading-tight text-muted-foreground">
-                    Can be chosen as a Project Manager or Delivery Manager. Turning this off does not remove them from current projects.
+                    {formData.employmentType === "INTERN"
+                      ? "Not available for interns."
+                      : "Can be chosen as a Project Manager or Delivery Manager. Turning this off does not remove them from current projects."}
                   </span>
                 </div>
               </label>
@@ -1520,15 +1510,30 @@ export default function UserManagementClient({
 
           {!importReport ? (
             <div className="space-y-4">
-              <div className="rounded-lg border border-border bg-muted/30 p-4 text-xs text-muted-foreground">
-                <span className="mb-1 block font-medium text-foreground">
-                  CSV headers must match exactly:
+              <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-4 text-xs text-muted-foreground">
+                <span className="block font-medium text-foreground">
+                  Save your Excel sheet as CSV with these column headers:
                 </span>
                 <code className="block select-all overflow-x-auto rounded bg-background p-2 font-clock text-[10px] text-primary">
-                  Employee Code,First Name,Last Name,Display Name,Email,Phone,Employment
-                  Type,Status,Joining Date,Country Code,Department
-                  Code,Designation Name
+                  {IMPORT_HEADERS.join(",")}
                 </code>
+                <p>
+                  <strong className="text-foreground">Department</strong> accepts the department code or its name, e.g.{" "}
+                  {departments.slice(0, 3).map((d) => `${d.code} or ${d.name}`).join("; ") || "ENG or Engineering"}. Dates use YYYY-MM-DD or DD-MM-YYYY.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => downloadCsv("employee_import_template.csv", importTemplateCsv())}>
+                    <Download /> Template
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadCsv("employee_import_valid_values.csv", importReferenceCsv({ departments, designations, countries }))}
+                  >
+                    <Download /> Valid departments, designations &amp; countries
+                  </Button>
+                </div>
               </div>
 
               <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-border bg-muted/20 p-8">
@@ -1580,10 +1585,10 @@ export default function UserManagementClient({
                     {importReport.errors.map((err: any, idx: number) => (
                       <div
                         key={idx}
-                        className="flex justify-between border-b border-border/60 pb-1"
+                        className="flex justify-between gap-3 border-b border-border/60 pb-1"
                       >
-                        <span className="text-foreground">
-                          {err.employeeCode}
+                        <span className="shrink-0 text-foreground">
+                          Row {err.row} · {err.employeeCode}
                         </span>
                         <span className="text-destructive">{err.error}</span>
                       </div>

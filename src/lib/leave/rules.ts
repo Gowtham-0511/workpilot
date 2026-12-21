@@ -63,3 +63,8 @@ export function coverageForDate(date: Date, leaves: readonly LeaveCoverage[]) {
 export function leaveDescription(name: string, code: string, days: number) {
   return isWeekOff(code) ? "Week Off · Scheduled rest day" : `${name}${days === 0.5 ? " · Half Day" : ""}`;
 }
+
+/** "1 day", "0.5 day", "2 days": a count of whole or half days with the right noun. */
+export function formatDayCount(days: number) {
+  return `${days} ${days > 1 ? "days" : "day"}`;
+}

@@ -1,7 +1,7 @@
 "use server";
 
 import { canAccessAction } from "../lib/auth/actionPolicy";
-import { leaveDescription } from "../lib/leave/rules";
+import { formatDayCount, leaveDescription } from "../lib/leave/rules";
 import { decideLeave, readPendingLeavesForApprover, resolveLeaveApprover } from "../lib/leave/approvalRepository";
 
 import { loadPendingTimesheets, actOnTimesheet, requireTimesheetApprovalAccess } from "../lib/timesheets/approvalService";
@@ -25,15 +25,8 @@ import {
   NotificationType,
   NotificationStatus
 } from "../generated/prisma";
-import { z } from "zod";
-
-// Zod schema for delegation
-const DelegationSchema = z.object({
-  delegatorId: z.string().min(1),
-  delegateeId: z.string().min(1),
-  fromDate: z.date(),
-  toDate: z.date(),
-});
+import { delegationSchema, delegationWindow, rangesOverlap } from "../lib/approvals/delegationRules";
+import { loadApprovalHistory } from "../lib/approvals/historyService";
 
 /**
  * Helper to get active delegatees or who delegated to the current user
@@ -157,7 +150,7 @@ export async function getPendingApprovals(userId: string) {
       type: "Leave",
       employeeName: `${l.employee.firstName} ${l.employee.lastName}`,
       employeeId: l.employeeId,
-      details: `${leaveDescription(l.leaveType.name, l.leaveType.code, Number(l.totalDays))}: ${new Date(l.fromDate).toLocaleDateString()} to ${new Date(l.toDate).toLocaleDateString()} (${Number(l.totalDays)} days)`,
+      details: `${leaveDescription(l.leaveType.name, l.leaveType.code, Number(l.totalDays))}: ${new Date(l.fromDate).toLocaleDateString()} to ${new Date(l.toDate).toLocaleDateString()} (${formatDayCount(Number(l.totalDays))})`,
       date: l.createdAt,
       priority: "HIGH",
       meta: {
@@ -580,21 +573,50 @@ export async function delegateApprovals(
   toDate: string
 ) {
   try {
-    const authorizedUser = await requireActionAccess("approvals");
+    // Any signed-in employee first; approval duties (role, reports, delegation) next.
+    await requireActionAccess("employee");
+    const authorizedUser = await requireTimesheetApprovalAccess();
     if (delegatorId !== authorizedUser.id) throw new Error("Forbidden");
 
-    const delegation = await prisma.approvalDelegation.create({
-      data: {
-        delegatorId,
-        delegateeId,
-        fromDate: new Date(fromDate),
-        toDate: new Date(toDate)
-      }
+    const parsed = delegationSchema.safeParse({ delegatorId, delegateeId, fromDate, toDate });
+    if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Invalid delegation" };
+    const window = delegationWindow(parsed.data);
+
+    const [delegatee, existing] = await Promise.all([
+      prisma.user.findFirst({
+        where: { id: parsed.data.delegateeId, isActive: true, status: { notIn: ["INACTIVE", "TERMINATED"] } },
+        select: { id: true },
+      }),
+      prisma.approvalDelegation.findMany({
+        where: { delegatorId, isActive: true, toDate: { gte: window.fromDate } },
+        select: { fromDate: true, toDate: true },
+      }),
+    ]);
+    if (!delegatee) return { success: false, error: "Select an active colleague to delegate to" };
+    if (existing.some((rule) => rangesOverlap(rule, window))) {
+      return { success: false, error: "You already have a delegation covering part of these dates" };
+    }
+
+    const delegation = await prisma.$transaction(async (tx) => {
+      const created = await tx.approvalDelegation.create({
+        data: { delegatorId, delegateeId: parsed.data.delegateeId, ...window },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: delegatorId,
+          entity: "ApprovalDelegation",
+          entityId: created.id,
+          action: "CREATE",
+          newValue: { delegateeId: created.delegateeId, fromDate: parsed.data.fromDate, toDate: parsed.data.toDate },
+        },
+      });
+      return created;
     });
 
+    revalidatePath("/dashboard/approvals/delegation");
     return { success: true, data: delegation };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+  } catch (error: unknown) {
+    return { success: false, error: error instanceof Error ? error.message : "Failed to create delegation" };
   }
 }
 
@@ -603,20 +625,14 @@ export async function delegateApprovals(
  */
 export async function getApprovalHistory(userId: string) {
   try {
-    const authorizedUser = await requireActionAccess("approvals");
+    // Any signed-in employee first; approval duties (role, reports, delegation) next.
+    await requireActionAccess("employee");
+    const authorizedUser = await requireTimesheetApprovalAccess();
     if (userId !== authorizedUser.id) throw new Error("Forbidden");
 
-    const logs = await prisma.auditLog.findMany({
-      where: {
-        userId: userId,
-        action: { in: ["APPROVE", "REJECT"] }
-      },
-      orderBy: { createdAt: "desc" }
-    });
-
-    return { success: true, data: logs };
-  } catch (error: any) {
-    return { success: false, error: error.message };
+    return { success: true, data: await loadApprovalHistory(userId) };
+  } catch (error: unknown) {
+    return { success: false, error: error instanceof Error ? error.message : "Failed to load approval history" };
   }
 }
 

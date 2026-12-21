@@ -51,3 +51,11 @@ test("leave does not double-credit holidays or weekends and respects policy hour
   assert.equal(calculateDayHours({ ...day, leaveFraction: 1, isWeekend: true }).workCapacity, 8);
   assert.equal(calculateDayHours({ ...day, leaveFraction: 0.5, isOutOfEmployment: true }).loggedHours, 0);
 });
+
+test("day counts use the singular for one day or less (DF_0022)", async () => {
+  const { formatDayCount } = await import("./rules");
+  assert.equal(formatDayCount(1), "1 day");
+  assert.equal(formatDayCount(0.5), "0.5 day");
+  assert.equal(formatDayCount(1.5), "1.5 days");
+  assert.equal(formatDayCount(3), "3 days");
+});

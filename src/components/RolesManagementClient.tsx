@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { upsertRole } from "../actions/admin";
 import {
   Plus,
@@ -38,7 +39,8 @@ export default function RolesManagementClient({
   initialRoles,
   permissions,
 }: RolesManagementClientProps) {
-  const [roles] = useState(initialRoles);
+  const router = useRouter();
+  const roles = initialRoles;
   const [isPending, startTransition] = useTransition();
 
   // Modal State
@@ -119,7 +121,7 @@ export default function RolesManagementClient({
     setErrorMsg("");
     setSuccessMsg("");
 
-    if (!formData.name) {
+    if (!formData.name.trim()) {
       setErrorMsg("Role name is required.");
       return;
     }
@@ -136,7 +138,7 @@ export default function RolesManagementClient({
         );
         setTimeout(() => {
           setIsModalOpen(false);
-          window.location.reload();
+          router.refresh();
         }, 1000);
       } else {
         setErrorMsg(res.error || "Failed to save role.");

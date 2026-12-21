@@ -118,12 +118,13 @@ export default function LookupsManagementClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
 
-  // Local state for instant updates
-  const [leaveTypes, setLeaveTypes] = useState<EnrichedLeaveType[]>(initialLeaveTypes);
-  const [currencies, setCurrencies] = useState<EnrichedCurrency[]>(initialCurrencies);
-  const [shifts, setShifts] = useState<EnrichedShiftOption[]>(initialShifts);
-  const [locations, setLocations] = useState<EnrichedLocationOption[]>(initialLocations);
-  const [categories, setCategories] = useState<EnrichedCategoryOption[]>(initialCategories);
+  // Lists come straight from the server props, so router.refresh() shows every
+  // save and status change at once (DF_0047). Copying them into state froze them.
+  const leaveTypes: EnrichedLeaveType[] = initialLeaveTypes;
+  const currencies: EnrichedCurrency[] = initialCurrencies;
+  const shifts: EnrichedShiftOption[] = initialShifts;
+  const locations: EnrichedLocationOption[] = initialLocations;
+  const categories: EnrichedCategoryOption[] = initialCategories;
 
   // Modal control
   const [isModalOpen, setIsModalOpen] = useState(false);

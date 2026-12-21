@@ -61,3 +61,33 @@ describe("allocation end dates on timesheets", () => {
     assert.deepEqual(bad.map((e) => e.dayKey), ["2026-12-17"]);
   });
 });
+
+describe("project and allocation start dates (DF_0026)", () => {
+  const rules = buildProjectDayRules(
+    [{ projectId: "p1", startDate: "2026-12-09", endDate: null }],
+    ["led"],
+    [
+      { projectId: "p1", startDate: "2026-12-08", endDate: "2026-12-31" },
+      { projectId: "led", startDate: "2026-12-10", endDate: null },
+    ]
+  );
+
+  it("blocks days before the project starts, even on projects the employee leads", () => {
+    assert.equal(isProjectOpenOn(rules, "led", "2026-12-09"), false);
+    assert.equal(isProjectOpenOn(rules, "led", "2026-12-10"), true);
+  });
+
+  it("blocks days before the allocation starts and after the project ends", () => {
+    assert.equal(isProjectOpenOn(rules, "p1", "2026-12-08"), false);
+    assert.equal(isProjectOpenOn(rules, "p1", "2026-12-09"), true);
+    assert.equal(isProjectOpenOn(rules, "p1", "2027-01-01"), false);
+  });
+
+  it("explains why a day is closed", async () => {
+    const { closedReason, describeClosedReason } = await import("./allocationEndDates");
+    const reason = closedReason(rules, "led", "2026-12-01");
+    assert.ok(reason);
+    assert.equal(describeClosedReason(reason, "LED"), "LED starts on 2026-12-10");
+    assert.equal(describeClosedReason(closedReason(rules, "p1", "2027-02-01")!, "P1"), "P1 ended on 2026-12-31");
+  });
+});

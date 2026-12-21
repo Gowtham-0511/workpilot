@@ -21,6 +21,13 @@ describe("clientSaveIssue", () => {
   it("rejects the same email twice, ignoring case and spaces", () => {
     assert.match(clientSaveIssue({ country, currency: "USD", contacts: [contact, { ...contact, email: " PAT@example.com " }] }) ?? "", /more than one contact/);
   });
+  it("rejects the same phone number twice in any format, but allows namesakes (DF_0012)", () => {
+    const first = { ...contact, phone: "+91 98765 43210" };
+    const second = { ...contact, email: "pat2@example.com", phone: "98765 43210" };
+    assert.match(clientSaveIssue({ country, currency: "INR", contacts: [first, second] }) ?? "", /different phone number/);
+    assert.equal(clientSaveIssue({ country, currency: "INR", contacts: [first, { ...second, phone: "+91 91234 56789" }] }), null);
+    assert.equal(clientSaveIssue({ country, currency: "INR", contacts: [contact, { ...contact, email: "other@example.com" }] }), null);
+  });
 });
 
 describe("client contact checks", () => {

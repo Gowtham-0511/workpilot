@@ -42,6 +42,8 @@ import { bookTimeOff } from "../lib/leave/service";
 import { loadOverdueTimesheetCount, loadTimesheetHistory } from "../lib/timesheets/loadHistory";
 import {
   buildProjectDayRules,
+  closedReason,
+  describeClosedReason,
   entriesAfterAllocationEnd,
   isProjectOpenOn,
   lastAllocatedDay,
@@ -490,19 +492,32 @@ function allocationDayKey(date: Date | null): string | null {
   return date ? date.toISOString().slice(0, 10) : null;
 }
 
-/** End-date rules for the projects this employee can log time on. */
+/** The project's own start/end window; Bench is always open. */
+function projectWindowOf(project: { id: string; projectCode: string; startDate: Date | null; endDate: Date | null }) {
+  return project.projectCode === "BENCH"
+    ? { projectId: project.id, startDate: null, endDate: null }
+    : { projectId: project.id, startDate: allocationDayKey(project.startDate), endDate: allocationDayKey(project.endDate) };
+}
+
+/** Start/end-date rules for the projects this employee can log time on. */
 async function loadProjectDayRules(employeeId: string): Promise<ProjectDayRules> {
   const [allocations, ledProjects, benchProject] = await Promise.all([
     prisma.employeeAllocation.findMany({
       where: { employeeId, isActive: true, allocationStatus: AllocationStatus.PROJECT, projectId: { not: null } },
-      select: { projectId: true, endDate: true },
+      select: {
+        projectId: true,
+        startDate: true,
+        endDate: true,
+        project: { select: { id: true, projectCode: true, startDate: true, endDate: true } },
+      },
     }),
     findActiveProjectsLedBy(employeeId),
     prisma.project.findFirst({ where: { projectCode: "BENCH", isActive: true }, select: { id: true } }),
   ]);
   return buildProjectDayRules(
-    allocations.map((a) => ({ projectId: a.projectId!, endDate: allocationDayKey(a.endDate) })),
-    [...ledProjects.map((p) => p.id), ...(benchProject ? [benchProject.id] : [])]
+    allocations.map((a) => ({ projectId: a.projectId!, startDate: allocationDayKey(a.startDate), endDate: allocationDayKey(a.endDate) })),
+    [...ledProjects.map((p) => p.id), ...(benchProject ? [benchProject.id] : [])],
+    [...allocations.flatMap((a) => (a.project ? [projectWindowOf(a.project)] : [])), ...ledProjects.map(projectWindowOf)]
   );
 }
 
@@ -517,6 +532,7 @@ async function describeEntriesAfterAllocationEnd(
   const rules = await loadProjectDayRules(employeeId);
   const late = entriesAfterAllocationEnd(rules, entries);
   if (late.length === 0) return null;
+  const firstReason = (projectId: string, days: string[]) => closedReason(rules, projectId, [...days].sort()[0]);
   const projects = await prisma.project.findMany({
     where: { id: { in: [...new Set(late.map((e) => e.projectId))] } },
     select: { id: true, projectCode: true },
@@ -525,9 +541,12 @@ async function describeEntriesAfterAllocationEnd(
   const byProject = new Map<string, string[]>();
   for (const e of late) byProject.set(e.projectId, [...(byProject.get(e.projectId) ?? []), e.dayKey]);
   return [...byProject.entries()]
-    .map(([projectId, days]) =>
-      `Your allocation to ${codeOf.get(projectId) ?? "this project"} ended on ${lastAllocatedDay(rules, projectId)}. Remove the hours logged on ${[...new Set(days)].sort().join(", ")}.`
-    )
+    .map(([projectId, days]) => {
+      const reason = firstReason(projectId, days);
+      const code = codeOf.get(projectId) ?? "this project";
+      const why = reason ? describeClosedReason(reason, code) : `${code} is closed on these days`;
+      return `${why}. Remove the hours logged on ${[...new Set(days)].sort().join(", ")}.`;
+    })
     .join(" ");
 }
 
@@ -793,10 +812,14 @@ export async function getTimesheetForWeek(
     const dayRules = buildProjectDayRules(
       allocations
         .filter((a) => a.allocationStatus === AllocationStatus.PROJECT && a.projectId)
-        .map((a) => ({ projectId: a.projectId!, endDate: allocationDayKey(a.endDate) })),
+        .map((a) => ({ projectId: a.projectId!, startDate: allocationDayKey(a.startDate), endDate: allocationDayKey(a.endDate) })),
       allocatedProjectsRaw
         .filter((p) => ledProjects.some((led) => led.id === p.id) || p.projectCode === "BENCH")
-        .map((p) => p.id)
+        .map((p) => p.id),
+      [
+        ...allocations.flatMap((a) => (a.allocationStatus === AllocationStatus.PROJECT && a.project ? [projectWindowOf(a.project)] : [])),
+        ...ledProjects.map(projectWindowOf),
+      ]
     );
     const weekDayKeys = header.days.map((day) => ({ id: day.id, key: formatDateKey(day.workDate) }));
     const projectsWithEntries = new Set(
@@ -832,6 +855,13 @@ export async function getTimesheetForWeek(
       closedDayIds: weekDayKeys
         .filter((day) => !isProjectOpenOn(dayRules, p.id, day.key))
         .map((day) => day.id),
+      // Why each closed day is closed, for the cell tooltip (DF_0026).
+      closedDayReasons: Object.fromEntries(
+        weekDayKeys.flatMap((day) => {
+          const reason = closedReason(dayRules, p.id, day.key);
+          return reason ? [[day.id, describeClosedReason(reason, p.projectCode)]] : [];
+        })
+      ) as Record<string, string>,
     }])).values()];
 
     // Calculate totals

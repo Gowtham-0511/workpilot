@@ -5,6 +5,8 @@ import { requireActionAccess } from "../lib/auth/actionAuthorization";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { MAX_TOTAL_ALLOCATION } from "../lib/allocations/rules";
+import { AllocationStatus } from "../generated/prisma";
 import {
   scaleAllocationsTo100,
   totalAllocation,
@@ -239,10 +241,12 @@ export async function updateEmployeeAllocations(
 
     const updated = await prisma.$transaction(async (tx) => {
       for (const item of allocations) {
-        await tx.employeeAllocation.update({
-          where: { id: item.id },
+        // Scoped to the employee so an id from someone else's allocation is ignored.
+        const { count } = await tx.employeeAllocation.updateMany({
+          where: { id: item.id, employeeId, isActive: true },
           data: { allocationPercentage: item.allocationPercentage },
         });
+        if (count === 0) throw new Error("Allocation not found for this employee.");
       }
 
       await tx.auditLog.create({
@@ -265,6 +269,14 @@ export async function updateEmployeeAllocations(
         },
         orderBy: { allocationPercentage: "desc" },
       });
+
+      const projectTotal = all
+        .filter((a) => a.allocationStatus === AllocationStatus.PROJECT)
+        .reduce((sum, a) => sum + Number(a.allocationPercentage), 0);
+      const roundedTotal = Math.round(projectTotal * 100) / 100;
+      if (roundedTotal > MAX_TOTAL_ALLOCATION) {
+        throw new Error(`Project allocations must add up to ${MAX_TOTAL_ALLOCATION}% or less; these add up to ${roundedTotal}%.`);
+      }
 
       const employee = all[0]?.employee;
       const lines = all.map((a) => toLine(a));

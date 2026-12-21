@@ -1,74 +1,93 @@
 "use client";
 
-import React, { useState } from "react";
-import { CheckCircle2, XCircle, Search, ClipboardList } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { CheckCircle2, XCircle, Search, ClipboardList, CalendarDays, MessageSquare } from "lucide-react";
+import type { ApprovalHistoryItem } from "@/lib/approvals/historyService";
 
 interface HistoryClientProps {
-  initialLogs: any[];
+  initialLogs: ApprovalHistoryItem[];
+}
+
+function searchText(item: ApprovalHistoryItem) {
+  return [item.type, item.action === "APPROVE" ? "approved" : "rejected", item.employeeName, item.title, item.period, item.summary, item.comment]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
+function HistoryRow({ item }: { item: ApprovalHistoryItem }) {
+  const approved = item.action === "APPROVE";
+  return (
+    <li className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0 space-y-1">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          {item.type}
+          {item.employeeName ? ` · ${item.employeeName}` : ""}
+        </p>
+        <p className="text-sm font-semibold text-foreground">{item.title}</p>
+        {item.period && (
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <CalendarDays className="size-3.5" aria-hidden />
+            {item.period}
+          </p>
+        )}
+        {item.summary && <p className="text-xs text-muted-foreground">{item.summary}</p>}
+        {item.comment && (
+          <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <MessageSquare className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span>{item.comment}</span>
+          </p>
+        )}
+        <p className="text-[11px] text-muted-foreground">Decided {new Date(item.decidedAt).toLocaleString()}</p>
+      </div>
+      <span
+        className={`inline-flex shrink-0 items-center gap-1 self-start rounded-full border px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider ${
+          approved ? "border-success/30 bg-success/10 text-success" : "border-destructive/30 bg-destructive/10 text-destructive"
+        }`}
+      >
+        {approved ? <CheckCircle2 className="size-3" aria-hidden /> : <XCircle className="size-3" aria-hidden />}
+        {approved ? "Approved" : "Rejected"}
+      </span>
+    </li>
+  );
 }
 
 export default function HistoryClient({ initialLogs }: HistoryClientProps) {
-  const [logs] = useState(initialLogs);
   const [searchTerm, setSearchTerm] = useState("");
-
-  const filteredLogs = logs.filter(log => {
-    const text = `${log.entity} ${log.action} ${log.entityId}`.toLowerCase();
-    return text.includes(searchTerm.toLowerCase());
-  });
+  const filtered = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    return term ? initialLogs.filter((item) => searchText(item).includes(term)) : initialLogs;
+  }, [initialLogs, searchTerm]);
 
   return (
     <div className="space-y-6">
-      {/* Search Input */}
-      <div className="flex items-center gap-3 bg-slate-900/30 border border-slate-900 px-4 py-3.5 rounded-2xl backdrop-blur-md">
-        <Search className="h-5 w-5 text-slate-500" />
+      <label className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+        <Search className="size-4 text-muted-foreground" aria-hidden />
+        <span className="sr-only">Search approval history</span>
         <input
-          type="text"
+          type="search"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Search by log entity or action status..."
-          className="flex-1 bg-transparent text-xs text-white placeholder-slate-600 focus:outline-none"
+          placeholder="Search by employee, leave type, status or comment…"
+          className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
         />
-      </div>
+      </label>
 
-      {/* History Grid/List */}
-      <div className="space-y-3">
-        {filteredLogs.length === 0 ? (
-          <div className="rounded-2xl border border-slate-900 bg-slate-900/10 p-12 text-center">
-            <ClipboardList className="mx-auto h-12 w-12 text-slate-700" />
-            <h3 className="mt-4 text-sm font-bold text-white">No history records</h3>
-            <p className="mt-1.5 text-xs text-slate-500">Any processed approval workflows will show up here.</p>
-          </div>
-        ) : (
-          filteredLogs.map((log) => (
-            <div 
-              key={log.id}
-              className="rounded-2xl border border-slate-900 bg-slate-900/20 p-5 flex items-center justify-between gap-4 hover:border-slate-800 transition-all"
-            >
-              <div>
-                <span className="text-[10px] font-semibold text-slate-500 block uppercase tracking-wider">Entity: {log.entity}</span>
-                <span className="text-xs text-slate-400 mt-1 block">Reference ID: {log.entityId}</span>
-                <p className="text-[10px] text-slate-500 mt-2">
-                  Action logged on {new Date(log.createdAt).toLocaleString()}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                {log.action === "APPROVE" ? (
-                  <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                    <CheckCircle2 className="h-3 w-3" />
-                    Approved
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider bg-rose-500/10 text-rose-400 border border-rose-500/20">
-                    <XCircle className="h-3 w-3" />
-                    Rejected
-                  </span>
-                )}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+      {filtered.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border p-12 text-center">
+          <ClipboardList className="mx-auto size-10 text-muted-foreground" aria-hidden />
+          <h3 className="mt-4 text-sm font-semibold text-foreground">
+            {initialLogs.length === 0 ? "No history records" : "No matching records"}
+          </h3>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            {initialLogs.length === 0 ? "Requests you approve or reject will show up here." : "Try a different search."}
+          </p>
+        </div>
+      ) : (
+        <ul className="space-y-3">
+          {filtered.map((item) => <HistoryRow key={item.id} item={item} />)}
+        </ul>
+      )}
     </div>
   );
 }

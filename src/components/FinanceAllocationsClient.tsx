@@ -1,5 +1,7 @@
 "use client";
 
+import { roundSharesToWhole } from "@/lib/allocations/shares";
+
 import React, { useState, useEffect, useTransition, useMemo } from "react";
 import {
   scaleEmployeeAllocations,
@@ -591,12 +593,11 @@ export default function FinanceAllocationsClient({
                   Proportional Split Preview:
                 </p>
                 <div className="space-y-1.5">
-                  {confirmScaleEmployee.lines.map((l) => {
-                    const total = confirmScaleEmployee.total;
-                    const estimatedPct =
-                      total > 0
-                        ? Math.round((l.allocationPercentage / total) * 100)
-                        : 0;
+                  {confirmScaleEmployee.lines.map((l, lineIndex, lines) => {
+                    // Same rounding as the saved result, so the preview adds up to 100%.
+                    const estimatedPct = roundSharesToWhole(
+                      lines.map((line) => (confirmScaleEmployee.total > 0 ? (line.allocationPercentage / confirmScaleEmployee.total) * 100 : 100 / lines.length))
+                    )[lineIndex];
 
                     return (
                       <div

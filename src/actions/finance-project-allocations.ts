@@ -7,7 +7,8 @@ import type { WorkflowOption } from "../lib/workflows/rules";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
 
 import { revalidatePath } from "next/cache";
-import { AllocationStatus } from "../generated/prisma";
+import { AllocationStatus, type Prisma } from "../generated/prisma";
+import { allocationCapacityIssue } from "../lib/allocations/rules";
 import { prisma } from "../lib/prisma";
 import { resolveReportingManagerId } from "../lib/reportingManager";
 import {
@@ -60,6 +61,26 @@ export interface FinanceProjectRow {
 type Result<T> =
   | { success: true; data: T }
   | { success: false; error: string; status?: number };
+
+/** Sum of the employee's other active project allocations (bench excluded). */
+async function otherProjectAllocation(
+  tx: Prisma.TransactionClient,
+  employeeId: string,
+  excludeAllocationId?: string,
+  excludeProjectId?: string
+): Promise<number> {
+  const others = await tx.employeeAllocation.findMany({
+    where: {
+      employeeId,
+      isActive: true,
+      allocationStatus: AllocationStatus.PROJECT,
+      ...(excludeAllocationId ? { id: { not: excludeAllocationId } } : {}),
+      ...(excludeProjectId ? { NOT: { projectId: excludeProjectId } } : {}),
+    },
+    select: { allocationPercentage: true },
+  });
+  return Math.round(others.reduce((sum, a) => sum + Number(a.allocationPercentage), 0) * 100) / 100;
+}
 
 export async function getFinanceProjects(): Promise<
   Result<{ projects: FinanceProjectRow[] }>
@@ -347,6 +368,12 @@ export async function addProjectMember(
         });
       }
 
+      const capacityIssue = allocationCapacityIssue(
+        await otherProjectAllocation(tx, data.userId, undefined, data.projectId),
+        data.allocationPercentage
+      );
+      if (capacityIssue) throw new Error(capacityIssue);
+
       const existingAlloc = await tx.employeeAllocation.findFirst({
         where: { projectId: data.projectId, employeeId: data.userId, isActive: true },
       });
@@ -414,12 +441,17 @@ export async function setMemberAllocation(
     await prisma.$transaction(async (tx) => {
       const alloc = await tx.employeeAllocation.findUnique({
         where: { id: allocationId },
-        select: { allocationPercentage: true },
+        select: { allocationPercentage: true, employeeId: true },
       });
       if (!alloc) {
         notFound = true;
         return;
       }
+      const capacityIssue = allocationCapacityIssue(
+        await otherProjectAllocation(tx, alloc.employeeId, allocationId),
+        allocationPercentage
+      );
+      if (capacityIssue) throw new Error(capacityIssue);
       await tx.employeeAllocation.update({
         where: { id: allocationId },
         data: { allocationPercentage },

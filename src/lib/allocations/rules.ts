@@ -69,3 +69,20 @@ export interface AllocationTelemetryMetrics {
   balancedCapacityPercent: number;
 }
 
+
+/** The most one person can be allocated across all their projects at once (DF_0023). */
+export const MAX_TOTAL_ALLOCATION = 100;
+
+/**
+ * Error when giving someone `requested`% on a project would take their total
+ * across projects over 100%, otherwise null. `otherProjects` is the sum of
+ * their other active project allocations (bench time is not counted).
+ */
+export function allocationCapacityIssue(otherProjects: number, requested: number): string | null {
+  const total = Math.round((otherProjects + requested) * 100) / 100;
+  if (total <= MAX_TOTAL_ALLOCATION) return null;
+  const free = Math.max(0, Math.round((MAX_TOTAL_ALLOCATION - otherProjects) * 100) / 100);
+  return free > 0
+    ? `This would allocate them ${total}% in total. They are already ${otherProjects}% allocated on other projects, so at most ${free}% is free.`
+    : `They are already ${otherProjects}% allocated on other projects and have no free capacity. Reduce another allocation first.`;
+}
