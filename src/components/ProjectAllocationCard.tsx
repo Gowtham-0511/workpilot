@@ -31,6 +31,7 @@ import {
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
+  ListPlus,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
@@ -43,6 +44,7 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import { cn } from "@/lib/utils";
+import MemberTaskGrantsDialog from "./MemberTaskGrantsDialog";
 
 interface UserOption {
   id: string;
@@ -187,6 +189,7 @@ export default function ProjectAllocationCard({
     name: string;
     percentage: number;
   } | null>(null);
+  const [taskGrantMember, setTaskGrantMember] = useState<{ allocationId: string; name: string } | null>(null);
 
   const todayStr = new Date().toISOString().split("T")[0];
 
@@ -833,6 +836,19 @@ export default function ProjectAllocationCard({
                               {m.allocationId !== null && (
                                 <button
                                   type="button"
+                                  onClick={() => setTaskGrantMember({ allocationId: m.allocationId!, name: m.name })}
+                                  disabled={isPending}
+                                  title="Give this member extra tasks on top of the project's tasks"
+                                  aria-label={`Extra tasks for ${m.name}`}
+                                  className="mr-1.5 inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border bg-muted/40 px-2 py-1 text-[11px] font-medium text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  <ListPlus className="size-3" />
+                                  <span>Tasks{m.extraTaskCount ? ` +${m.extraTaskCount}` : ""}</span>
+                                </button>
+                              )}
+                              {m.allocationId !== null && (
+                                <button
+                                  type="button"
                                   onClick={() =>
                                     setMemberToRemove({
                                       allocationId: m.allocationId!,
@@ -1110,6 +1126,16 @@ export default function ProjectAllocationCard({
           </div>
         </>
       )}
+
+      <MemberTaskGrantsDialog
+        allocationId={taskGrantMember?.allocationId ?? null}
+        memberName={taskGrantMember?.name ?? ""}
+        onClose={() => setTaskGrantMember(null)}
+        onSaved={(text) => {
+          setTaskGrantMember(null);
+          setMsg({ type: "success", text });
+        }}
+      />
 
       {/* ─── Member Removal Confirmation Dialog ─── */}
       <Dialog

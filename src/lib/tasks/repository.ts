@@ -1,6 +1,7 @@
 import { prisma } from "../prisma";
 import type { Prisma } from "../../generated/prisma";
 import { taskNameKey, type TaskInput, type TaskCatalogMetrics } from "./rules";
+import { visibleToEmployeeWhere } from "./grantRules";
 
 export function readTaskCatalog(activeOnly = false) {
   return prisma.task.findMany({ where: activeOnly ? { isActive: true } : {}, orderBy: { name: "asc" } });
@@ -16,7 +17,7 @@ export function readEnrichedTaskCatalog(activeOnly = false) {
         },
       },
       projectActivities: {
-        where: { isActive: true },
+        where: { isActive: true, isProjectWide: true },
         select: {
           id: true,
           projectId: true,
@@ -53,12 +54,12 @@ export async function readTaskCatalogMetrics(): Promise<TaskCatalogMetrics> {
     prisma.task.count({ where: { isActive: true } }),
     prisma.task.count({ where: { billingType: "BILLABLE" } }),
     prisma.task.count({ where: { isDefault: true } }),
-    prisma.projectActivity.count({ where: { isActive: true, taskId: { not: null } } }),
+    prisma.projectActivity.count({ where: { isActive: true, isProjectWide: true, taskId: { not: null } } }),
     prisma.project.count({ where: { isActive: true } }),
     prisma.project.count({
       where: {
         isActive: true,
-        projectActivities: { some: { taskId: { not: null }, isActive: true } },
+        projectActivities: { some: { taskId: { not: null }, isActive: true, isProjectWide: true } },
       },
     }),
     prisma.timesheetEntry.aggregate({
@@ -202,7 +203,7 @@ export async function assignTask(tx: Prisma.TransactionClient, projectId: string
   return tx.projectActivity.upsert({
     where: { projectId_taskId: { projectId, taskId } },
     create: { projectId, taskId, name: task.name, description: task.description },
-    update: { isActive: true, name: task.name, description: task.description },
+    update: { isActive: true, isProjectWide: true, name: task.name, description: task.description },
   });
 }
 
@@ -221,28 +222,37 @@ export function readDefaultTasks(tx: Prisma.TransactionClient) {
 }
 
 export async function replaceProjectTasks(tx: Prisma.TransactionClient, projectId: string, taskIds: string[], userId: string) {
-  const previous = await tx.projectActivity.findMany({ where: { projectId, isActive: true }, select: { taskId: true } });
+  const previous = await tx.projectActivity.findMany({
+    where: { projectId, isActive: true, isProjectWide: true },
+    select: { id: true, taskId: true, _count: { select: { employeeGrants: { where: { isActive: true } } } } },
+  });
   if (previous.some((item) => !item.taskId)) throw new Error("Existing project tasks need upgrading before assignments can be edited. Contact your administrator.");
-  await tx.projectActivity.updateMany({ where: { projectId, isActive: true }, data: { isActive: false } });
+  const keep = new Set(taskIds);
+  for (const item of previous) {
+    if (keep.has(item.taskId!)) continue;
+    // Employees with an individual grant keep the task; everyone else loses it.
+    const stillGranted = item._count.employeeGrants > 0;
+    await tx.projectActivity.update({ where: { id: item.id }, data: stillGranted ? { isProjectWide: false } : { isActive: false } });
+  }
   for (const taskId of taskIds) {
-    if (previous.some((item) => item.taskId === taskId)) {
-      await tx.projectActivity.update({ where: { projectId_taskId: { projectId, taskId } }, data: { isActive: true } });
-    } else {
-      await assignTask(tx, projectId, taskId);
-    }
+    if (!previous.some((item) => item.taskId === taskId)) await assignTask(tx, projectId, taskId);
   }
   await tx.auditLog.create({ data: { userId, entity: "ProjectTasks", entityId: projectId, action: "UPDATE", oldValue: { taskIds: previous.map((item) => item.taskId) }, newValue: { taskIds } } });
 }
 
-export async function validateTaskAssignments(tx: Prisma.TransactionClient, entries: readonly { projectId: string; projectActivityId: string; hours: number; billingType: "BILLABLE" | "NON_BILLABLE" }[]) {
+export async function validateTaskAssignments(tx: Prisma.TransactionClient, employeeId: string, entries: readonly { projectId: string; projectActivityId: string; hours: number; billingType: "BILLABLE" | "NON_BILLABLE" }[]) {
   const used = entries.filter((entry) => entry.hours > 0);
   const activities = await tx.projectActivity.findMany({
-    where: { id: { in: used.map((entry) => entry.projectActivityId) }, isActive: true, OR: [{ taskId: null }, { task: { isActive: true } }] },
+    where: {
+      id: { in: used.map((entry) => entry.projectActivityId) },
+      isActive: true,
+      AND: [{ OR: [{ taskId: null }, { task: { isActive: true } }] }, visibleToEmployeeWhere(employeeId)],
+    },
     select: { id: true, projectId: true, task: { select: { billingType: true } } },
   });
   const projectByActivity = new Map(activities.map((activity) => [activity.id, activity.projectId]));
   if (used.some((entry) => projectByActivity.get(entry.projectActivityId) !== entry.projectId)) {
-    throw new Error("A selected task is inactive or does not belong to its project. Refresh and select an available task.");
+    throw new Error("A selected task is inactive, does not belong to its project, or is not assigned to you. Refresh and select an available task.");
   }
   const billingByActivity = new Map(activities.map((activity) => [activity.id, activity.task?.billingType ?? "BILLABLE"]));
   if (used.some((entry) => entry.billingType !== billingByActivity.get(entry.projectActivityId))) {

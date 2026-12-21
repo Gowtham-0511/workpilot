@@ -266,7 +266,7 @@ export async function getDMProjectDetails(projectId: string, dmId: string) {
         client: true,
         deliveryManager: true,
         projectActivities: {
-          where: { isActive: true },
+          where: { isActive: true, isProjectWide: true },
         },
       },
     });

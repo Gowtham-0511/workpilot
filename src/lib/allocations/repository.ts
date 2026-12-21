@@ -26,6 +26,7 @@ export async function findProjectsWithAllocations() {
           approvalWorkflowId: true,
           startDate: true,
           endDate: true,
+          _count: { select: { taskGrants: { where: { isActive: true } } } },
         },
       },
     },

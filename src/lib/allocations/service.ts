@@ -125,6 +125,7 @@ export async function loadAllocationsWorkspaceData(): Promise<{
           workflowId: a.approvalWorkflowId,
           startDate: toDateOnly(a.startDate),
           endDate: toDateOnly(a.endDate),
+          extraTaskCount: a._count.taskGrants,
         },
       ])
     );
@@ -143,6 +144,7 @@ export async function loadAllocationsWorkspaceData(): Promise<{
           allocationPercentage: alloc?.pct ?? 0,
           startDate: alloc?.startDate ?? null,
           endDate: alloc?.endDate ?? null,
+          extraTaskCount: alloc?.extraTaskCount ?? 0,
         };
       });
 
@@ -166,6 +168,7 @@ export async function loadAllocationsWorkspaceData(): Promise<{
             allocationPercentage: Number(a.allocationPercentage),
             startDate: toDateOnly(a.startDate),
             endDate: toDateOnly(a.endDate),
+            extraTaskCount: a._count.taskGrants,
           });
           memberUserIds.add(a.employeeId);
         }
