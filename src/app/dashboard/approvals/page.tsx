@@ -10,11 +10,8 @@ export default async function UniversalApprovalsPage() {
   const user = await getCurrentUser();
   if (!user) return null;
 
-  const approvalsRes = await getPendingApprovals(user.id);
-  const initialApprovals = approvalsRes.success && approvalsRes.data ? approvalsRes.data : [];
-
-  // Fetch list of users for delegation settings dropdown
-  const otherUsers = await prisma.user.findMany({
+  // The inbox and the delegation dropdown's user list load together.
+  const [approvalsRes, otherUsers] = await Promise.all([getPendingApprovals(user.id), prisma.user.findMany({
     where: {
       id: { not: user.id },
       isActive: true
@@ -28,7 +25,8 @@ export default async function UniversalApprovalsPage() {
     orderBy: {
       firstName: "asc"
     }
-  });
+  })]);
+  const initialApprovals = approvalsRes.success && approvalsRes.data ? approvalsRes.data : [];
 
   return (
     <div className="space-y-6">

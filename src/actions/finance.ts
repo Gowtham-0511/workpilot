@@ -56,7 +56,10 @@ export async function getUninvoicedBilling(
     await requireActionAccess("finance");
 
     // We want submitted or approved TimesheetEntries with a billable project, which do NOT have any InvoiceItem.
-    const uninvoicedEntries = await prisma.timesheetEntry.findMany({
+    // Entries, active billing rates and the fallback currency are independent:
+    // load them together.
+    const [uninvoicedEntries, billingRates, defaultCurrency] = await Promise.all([
+      prisma.timesheetEntry.findMany({
       where: {
         approvalStatus: {
           in: [ApprovalStatus.PENDING, ApprovalStatus.APPROVED],
@@ -113,7 +116,16 @@ export async function getUninvoicedBilling(
           },
         },
       },
-    });
+    }),
+      prisma.billingRate.findMany({
+        where: { isActive: true },
+        include: { currency: true },
+      }),
+      // Fallback CurrencyId for rows that have none
+      prisma.currency.findFirst({
+        where: { isActive: true },
+      }),
+    ]);
 
     // Let's group entries by Client, Project, and Cadence Period (Day, Week, Month, or Custom Date Range)
     const groupedBillingMap: Record<string, {
@@ -132,11 +144,6 @@ export async function getUninvoicedBilling(
       entries: any[];
     }> = {};
 
-    // Load active billing rates to calculate rate
-    const billingRates = await prisma.billingRate.findMany({
-      where: { isActive: true },
-      include: { currency: true },
-    });
 
     for (const entry of uninvoicedEntries) {
       if (!entry.project) continue;
@@ -258,10 +265,6 @@ export async function getUninvoicedBilling(
       });
     }
 
-    // Ensure we fetch valid CurrencyId for the final response if missing
-    const defaultCurrency = await prisma.currency.findFirst({
-      where: { isActive: true },
-    });
 
     const billingData = Object.values(groupedBillingMap).map((item) => {
       if (!item.currencyId) {

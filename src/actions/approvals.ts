@@ -70,13 +70,42 @@ export async function getPendingApprovals(userId: string) {
     const delegators = await getActiveDelegations(userId);
     const approverIds = [userId, ...delegators];
 
-    // Find the user's role names to check global permissions (like TMG or Admin/VP)
-    const [userWithRoles, approverGraph] = await Promise.all([
+    // Everything below depends only on the approver ids, so it loads together:
+    // the user's roles (global permissions like TMG or Admin/VP), the approver
+    // graph, the DM's projects, pending timesheets, leaves and expenses.
+    const [userWithRoles, approverGraph, dmProjects, pendingTimesheets, pendingLeaves, candidateExpenses] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
         include: { userRoles: { include: { role: true } } }
       }),
       loadApproverGraph(prisma),
+      prisma.project.findMany({
+        where: {
+          OR: [
+            { deliveryManagerId: { in: approverIds } },
+            { projectManagerId: { in: approverIds } },
+          ],
+          isActive: true
+        },
+        select: { id: true }
+      }),
+      loadPendingTimesheets(userId, undefined, undefined, delegators),
+      // Leave requests go to the employee's current reporting manager (or
+      // their delegate), never to the employee and never company-wide.
+      resolveLeaveApprover(userId).then(readPendingLeavesForApprover),
+      // Expenses pending approval (never the requester's own)
+      prisma.expense.findMany({
+        where: {
+          status: ExpenseStatus.PENDING,
+          isActive: true,
+          employeeId: { not: userId },
+        },
+        include: {
+          employee: true,
+          project: true,
+          currency: true
+        }
+      }),
     ]);
     const roles = userWithRoles?.userRoles.map(ur => ur.role.name.toLowerCase()) || [];
     const isTMG = roles.includes("tmg") || roles.includes("admin");
@@ -86,19 +115,7 @@ export async function getPendingApprovals(userId: string) {
     // A timesheet is pending if:
     // - There is an active TimesheetApproval record assigned to the approver (or delegators) with status PENDING, OR
     // - The employee logged entries on projects managed by the DM (or delegators)
-    const dmProjects = await prisma.project.findMany({
-      where: {
-        OR: [
-          { deliveryManagerId: { in: approverIds } },
-          { projectManagerId: { in: approverIds } },
-        ],
-        isActive: true
-      },
-      select: { id: true }
-    });
     const dmProjectIds = dmProjects.map(p => p.id);
-
-    const pendingTimesheets = await loadPendingTimesheets(userId, undefined, undefined, delegators);
 
     const timesheetApprovals = pendingTimesheets
       .filter(t => t.employeeId !== userId)
@@ -133,9 +150,7 @@ export async function getPendingApprovals(userId: string) {
       };
     }).filter(t => t.meta.entries.length > 0);
 
-    // 3. Leave requests go to the employee's current reporting manager (or
-    // their delegate), never to the employee and never company-wide.
-    const pendingLeaves = await readPendingLeavesForApprover(await resolveLeaveApprover(userId));
+    // 3. Leave requests (loaded above)
 
     const leaveApprovals = pendingLeaves.map(l => ({
       id: l.id,
@@ -153,19 +168,7 @@ export async function getPendingApprovals(userId: string) {
       }
     }));
 
-    // 4. Fetch Expenses Pending Approval (never requester's own)
-    const candidateExpenses = await prisma.expense.findMany({
-      where: {
-        status: ExpenseStatus.PENDING,
-        isActive: true,
-        employeeId: { not: userId },
-      },
-      include: {
-        employee: true,
-        project: true,
-        currency: true
-      }
-    });
+    // 4. Expenses pending approval (loaded above)
 
     const pendingExpenses = candidateExpenses.filter((e) => {
       if (e.employeeId === userId) return false;
@@ -201,21 +204,37 @@ export async function getPendingApprovals(userId: string) {
     }));
 
     // 5. Fetch Resource Requests Pending Approval (Only for TMG / Admins, never own)
+    const [pendingResourceRequests, pendingReleases] = isTMG
+      ? await Promise.all([
+          prisma.resourceRequest.findMany({
+            where: {
+              status: ApprovalStatus.PENDING,
+              isActive: true,
+              requestedById: { not: userId },
+            },
+            include: {
+              project: true,
+              designation: true,
+              requestedBy: true
+            }
+          }),
+          prisma.employeeAllocation.findMany({
+            where: {
+              allocationStatus: AllocationStatus.PROJECT,
+              isActive: true,
+              endDate: { gte: now },
+              employeeId: { not: userId },
+            },
+            include: {
+              employee: true,
+              project: true
+            }
+          }),
+        ])
+      : [[], []];
+
     let resourceRequestApprovals: any[] = [];
     if (isTMG) {
-      const pendingResourceRequests = await prisma.resourceRequest.findMany({
-        where: {
-          status: ApprovalStatus.PENDING,
-          isActive: true,
-          requestedById: { not: userId },
-        },
-        include: {
-          project: true,
-          designation: true,
-          requestedBy: true
-        }
-      });
-
       resourceRequestApprovals = pendingResourceRequests.map(r => ({
         id: r.id,
         type: "Resource Request",
@@ -236,18 +255,6 @@ export async function getPendingApprovals(userId: string) {
     // 6. Fetch Employee Release Requests (Only for TMG / Admins, never own)
     let releaseApprovals: any[] = [];
     if (isTMG) {
-      const pendingReleases = await prisma.employeeAllocation.findMany({
-        where: {
-          allocationStatus: AllocationStatus.PROJECT,
-          isActive: true,
-          endDate: { gte: now },
-          employeeId: { not: userId },
-        },
-        include: {
-          employee: true,
-          project: true
-        }
-      });
       // Filter allocations scheduled to release in next 30 days as releases
       const thirtyDays = new Date();
       thirtyDays.setDate(thirtyDays.getDate() + 30);

@@ -9,16 +9,14 @@ export default async function DelegationPage() {
   if (!user) return null;
 
   // Get active delegations configured by the user
-  const activeDelegations = await prisma.approvalDelegation.findMany({
+  const [activeDelegations, users] = await Promise.all([prisma.approvalDelegation.findMany({
     where: {
       delegatorId: user.id
     },
     orderBy: {
       createdAt: "desc"
     }
-  });
-
-  const users = await prisma.user.findMany({
+  }), prisma.user.findMany({
     where: {
       id: { not: user.id },
       isActive: true
@@ -32,23 +30,21 @@ export default async function DelegationPage() {
     orderBy: {
       firstName: "asc"
     }
-  });
+  })]);
 
-  const serializedDelegations = await Promise.all(
-    activeDelegations.map(async (d) => {
-      const delegatee = await prisma.user.findUnique({
-        where: { id: d.delegateeId },
-        select: { displayName: true }
-      });
-      return {
-        id: d.id,
-        delegateeName: delegatee?.displayName || "Unknown",
-        fromDate: d.fromDate,
-        toDate: d.toDate,
-        isActive: d.isActive
-      };
-    })
-  );
+  // Delegatees may be inactive, so they are not always in `users`: load their names in one query.
+  const delegatees = await prisma.user.findMany({
+    where: { id: { in: [...new Set(activeDelegations.map((d) => d.delegateeId))] } },
+    select: { id: true, displayName: true }
+  });
+  const delegateeNames = new Map(delegatees.map((delegatee) => [delegatee.id, delegatee.displayName]));
+  const serializedDelegations = activeDelegations.map((d) => ({
+    id: d.id,
+    delegateeName: delegateeNames.get(d.delegateeId) || "Unknown",
+    fromDate: d.fromDate,
+    toDate: d.toDate,
+    isActive: d.isActive
+  }));
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">

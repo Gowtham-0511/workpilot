@@ -75,7 +75,15 @@ export default async function DMProjectDetailsPage({
   // Supported tabs: overview, team, timesheets, overdue
   const activeTab = tab === "team" || tab === "timesheets" || tab === "overdue" ? tab : "overview";
 
-  const projectDetailsRes = await getDMProjectDetails(id, user.id);
+  // Each loader authorizes on its own, so they run together; the others'
+  // results are only used once the project itself has been confirmed below.
+  const [projectDetailsRes, tasks, teamRes, approvalsRes, overdueRes] = await Promise.all([
+    getDMProjectDetails(id, user.id),
+    loadTaskCatalog(true),
+    getDMProjectTeam(id),
+    getPendingApprovals(user.id, id),
+    getDMOverdueTimesheets(user.id, id),
+  ]);
   if (!projectDetailsRes.success || !projectDetailsRes.data) {
     return (
       <div className="mx-auto flex max-w-lg flex-col items-center gap-3 rounded-3xl border border-destructive/30 bg-destructive/10 p-10 text-center shadow-sm">
@@ -100,16 +108,9 @@ export default async function DMProjectDetailsPage({
   }
 
   const project = projectDetailsRes.data;
-  const tasks = await loadTaskCatalog(true);
   const s = statusStyles(project.status);
 
-  const teamRes = await getDMProjectTeam(id);
   const team = teamRes.success && teamRes.data ? teamRes.data : [];
-
-  const [approvalsRes, overdueRes] = await Promise.all([
-    getPendingApprovals(user.id, id),
-    getDMOverdueTimesheets(user.id, id),
-  ]);
 
   const pendingTimesheets =
     approvalsRes.success && approvalsRes.data ? approvalsRes.data : [];
