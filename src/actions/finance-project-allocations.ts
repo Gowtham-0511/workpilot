@@ -26,6 +26,7 @@ import {
   END_BEFORE_START,
 } from "../lib/finance/projectResourcing";
 import { scaleAllocationsTo100 } from "../lib/finance/allocationScaling";
+import { revokeAllocationTaskGrants } from "../lib/tasks/grantRepository";
 
 export interface FinanceProjectMember {
   approvalWorkflowId?: string | null;
@@ -39,6 +40,8 @@ export interface FinanceProjectMember {
   startDate?: string | null;
   /** "YYYY-MM-DD"; null means open-ended. */
   endDate?: string | null;
+  /** Tasks granted to this member on top of the project's own tasks. */
+  extraTaskCount?: number;
 }
 
 export interface FinanceProjectRow {
@@ -550,6 +553,7 @@ export async function removeProjectMember(
         where: { id: allocationId },
         data: { isActive: false },
       });
+      const revokedTaskGrants = await revokeAllocationTaskGrants(tx, allocationId);
       await tx.projectMember.updateMany({
         where: {
           projectId: alloc.projectId,
@@ -593,7 +597,7 @@ export async function removeProjectMember(
           entity: "ProjectMember",
           entityId: alloc.projectId,
           action: "REMOVE_MEMBER",
-          oldValue: { employeeId: alloc.employeeId },
+          oldValue: { employeeId: alloc.employeeId, revokedTaskGrants },
         },
       });
     });

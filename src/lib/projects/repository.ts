@@ -67,7 +67,7 @@ export async function findProjectsWithFullRelations() {
         },
       },
       projectActivities: {
-        where: { isActive: true },
+        where: { isActive: true, isProjectWide: true },
         include: {
           task: {
             select: {

@@ -2,6 +2,7 @@
 import { loadApprovalLabels } from "../lib/timesheets/approvalPreview";
 import { findActiveProjectsLedBy } from "../lib/projects/repository";
 import { validateTaskAssignments } from "../lib/tasks/repository";
+import { employeeActivityWhere } from "../lib/tasks/grantRules";
 
 import { createSubmissionApprovals } from "../lib/timesheets/approvalService";
 import { requireActionAccess } from "../lib/auth/actionAuthorization";
@@ -834,13 +835,9 @@ export async function getTimesheetForWeek(
     // Approver labels and project tasks depend only on the visible projects: load them together.
     const [approvalLabels, projectActivities] = await Promise.all([
       loadApprovalLabels(employeeId, visibleProjectIds, header.days.map(day => day.workDate)),
-      // Active reusable tasks assigned to the visible projects
+      // Project-wide tasks on the visible projects, plus tasks granted to this employee
       prisma.projectActivity.findMany({
-        where: {
-          projectId: { in: visibleProjectIds },
-          isActive: true,
-          OR: [{ taskId: null }, { task: { isActive: true } }],
-        },
+        where: employeeActivityWhere(employeeId, visibleProjectIds),
         include: { task: { select: { billingType: true } } },
         orderBy: { name: "asc" },
       }),
@@ -1239,7 +1236,7 @@ export async function saveTimesheetDraft(formData: unknown) {
     if ([...calculatedDays.values()].some((day) => day.entryHours > day.limit)) return { success: false, error: "Logged work exceeds the hours available after time off. A half day allows half your normal daily work hours." };
 
     await prisma.$transaction(async (tx) => {
-      await validateTaskAssignments(tx, entries);
+      await validateTaskAssignments(tx, header.employeeId, entries);
       await tx.timesheetEntry.deleteMany({
         where: {
           dayId: { in: allDayIds },
@@ -1358,7 +1355,7 @@ export async function submitTimesheet(timesheetHeaderId: string) {
     if (endedError) return { success: false, error: endedError };
 
     const allEntries = header.days.flatMap(day => day.entries);
-    await validateTaskAssignments(prisma, allEntries.map(entry => ({ ...entry, hours: Number(entry.hours) })));
+    await validateTaskAssignments(prisma, header.employeeId, allEntries.map(entry => ({ ...entry, hours: Number(entry.hours) })));
     await prisma.$transaction(async tx => {
       await createSubmissionApprovals(tx, header.id);
       await tx.timesheetHeader.update({ where: { id: header.id }, data: { status: TimesheetStatus.SUBMITTED, submittedAt: new Date(), submittedHours: totalLogged } });
@@ -1518,7 +1515,7 @@ export async function suggestTimesheetEntries(formData: unknown) {
 
     const projectIds = suggestableProjects.map((p) => p.projectId);
     const activities = await prisma.projectActivity.findMany({
-      where: { projectId: { in: projectIds }, isActive: true, OR: [{ taskId: null }, { task: { isActive: true } }] },
+      where: employeeActivityWhere(header.employeeId, projectIds),
       include: { task: { select: { billingType: true } } },
       orderBy: { name: "asc" },
     });

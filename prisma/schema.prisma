@@ -511,10 +511,28 @@ model EmployeeAllocation {
   employee         User     @relation("EmployeeAllocation", fields: [employeeId], references: [id], onDelete: Restrict)
   project          Project? @relation(fields: [projectId], references: [id], onDelete: Restrict)
   reportingManager User     @relation("ReportingManagerAllocation", fields: [reportingManagerId], references: [id], onDelete: Restrict)
+  taskGrants       EmployeeAllocationTask[] @relation("EmployeeAllocationTaskGrants")
 
   @@index([employeeId])
   @@index([projectId])
   @@index([reportingManagerId])
+}
+
+/// An extra task granted to one employee on one project allocation, on top of the project's own tasks.
+model EmployeeAllocationTask {
+  id                   String   @id @default(cuid())
+  employeeAllocationId String
+  projectActivityId    String
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  employeeAllocation EmployeeAllocation @relation("EmployeeAllocationTaskGrants", fields: [employeeAllocationId], references: [id], onDelete: Cascade)
+  projectActivity    ProjectActivity    @relation("ProjectActivityEmployeeGrants", fields: [projectActivityId], references: [id], onDelete: Restrict)
+
+  @@unique([employeeAllocationId, projectActivityId])
+  @@index([employeeAllocationId])
+  @@index([projectActivityId])
 }
 
 model BillingRate {
@@ -991,12 +1009,15 @@ model ProjectActivity {
   name        String
   description String?
   isActive    Boolean     @default(true)
+  /// true: every project member sees the task. false: only employees with an active EmployeeAllocationTask grant see it.
+  isProjectWide Boolean   @default(true)
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
   project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
   task    Task?            @relation(fields: [taskId], references: [id], onDelete: Restrict)
   entries TimesheetEntry[]
+  employeeGrants EmployeeAllocationTask[] @relation("ProjectActivityEmployeeGrants")
 
   @@index([projectId])
   @@index([taskId])
