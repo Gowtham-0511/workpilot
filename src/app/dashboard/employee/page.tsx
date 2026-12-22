@@ -30,7 +30,6 @@ interface ProjectAllocation {
   projectName: string;
   projectCode: string;
   clientName: string;
-  allocationPercentage: number;
 }
 
 interface Holiday {
@@ -368,17 +367,6 @@ function ProjectRow({ project }: { project: ProjectAllocation }) {
           {project.clientName}
         </p>
       </div>
-      <div className="flex shrink-0 items-center gap-3">
-        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted sm:w-24">
-          <div
-            className="wp-grow h-full rounded-full bg-gradient-to-r from-primary to-chart-3"
-            style={{ width: `${project.allocationPercentage}%` }}
-          />
-        </div>
-        <span className="w-9 text-right font-clock text-xs font-semibold tabular-nums text-primary">
-          {project.allocationPercentage}%
-        </span>
-      </div>
     </li>
   );
 }
@@ -450,11 +438,6 @@ export default async function EmployeeDashboardPage() {
   // Only items that have a real destination + a rendered row are counted, so the
   // badge never claims work the page can't actually surface.
   const totalPending = data.pendingTimesheets + data.pendingLeaves;
-
-  const totalAllocation = data.projectAllocations.reduce(
-    (sum, p) => sum + p.allocationPercentage,
-    0
-  );
 
   return (
     <div className="space-y-7">
@@ -618,26 +601,11 @@ export default async function EmployeeDashboardPage() {
             </Link>
           </div>
           {data.projectAllocations.length > 0 ? (
-            <>
-              <ul className="divide-y divide-border">
-                {data.projectAllocations.map((project) => (
-                  <ProjectRow key={project.id} project={project} />
-                ))}
-              </ul>
-              <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
-                <span className="font-clock text-[0.56rem] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                  Total allocation
-                </span>
-                <span
-                  className={cn(
-                    "font-clock text-sm font-semibold tabular-nums",
-                    totalAllocation > 100 ? "text-warning" : "text-foreground"
-                  )}
-                >
-                  {totalAllocation}%
-                </span>
-              </div>
-            </>
+            <ul className="divide-y divide-border">
+              {data.projectAllocations.map((project) => (
+                <ProjectRow key={project.id} project={project} />
+              ))}
+            </ul>
           ) : data.isBench ? (
             <div className="flex flex-col items-center py-9 text-center">
               <span className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-warning/12 text-warning ring-1 ring-inset ring-warning/15">
@@ -736,7 +704,7 @@ export default async function EmployeeDashboardPage() {
             href="/dashboard/employee/projects"
             icon={FolderKanban}
             label="Projects & Allocations"
-            hint="Roles & capacity split"
+            hint="Roles & approvers"
           />
           <QuickAction
             href="/dashboard/employee/expenses"

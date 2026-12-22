@@ -7,13 +7,11 @@ import {
   Building2,
   Calendar,
   Users,
-  Percent,
   FileClock,
   ArrowRight,
   FolderKanban,
   UserPlus,
   BarChart3,
-  TrendingUp,
   Clock,
   CheckCircle2,
   Search,
@@ -73,11 +71,6 @@ export default async function DMProjectsPage() {
   const activeCount = projects.filter((p) => p.status === "ACTIVE").length;
   const totalTeam = projects.reduce((sum, p) => sum + p.teamSize, 0);
   const totalPending = projects.reduce((sum, p) => sum + p.pendingTimesheets, 0);
-  const avgOverallAllocation =
-    projects.length > 0
-      ? Math.round(projects.reduce((sum, p) => sum + p.avgAllocation, 0) / projects.length)
-      : 0;
-
   const now = new Date();
   const dateLine = now
     .toLocaleDateString("en-US", {
@@ -102,13 +95,6 @@ export default async function DMProjectsPage() {
       hint: "Across all accounts",
       icon: Users,
       variant: "default",
-    },
-    {
-      label: "Avg Staffing Depth",
-      value: `${avgOverallAllocation}%`,
-      hint: "Target capacity 80%+",
-      icon: TrendingUp,
-      variant: avgOverallAllocation >= 80 ? "success" : "default",
     },
     {
       label: "Pending Approvals",
@@ -139,7 +125,7 @@ export default async function DMProjectsPage() {
             My Projects
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            Manage assigned delivery engagements, track staffing depth, and oversee project timesheet queues.
+            Manage assigned delivery engagements and oversee project timesheet queues.
           </p>
         </div>
 
@@ -158,7 +144,7 @@ export default async function DMProjectsPage() {
       {/* Summary KPI Strip */}
       {projects.length > 0 && (
         <section
-          className="wp-rise grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          className="wp-rise grid grid-cols-1 gap-4 sm:grid-cols-3"
           style={{ animationDelay: "100ms" }}
         >
           {summary.map((s) => {
@@ -287,22 +273,6 @@ export default async function DMProjectsPage() {
                       <span className={cn("size-1.5 rounded-full", s.dot)} />
                       {proj.status}
                     </span>
-                  </div>
-
-                  {/* Allocation progress strip */}
-                  <div className="mt-5 space-y-1.5">
-                    <div className="flex items-center justify-between font-clock text-[0.58rem] font-semibold uppercase tracking-[0.14em]">
-                      <span className="text-muted-foreground">Capacity / Allocation</span>
-                      <span className="text-primary tabular-nums font-bold">
-                        {proj.avgAllocation}%
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted ring-1 ring-inset ring-border/40">
-                      <div
-                        className="wp-grow h-full rounded-full bg-gradient-to-r from-primary to-chart-3"
-                        style={{ width: `${Math.min(proj.avgAllocation, 100)}%` }}
-                      />
-                    </div>
                   </div>
 
                   {/* Metadata spec grid */}

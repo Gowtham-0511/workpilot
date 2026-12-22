@@ -136,12 +136,6 @@ export default async function DMProjectDetailsPage({
     },
   ];
 
-  const totalAllocPercent = team.reduce(
-    (sum, m) => sum + Number(m.allocationPercentage || 0),
-    0
-  );
-  const avgAlloc = team.length > 0 ? Math.round(totalAllocPercent / team.length) : 0;
-
   return (
     <div className="space-y-7">
       {/* Back Navigation & Breadcrumb */}
@@ -376,21 +370,8 @@ export default async function DMProjectDetailsPage({
               {/* Staffing Depth Quick Card */}
               <section className="rounded-3xl border border-border bg-card p-6 shadow-sm">
                 <div className="flex items-center justify-between font-clock text-[0.62rem] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                  <span>Current Staffing Depth</span>
+                  <span>Current Team</span>
                   <span className="text-primary font-bold">{team.length} Members</span>
-                </div>
-
-                <div className="mt-3 space-y-1.5">
-                  <div className="flex justify-between font-clock text-xs">
-                    <span className="text-muted-foreground">Average Allocation</span>
-                    <span className="font-bold text-foreground">{avgAlloc}%</span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="wp-grow h-full rounded-full bg-gradient-to-r from-primary to-chart-3"
-                      style={{ width: `${Math.min(avgAlloc, 100)}%` }}
-                    />
-                  </div>
                 </div>
 
                 <Link
@@ -414,7 +395,7 @@ export default async function DMProjectDetailsPage({
                   Allocated Team Roster
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  Resources assigned to this delivery account and their active capacity percentages.
+                  Resources assigned to this delivery account.
                 </p>
               </div>
               <span className="font-clock text-xs font-semibold text-primary">
@@ -453,28 +434,6 @@ export default async function DMProjectDetailsPage({
                         <span className="block truncate text-[0.7rem] text-muted-foreground">
                           {member.department}
                         </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-4 border-t border-border/80 pt-3">
-                      <div className="flex items-center justify-between font-clock text-[0.62rem] font-semibold uppercase tracking-wider">
-                        <span className="text-muted-foreground">Capacity</span>
-                        <span
-                          className={cn(
-                            "tabular-nums font-bold",
-                            member.allocationPercentage > 100
-                              ? "text-warning"
-                              : "text-foreground"
-                          )}
-                        >
-                          {member.allocationPercentage}%
-                        </span>
-                      </div>
-                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full bg-primary"
-                          style={{ width: `${Math.min(member.allocationPercentage, 100)}%` }}
-                        />
                       </div>
                     </div>
                   </div>

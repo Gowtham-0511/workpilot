@@ -12,12 +12,10 @@ import {
 } from "../lib/workflows/rules";
 import {
   addProjectMember,
-  setMemberAllocation,
   setMemberEndDate,
   removeProjectMember,
   type FinanceProjectRow,
 } from "../actions/finance-project-allocations";
-import { type FinanceEmployeeAllocations } from "../actions/finance-allocations";
 import {
   AlertCircle,
   CheckCircle2,
@@ -63,7 +61,8 @@ interface Props {
   project: FinanceProjectRow;
   users: UserOption[];
   projectRoles: ProjectRoleOption[];
-  employeesMap?: Record<string, FinanceEmployeeAllocations>;
+  /** Projects each employee is currently on, by employee ID. */
+  projectCounts?: Record<string, number>;
   /**
    * Render inside an expanded table row: no card frame and no project title
    * row (the table row already shows code, client, name and totals).
@@ -123,50 +122,16 @@ function describeWorkflowFull(
   return lines.join("\n");
 }
 
-function AllocationGauge({
-  currentPct,
-  otherPct,
-}: {
-  currentPct: number;
-  otherPct: number;
-}) {
-  const totalPct = Math.round((otherPct + currentPct) * 100) / 100;
-  const isOverAllocated = totalPct > 100;
-  return (
-    <div className="w-40">
-      <div className="mb-1 flex justify-between font-mono text-[10px] text-muted-foreground">
-        <span>This {currentPct}%</span>
-        <span>Other {otherPct}%</span>
-      </div>
-      <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
-        <div
-          className={`h-full transition-all duration-300 ${isOverAllocated ? "bg-destructive" : "bg-primary"}`}
-          style={{ width: `${Math.min(100, Math.max(0, currentPct))}%` }}
-        />
-        <div
-          className="h-full bg-muted-foreground/35 transition-all duration-300"
-          style={{
-            width: `${Math.max(0, Math.min(100 - Math.max(0, currentPct), otherPct))}%`,
-          }}
-        />
-      </div>
-      <div
-        className={`mt-1 font-mono text-[10px] font-semibold ${
-          isOverAllocated ? "text-destructive" : "text-muted-foreground"
-        }`}
-      >
-        Total {totalPct}%
-        {isOverAllocated && " · Over-allocated"}
-      </div>
-    </div>
-  );
+function projectCountHint(count: number): string {
+  if (count === 0) return "no current project";
+  return count === 1 ? "on 1 project" : `on ${count} projects`;
 }
 
 export default function ProjectAllocationCard({
   project,
   users,
   projectRoles,
-  employeesMap = {},
+  projectCounts = {},
   embedded = false,
 }: Props) {
   const router = useRouter();
@@ -187,7 +152,6 @@ export default function ProjectAllocationCard({
   const [memberToRemove, setMemberToRemove] = useState<{
     allocationId: string;
     name: string;
-    percentage: number;
   } | null>(null);
   const [taskGrantMember, setTaskGrantMember] = useState<{ allocationId: string; name: string } | null>(null);
 
@@ -199,10 +163,8 @@ export default function ProjectAllocationCard({
     projectRoleId: projectRoles[0]?.id ?? "",
     startDate: todayStr,
     endDate: "",
-    allocationPercentage: 100,
   });
 
-  const [pctEdits, setPctEdits] = useState<Record<string, number>>({});
   // Unsaved end-date edits per allocation ("" means clear the end date).
   const [endEdits, setEndEdits] = useState<Record<string, string>>({});
   // The approver is set on the Projects page; allocation needs one first.
@@ -260,26 +222,6 @@ export default function ProjectAllocationCard({
     handleSaveEndDate(allocationId, value);
   }
 
-  function handleSetAllocation(allocationId: string) {
-    const pct = pctEdits[allocationId];
-    if (pct === undefined) return;
-    run(`pct-${allocationId}`, async () => {
-      const res = await setMemberAllocation({
-        allocationId,
-        allocationPercentage: pct,
-      });
-      if (res.success) {
-        setMsg({ type: "success", text: "Allocation updated." });
-        setPctEdits((prev) => {
-          const next = { ...prev };
-          delete next[allocationId];
-          return next;
-        });
-      }
-      return res;
-    });
-  }
-
   function handleRemoveMember(allocationId: string, name: string) {
     run(`rm-${allocationId}`, async () => {
       const res = await removeProjectMember({ allocationId });
@@ -299,7 +241,6 @@ export default function ProjectAllocationCard({
         projectRoleId: addForm.projectRoleId,
         startDate: addForm.startDate,
         endDate: addForm.endDate || null,
-        allocationPercentage: addForm.allocationPercentage,
       });
       if (res.success) {
         setMsg({ type: "success", text: "Member allocated to project successfully." });
@@ -309,51 +250,17 @@ export default function ProjectAllocationCard({
           projectRoleId: projectRoles[0]?.id ?? "",
           startDate: todayStr,
           endDate: "",
-          allocationPercentage: 100,
         });
       }
       return res;
     });
   }
 
-  // When selecting an employee, dynamically adjust suggested allocation %
-  function handleSelectEmployee(userId: string) {
-    if (!userId) {
-      setAddForm((f) => ({ ...f, userId: "", allocationPercentage: 100 }));
-      return;
-    }
-
-    const empData = employeesMap[userId];
-    const currentAllocated = empData?.total ?? 0;
-    const remainingBench = Math.max(0, 100 - currentAllocated);
-
-    let defaultPct = 100;
-    if (currentAllocated === 0) {
-      defaultPct = 100;
-    } else if (remainingBench > 0) {
-      defaultPct = remainingBench;
-    } else {
-      defaultPct = 50;
-    }
-
-    setAddForm((f) => ({
-      ...f,
-      userId,
-      allocationPercentage: defaultPct,
-    }));
-  }
-
-  const selectedEmpData = addForm.userId ? employeesMap[addForm.userId] : null;
-  const selectedEmpAllocated = selectedEmpData?.total ?? 0;
-  const selectedEmpBench = Math.max(0, 100 - selectedEmpAllocated);
-
   const addFormValid =
     addForm.userId !== "" &&
     addForm.projectRoleId !== "" &&
     addForm.startDate !== "" &&
-    (addForm.endDate === "" || addForm.endDate >= addForm.startDate) &&
-    addForm.allocationPercentage > 0 &&
-    addForm.allocationPercentage <= 100;
+    (addForm.endDate === "" || addForm.endDate >= addForm.startDate);
 
   // Filter out existing project members and the DM from options
   const existingMemberIds = new Set(project.members.map((m) => m.userId));
@@ -462,15 +369,6 @@ export default function ProjectAllocationCard({
                 </p>
                 <p className="font-mono text-sm font-bold text-foreground">
                   {project.members.length} {project.members.length === 1 ? "Person" : "People"}
-                </p>
-              </div>
-              <div className="h-6 w-px bg-border" />
-              <div className="text-right">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                  Total Staffed %
-                </p>
-                <p className="font-mono text-sm font-bold text-primary">
-                  {project.totalAllocated}%
                 </p>
               </div>
             </div>
@@ -589,14 +487,12 @@ export default function ProjectAllocationCard({
 
             <div className="overflow-hidden rounded-xl border border-border bg-card">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1060px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[860px] border-collapse text-left text-xs">
                   <thead className="bg-muted/90 font-mono">
                     <tr className="border-b border-border text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                       <th className="py-2.5 px-3">Member</th>
                       <th className="py-2.5 px-3">Role</th>
                       <th className="py-2.5 px-3">Approval workflow</th>
-                      <th className="py-2.5 px-3">Allocation gauge</th>
-                      <th className="py-2.5 px-3 text-right">Project %</th>
                       <th className="py-2.5 px-3">Start Date</th>
                       <th className="py-2.5 px-3">End Date</th>
                       <th className="py-2.5 px-3 text-right">Action</th>
@@ -606,7 +502,7 @@ export default function ProjectAllocationCard({
                     {project.members.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={8}
+                          colSpan={6}
                           className="py-5 px-3 text-center text-xs text-muted-foreground"
                         >
                           No team members assigned yet. Add a team member in the row below.
@@ -615,7 +511,7 @@ export default function ProjectAllocationCard({
                     ) : filteredMembers.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={8}
+                          colSpan={6}
                           className="py-5 px-3 text-center text-xs text-muted-foreground"
                         >
                           No members match &quot;{memberSearch}&quot;.
@@ -623,23 +519,8 @@ export default function ProjectAllocationCard({
                       </tr>
                     ) : (
                       paginatedMembers.map((m) => {
-                        const currentPct =
-                          pctEdits[m.allocationId ?? ""] ?? m.allocationPercentage;
-                        const hasEdit =
-                          m.allocationId !== null &&
-                          pctEdits[m.allocationId] !== undefined;
-                        const busyPct =
-                          isPending && pendingKey === `pct-${m.allocationId}`;
                         const busyWf =
                           isPending && pendingKey === `workflow-${m.allocationId}`;
-
-                        const empDetail = employeesMap[m.userId];
-                        const totalAcrossAll =
-                          empDetail?.total ?? m.allocationPercentage;
-                        const otherPct = Math.max(
-                          0,
-                          totalAcrossAll - m.allocationPercentage
-                        );
 
                         const memberWf = workflowOptions.find(
                           (w) => w.id === m.approvalWorkflowId
@@ -716,49 +597,6 @@ export default function ProjectAllocationCard({
                                   —
                                 </span>
                               )}
-                            </td>
-
-                            <td className="py-2.5 px-3">
-                              <AllocationGauge
-                                currentPct={currentPct}
-                                otherPct={otherPct}
-                              />
-                            </td>
-
-                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center justify-end gap-1">
-                                <input
-                                  type="number"
-                                  aria-label={`Project allocation percentage for ${m.name}`}
-                                  min={1}
-                                  max={100}
-                                  step={1}
-                                  value={currentPct}
-                                  disabled={
-                                    !hasDm || isPending || m.allocationId === null
-                                  }
-                                  onChange={(e) => {
-                                    const aid = m.allocationId;
-                                    if (!aid) return;
-                                    setPctEdits((prev) => ({
-                                      ...prev,
-                                      [aid]: Number(e.target.value),
-                                    }));
-                                  }}
-                                  onBlur={() => {
-                                    if (hasEdit && m.allocationId !== null) {
-                                      handleSetAllocation(m.allocationId);
-                                    }
-                                  }}
-                                  className="w-16 rounded-lg border border-border bg-background px-2 py-1 text-right text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
-                                />
-                                <span className="font-semibold text-muted-foreground">
-                                  %
-                                </span>
-                                {busyPct && (
-                                  <Loader2 className="size-3.5 animate-spin text-primary" />
-                                )}
-                              </div>
                             </td>
 
                             <td className="py-2.5 px-3 font-mono text-[11px] text-foreground whitespace-nowrap">
@@ -853,7 +691,6 @@ export default function ProjectAllocationCard({
                                     setMemberToRemove({
                                       allocationId: m.allocationId!,
                                       name: m.name,
-                                      percentage: m.allocationPercentage,
                                     })
                                   }
                                   disabled={!hasDm || isPending}
@@ -877,26 +714,17 @@ export default function ProjectAllocationCard({
                           aria-label={`Add employee to ${project.name}`}
                           value={addForm.userId}
                           disabled={!hasDm || isPending}
-                          onChange={(e) => handleSelectEmployee(e.target.value)}
+                          onChange={(e) =>
+                            setAddForm((f) => ({ ...f, userId: e.target.value }))
+                          }
                           className="h-8 w-full min-w-[165px] rounded-lg border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
                         >
                           <option value="">+ Select employee…</option>
-                          {availableUsers.map((u) => {
-                            const emp = employeesMap[u.id];
-                            const allocated = emp?.total ?? 0;
-                            const benchFree = Math.max(0, 100 - allocated);
-                            const hint =
-                              allocated === 0
-                                ? "Free"
-                                : benchFree > 0
-                                  ? `${benchFree}% free`
-                                  : "100% allocated";
-                            return (
-                              <option key={u.id} value={u.id}>
-                                {u.displayName} ({hint})
-                              </option>
-                            );
-                          })}
+                          {availableUsers.map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.displayName} ({projectCountHint(projectCounts[u.id] ?? 0)})
+                            </option>
+                          ))}
                         </select>
                       </td>
 
@@ -950,75 +778,6 @@ export default function ProjectAllocationCard({
                             </option>
                           ))}
                         </select>
-                      </td>
-
-                      <td className="py-2.5 px-3">
-                        {addForm.userId ? (
-                          <AllocationGauge
-                            currentPct={addForm.allocationPercentage}
-                            otherPct={selectedEmpAllocated}
-                          />
-                        ) : (
-                          <span className="text-[11px] text-muted-foreground">
-                            {selectedEmpBench === 100
-                              ? "Select employee"
-                              : `${selectedEmpBench}% available`}
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="py-2.5 px-3">
-                        <div className="flex items-center justify-end gap-1">
-                          <input
-                            type="number"
-                            aria-label="New member allocation percentage"
-                            min={1}
-                            max={100}
-                            step={1}
-                            value={addForm.allocationPercentage}
-                            disabled={!hasDm || isPending}
-                            onChange={(e) =>
-                              setAddForm((f) => ({
-                                ...f,
-                                allocationPercentage: Number(e.target.value),
-                              }))
-                            }
-                            className="h-8 w-16 rounded-lg border border-border bg-background px-2 text-right text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary/40 disabled:opacity-50"
-                          />
-                          <span className="text-xs font-semibold text-muted-foreground">
-                            %
-                          </span>
-                          <div
-                            role="group"
-                            aria-label="Allocation presets"
-                            className="inline-flex items-center gap-1 rounded-md border border-border bg-background p-0.5"
-                          >
-                            {([100, 50] as const).map((presetPct) => {
-                              const isSelected =
-                                addForm.allocationPercentage === presetPct;
-                              return (
-                                <Button
-                                  key={presetPct}
-                                  type="button"
-                                  size="xs"
-                                  variant={isSelected ? "default" : "outline"}
-                                  aria-pressed={isSelected}
-                                  disabled={!hasDm || isPending}
-                                  onClick={() =>
-                                    setAddForm((f) => ({
-                                      ...f,
-                                      allocationPercentage: presetPct,
-                                    }))
-                                  }
-                                  title={`${presetPct}% allocation`}
-                                  className="cursor-pointer font-semibold"
-                                >
-                                  {presetPct}%
-                                </Button>
-                              );
-                            })}
-                          </div>
-                        </div>
                       </td>
 
                       <td className="py-2.5 px-3">
@@ -1163,7 +922,7 @@ export default function ProjectAllocationCard({
             <div className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-destructive space-y-1">
               <p className="font-semibold flex items-center gap-1.5">
                 <AlertTriangle className="size-4 shrink-0" />
-                <span>Allocation Impact ({memberToRemove?.percentage}%)</span>
+                <span>Allocation Impact</span>
               </p>
               <p className="text-[11px] leading-relaxed">
                 This employee will be unassigned from this project. Previously submitted and approved timesheets are preserved in history.

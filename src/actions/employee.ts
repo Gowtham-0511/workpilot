@@ -198,7 +198,6 @@ export async function getEmployeeDashboard(employeeId: string) {
         projectName: a.project!.name,
         projectCode: a.project!.projectCode,
         clientName: a.project!.client.name,
-        allocationPercentage: Number(a.allocationPercentage),
       }));
 
     const isBench = allocations.some(
@@ -243,8 +242,8 @@ export async function getEmployeeProjects(employeeId: string) {
     const authorizedUser = await requireActionAccess("employee");
     if (employeeId !== authorizedUser.id) throw new Error("Forbidden");
 
-    // Memberships, led projects and allocations are independent: load them together.
-    const [memberships, ledProjects, allocations] = await Promise.all([
+    // Memberships and led projects are independent: load them together.
+    const [memberships, ledProjects] = await Promise.all([
       prisma.projectMember.findMany({
         where: {
           userId: employeeId,
@@ -261,20 +260,7 @@ export async function getEmployeeProjects(employeeId: string) {
         },
       }),
       findActiveProjectsLedBy(employeeId),
-      prisma.employeeAllocation.findMany({
-        where: {
-          employeeId,
-          isActive: true,
-          allocationStatus: AllocationStatus.PROJECT,
-        },
-      }),
     ]);
-
-    const allocationMap = new Map(
-      allocations
-        .filter((a) => a.projectId)
-        .map((a) => [a.projectId!, Number(a.allocationPercentage)])
-    );
 
     const approvalLabels = await loadApprovalLabels(employeeId,
       [...new Set([...memberships.map(m => m.project.id), ...ledProjects.map(p => p.id)])],
@@ -291,7 +277,6 @@ export async function getEmployeeProjects(employeeId: string) {
         clientName: p.client.name,
         reportingManagerName: approvalLabels.get(p.id) ?? "Unassigned",
         role: p.projectManagerId === employeeId ? "Project Manager" : "Delivery Manager",
-        allocationPercentage: allocationMap.get(p.id) || 0,
         status: p.status,
         startDate: p.startDate.toISOString(),
         endDate: p.endDate?.toISOString() || null,
@@ -306,7 +291,6 @@ export async function getEmployeeProjects(employeeId: string) {
         clientName: m.project.client.name,
         reportingManagerName: approvalLabels.get(m.project.id) ?? "Unassigned",
         role: m.project.projectManagerId === employeeId ? "Project Manager" : m.projectRole.name,
-        allocationPercentage: allocationMap.get(m.project.id) || 0,
         status: m.project.status,
         startDate: m.project.startDate.toISOString(),
         endDate: m.project.endDate?.toISOString() || null,
@@ -339,7 +323,7 @@ export async function getEmployeeAllocations(employeeId: string) {
         project: true,
         reportingManager: true,
       },
-      orderBy: { allocationPercentage: "desc" },
+      orderBy: { startDate: "desc" },
     });
 
     // Legacy/self-managed allocations may store the employee as their own
@@ -370,18 +354,12 @@ export async function getEmployeeAllocations(employeeId: string) {
         a.reportingManagerId === employeeId && fallbackManagerName
           ? fallbackManagerName
           : a.reportingManager.displayName,
-      allocationPercentage: Number(a.allocationPercentage),
       allocationStatus: a.allocationStatus,
       startDate: a.startDate.toISOString(),
       endDate: a.endDate?.toISOString() || null,
     }));
 
-    const totalAllocation = data.reduce(
-      (sum, a) => sum + a.allocationPercentage,
-      0
-    );
-
-    return { success: true, data: { allocations: data, totalAllocation } };
+    return { success: true, data: { allocations: data } };
   } catch (error) {
     console.error("getEmployeeAllocations error:", error);
     return { success: false, error: "Failed to load allocations" };
@@ -1486,7 +1464,6 @@ export async function suggestTimesheetEntries(formData: unknown) {
       .map((a) => ({
         projectId: a.project!.id,
         projectName: a.project!.name,
-        weight: Number(a.allocationPercentage) || 0,
       }));
 
     const isBenchAllocated = allocations.some(
@@ -1501,7 +1478,6 @@ export async function suggestTimesheetEntries(formData: unknown) {
         suggestableProjects.push({
           projectId: benchProject.id,
           projectName: benchProject.name,
-          weight: 100,
         });
       }
     }
@@ -1584,7 +1560,8 @@ export async function suggestTimesheetEntries(formData: unknown) {
         continue;
       }
 
-      const availableDailyHours = distributeDailyHours(Number(day.expectedHours), openProjects.map((project) => project.weight));
+      // Split the day evenly across the employee's projects.
+      const availableDailyHours = distributeDailyHours(Number(day.expectedHours), openProjects.map(() => 1));
       const entries: SuggestedTimesheetEntry[] = [];
       openProjects.forEach((project, idx) => {
         const hours = availableDailyHours[idx];

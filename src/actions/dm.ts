@@ -58,8 +58,7 @@ export async function getDMDashboardData(dmId: string) {
 
     const projectIds = projects.map(p => p.id);
 
-    // 2. Team Size and utilization share one allocation query
-    // (unique active team members excluding the DM themselves).
+    // 2. Team Size (unique active team members excluding the DM themselves).
     const activeAllocations = await prisma.employeeAllocation.findMany({
       where: {
         projectId: { in: projectIds },
@@ -68,7 +67,6 @@ export async function getDMDashboardData(dmId: string) {
       },
       select: {
         employeeId: true,
-        allocationPercentage: true,
       },
     });
     // Exclude the DM themselves from their own approval/reminder queue to avoid self-approval
@@ -126,11 +124,7 @@ export async function getDMDashboardData(dmId: string) {
     ]);
     const overdueTimesheetsCount = overdueRes.success && overdueRes.data ? overdueRes.data.length : 0;
 
-    // 6. Utilization %: average allocation of all members across the DM's projects
-    const totalAllocPercent = activeAllocations.reduce((sum, item) => sum + Number(item.allocationPercentage || 0), 0);
-    const avgUtilization = activeAllocations.length > 0 ? Math.round(totalAllocPercent / activeAllocations.length) : 0;
-
-    // 7. Project Status Overview list
+    // 6. Project Status Overview list
     const projectStatusOverview = projects.map(p => ({
       id: p.id,
       name: p.name,
@@ -147,7 +141,6 @@ export async function getDMDashboardData(dmId: string) {
         overdueTimesheets: overdueTimesheetsCount,
         pendingResourceRequests: pendingRequestsCount,
         employeesReleasing: employeesReleasingCount,
-        utilizationPercentage: avgUtilization,
         projectStatusOverview,
       },
     };
@@ -198,10 +191,6 @@ export async function getDMProjects(dmId: string) {
           new Set(project.allocations.map((a) => a.employeeId).filter((id) => id !== dmId))
         );
         
-        // Sum of allocations
-        const totalAlloc = project.allocations.reduce((sum, a) => sum + Number(a.allocationPercentage || 0), 0);
-        const avgAllocation = project.allocations.length > 0 ? Math.round(totalAlloc / project.allocations.length) : 0;
-
         // Pending timesheets that actually have entries for THIS specific project (excluding DM themselves)
         const pendingTimesheets = await prisma.timesheetHeader.count({
           where: {
@@ -235,7 +224,6 @@ export async function getDMProjects(dmId: string) {
           endDate: project.endDate,
           status: project.status,
           teamSize: uniqueEmps.length,
-          avgAllocation,
           pendingTimesheets,
           overdueTimesheets,
         };
@@ -320,7 +308,6 @@ export async function getDMProjectTeam(projectId: string) {
       name: `${a.employee.firstName} ${a.employee.lastName}`,
       designation: a.employee.designation?.name || "Employee",
       department: a.employee.department?.name || "N/A",
-      allocationPercentage: Number(a.allocationPercentage),
       startDate: a.startDate,
       endDate: a.endDate,
     }));
@@ -460,7 +447,7 @@ export async function getDMOverdueTimesheets(dmId: string, projectIdFilter?: str
     );
     const employeeAllocationsMap = new Map<
       string,
-      { projects: string[]; allocationPercentage: number; employee: any }
+      { projects: string[]; employee: any }
     >();
 
     allocations.forEach((a) => {
@@ -469,14 +456,12 @@ export async function getDMOverdueTimesheets(dmId: string, projectIdFilter?: str
       if (!existing) {
         employeeAllocationsMap.set(a.employeeId, {
           projects: [projName],
-          allocationPercentage: Number(a.allocationPercentage),
           employee: a.employee,
         });
       } else {
         if (!existing.projects.includes(projName)) {
           existing.projects.push(projName);
         }
-        existing.allocationPercentage += Number(a.allocationPercentage);
       }
     });
 

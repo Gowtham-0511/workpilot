@@ -22,7 +22,6 @@ export async function findProjectsWithAllocations() {
         select: {
           id: true,
           employeeId: true,
-          allocationPercentage: true,
           approvalWorkflowId: true,
           startDate: true,
           endDate: true,
@@ -32,35 +31,6 @@ export async function findProjectsWithAllocations() {
     },
     orderBy: { projectCode: "asc" },
   });
-}
-
-export async function findEmployeesWithAllocations() {
-  const [allocations, allUsers] = await Promise.all([
-    prisma.employeeAllocation.findMany({
-      where: { isActive: true },
-      include: {
-        project: { select: { id: true, name: true, projectCode: true } },
-        employee: {
-          select: { firstName: true, lastName: true, employeeCode: true, displayName: true },
-        },
-      },
-      orderBy: { allocationPercentage: "desc" },
-    }),
-    prisma.user.findMany({
-      where: { isActive: true },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        employeeCode: true,
-        displayName: true,
-        country: { select: { code: true, name: true } },
-      },
-      orderBy: { displayName: "asc" },
-    }),
-  ]);
-
-  return { allocations, allUsers };
 }
 
 export async function findAssignableUsers() {

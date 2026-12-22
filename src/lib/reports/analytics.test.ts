@@ -6,7 +6,7 @@ import type { DeliveryReport, ReportEntry } from "./types";
 const entry: ReportEntry = { id: "e1", employeeId: "u1", employeeName: "Test employee", projectId: "p1", project: "Project", activity: "Delivery", hours: 8, date: "2026-10-20T00:00:00Z", billingType: "BILLABLE", status: "PENDING", timesheetStatus: "DRAFT" };
 const report: DeliveryReport = {
   generatedAt: "2026-11-02T12:00:00Z", projects: [{ id: "p1", name: "Project" }, { id: "p2", name: "Other project" }],
-  allocationsReport: [{ id: "a1", employeeId: "u1", employeeName: "Test employee", projectId: "p1", project: "Project", role: "Engineer", allocationPercentage: 50, startDate: "2026-09-01T00:00:00Z", endDate: "2026-11-15T00:00:00Z" }],
+  allocationsReport: [{ id: "a1", employeeId: "u1", employeeName: "Test employee", projectId: "p1", project: "Project", role: "Engineer", startDate: "2026-09-01T00:00:00Z", endDate: "2026-11-15T00:00:00Z" }],
   weeklyTimesheetSummary: [entry, { ...entry, id: "e2", hours: 4, status: "APPROVED", timesheetStatus: "SUBMITTED" }, { ...entry, id: "e3", hours: 2, billingType: "NON_BILLABLE", timesheetStatus: "SUBMITTED" }, { ...entry, id: "e4", hours: 6, projectId: "p2", date: "2026-09-01T00:00:00Z" }],
 };
 

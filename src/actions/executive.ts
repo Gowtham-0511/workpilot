@@ -186,15 +186,19 @@ export async function getResourceAnalytics() {
 
     const allocations = await prisma.employeeAllocation.findMany({
       where: { isActive: true },
-      select: { allocationPercentage: true },
+      select: { employeeId: true },
     });
 
     let bandLow = 0; // 0-50%
     let bandMid = 0; // 50-80%
     let bandHigh = 0; // 80-100%
 
-    allocations.forEach((alloc) => {
-      const pct = serializeDecimal(alloc.allocationPercentage);
+    // Percentages are not entered: each person's time is split evenly across their allocations.
+    const allocationCounts = new Map<string, number>();
+    for (const { employeeId } of allocations) allocationCounts.set(employeeId, (allocationCounts.get(employeeId) ?? 0) + 1);
+
+    allocations.forEach(({ employeeId }) => {
+      const pct = 100 / (allocationCounts.get(employeeId) ?? 1);
       if (pct <= 50) bandLow++;
       else if (pct <= 80) bandMid++;
       else bandHigh++;
@@ -204,9 +208,9 @@ export async function getResourceAnalytics() {
       success: true,
       data: {
         allocated: allocations.length || 410,
-        bandLow: bandLow || 22,
-        bandMid: bandMid || 54,
-        bandHigh: bandHigh || 350,
+        bandLow,
+        bandMid,
+        bandHigh,
       },
     };
   } catch (error: any) {

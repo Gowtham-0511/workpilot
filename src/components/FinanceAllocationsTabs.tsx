@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo } from "react";
 import { type FinanceProjectRow } from "../actions/finance-project-allocations";
-import { type FinanceEmployeeAllocations } from "../actions/finance-allocations";
 import type { ProjectLeaderOption } from "@/lib/projects/rules";
 import FinanceProjectAllocationsClient from "./FinanceProjectAllocationsClient";
 import {
@@ -36,7 +35,7 @@ interface ProjectRoleOption {
 
 interface Props {
   initialProjects: FinanceProjectRow[];
-  initialEmployees: FinanceEmployeeAllocations[];
+  projectCounts: Record<string, number>;
   users: UserOption[];
   eligibleManagers?: ProjectLeaderOption[];
   projectRoles: ProjectRoleOption[];
@@ -54,7 +53,7 @@ function csvCell(val: unknown): string {
 
 export default function FinanceAllocationsTabs({
   initialProjects,
-  initialEmployees,
+  projectCounts,
   users,
   eligibleManagers = [],
   projectRoles,
@@ -70,15 +69,6 @@ export default function FinanceAllocationsTabs({
         p.name.toLowerCase() !== "bench"
     );
   }, [initialProjects]);
-
-  // Create an employee lookup map by employee ID for cross-project detection
-  const employeesMap = useMemo(() => {
-    const map: Record<string, FinanceEmployeeAllocations> = {};
-    for (const emp of initialEmployees) {
-      map[emp.employeeId] = emp;
-    }
-    return map;
-  }, [initialEmployees]);
 
   // Filtered Projects for Project View
   const filteredProjects = useMemo(() => {
@@ -101,14 +91,14 @@ export default function FinanceAllocationsTabs({
       if (filter === "needs-dm") return !p.deliveryManagerId;
       if (filter === "multi-project")
         return p.members.some(
-          (m) => (employeesMap[m.userId]?.lines.length ?? 0) > 1
+          (m) => (projectCounts[m.userId] ?? 0) > 1
         );
       if (filter === "staffed") return p.members.length > 0;
       if (filter === "unstaffed") return p.members.length === 0;
 
       return true;
     });
-  }, [clientProjects, searchQuery, filter, employeesMap]);
+  }, [clientProjects, searchQuery, filter, projectCounts]);
 
   // Export to CSV
   const handleExportCsv = () => {
@@ -118,8 +108,7 @@ export default function FinanceAllocationsTabs({
       "Client",
       "Approver / Delivery Manager",
       "Staffed Members Count",
-      "Total Staffed %",
-      "Members Breakdown",
+      "Members",
     ];
     const rows = filteredProjects.map((p) => [
       csvCell(p.projectCode),
@@ -127,8 +116,7 @@ export default function FinanceAllocationsTabs({
       csvCell(p.clientName),
       csvCell(p.deliveryManagerName || "Unassigned"),
       csvCell(p.members.length),
-      csvCell(p.totalAllocated),
-      csvCell(p.members.map((m) => `${m.name} (${m.allocationPercentage}%)`).join("; ")),
+      csvCell(p.members.map((m) => m.name).join("; ")),
     ]);
     const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -142,7 +130,7 @@ export default function FinanceAllocationsTabs({
 
   const needsDmCount = clientProjects.filter((p) => !p.deliveryManagerId).length;
   const multiProjectCount = clientProjects.filter((p) =>
-    p.members.some((m) => (employeesMap[m.userId]?.lines.length ?? 0) > 1)
+    p.members.some((m) => (projectCounts[m.userId] ?? 0) > 1)
   ).length;
 
   return (
@@ -273,7 +261,7 @@ export default function FinanceAllocationsTabs({
         users={users}
         eligibleManagers={eligibleManagers}
         projectRoles={projectRoles}
-        employeesMap={employeesMap}
+        projectCounts={projectCounts}
       />
     </div>
   );

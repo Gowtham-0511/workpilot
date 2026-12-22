@@ -7,7 +7,6 @@ import {
   assignProjectDeliveryManager,
   type FinanceProjectRow,
 } from "../actions/finance-project-allocations";
-import { type FinanceEmployeeAllocations } from "../actions/finance-allocations";
 import {
   EMPTY_ELIGIBLE_MANAGERS_MESSAGE,
   formatManagerOptionLabel,
@@ -32,7 +31,7 @@ interface Props {
   users: User[];
   eligibleManagers?: ProjectLeaderOption[];
   projectRoles: ProjectRole[];
-  employeesMap?: Record<string, FinanceEmployeeAllocations>;
+  projectCounts?: Record<string, number>;
 }
 
 export default function FinanceProjectAllocationsClient({
@@ -40,7 +39,7 @@ export default function FinanceProjectAllocationsClient({
   users,
   eligibleManagers = [],
   projectRoles,
-  employeesMap = {},
+  projectCounts = {},
 }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -142,11 +141,8 @@ export default function FinanceProjectAllocationsClient({
                 <th scope="col" className="px-4 py-3.5 font-semibold">
                   Delivery Manager
                 </th>
-                <th scope="col" className="px-4 py-3.5 font-semibold text-right">
-                  Team
-                </th>
                 <th scope="col" className="px-5 py-3.5 font-semibold text-right">
-                  Total Staffed %
+                  Team
                 </th>
               </tr>
             </thead>
@@ -256,21 +252,18 @@ export default function FinanceProjectAllocationsClient({
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono font-bold text-foreground tabular-nums">
+                      <td className="px-5 py-3.5 text-right font-mono font-bold text-foreground tabular-nums">
                         {p.members.length}
-                      </td>
-                      <td className="px-5 py-3.5 text-right font-mono font-bold text-primary tabular-nums">
-                        {p.totalAllocated}%
                       </td>
                     </tr>
                     {isOpen && (
                       <tr id={`allocation-editor-${p.id}`}>
-                        <td colSpan={7} className="border-l-2 border-primary/40 bg-muted/10 p-0">
+                        <td colSpan={6} className="border-l-2 border-primary/40 bg-muted/10 p-0">
                           <ProjectAllocationCard
                             project={p}
                             users={users}
                             projectRoles={projectRoles}
-                            employeesMap={employeesMap}
+                            projectCounts={projectCounts}
                             embedded
                           />
                         </td>

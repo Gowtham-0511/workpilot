@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   assignDeliveryManagerSchema,
   addProjectMemberSchema,
-  setMemberAllocationSchema,
   removeProjectMemberSchema,
   setMemberEndDateSchema,
   endsBeforeStart,
@@ -25,47 +24,15 @@ describe("assignDeliveryManagerSchema", () => {
 });
 
 describe("addProjectMemberSchema", () => {
-  it("accepts a full member payload", () => {
+  it("accepts a member without an allocation percentage", () => {
     const v = addProjectMemberSchema.parse({
       projectId: "p1",
       userId: "u2",
       projectRoleId: "r1",
       startDate: "2026-07-01",
-      allocationPercentage: 50,
     });
-    assert.equal(v.allocationPercentage, 50);
-  });
-  it("rejects a percentage over 100", () => {
-    assert.throws(() =>
-      addProjectMemberSchema.parse({
-        projectId: "p1",
-        userId: "u2",
-        projectRoleId: "r1",
-        startDate: "2026-07-01",
-        allocationPercentage: 150,
-      })
-    );
-  });
-  it("rejects a percentage at or below 0", () => {
-    assert.throws(() =>
-      addProjectMemberSchema.parse({
-        projectId: "p1",
-        userId: "u2",
-        projectRoleId: "r1",
-        startDate: "2026-07-01",
-        allocationPercentage: 0,
-      })
-    );
-  });
-});
-
-describe("setMemberAllocationSchema", () => {
-  it("accepts a valid percentage", () => {
-    const v = setMemberAllocationSchema.parse({
-      allocationId: "a1",
-      allocationPercentage: 75,
-    });
-    assert.equal(v.allocationPercentage, 75);
+    assert.equal(v.userId, "u2");
+    assert.equal("allocationPercentage" in v, false);
   });
 });
 
@@ -81,7 +48,6 @@ describe("allocation end date", () => {
     userId: "u2",
     projectRoleId: "r1",
     startDate: "2026-12-01",
-    allocationPercentage: 50,
   };
 
   it("treats a missing or empty end date as none", () => {

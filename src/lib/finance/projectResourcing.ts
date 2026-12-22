@@ -1,10 +1,5 @@
 import { z } from "zod";
 
-const percentage = z
-  .number()
-  .gt(0, "Allocation must be greater than 0%")
-  .max(100, "Allocation cannot exceed 100%");
-
 const isDate = (v: string) => !Number.isNaN(Date.parse(v));
 
 // Empty or missing means "no end date of its own".
@@ -30,16 +25,10 @@ export const addProjectMemberSchema = z.object({
     .string()
     .refine((v) => !Number.isNaN(Date.parse(v)), "Invalid start date"),
   endDate: optionalEndDate,
-  allocationPercentage: percentage,
 }).refine(
   (d) => !d.endDate || Date.parse(d.endDate) >= Date.parse(d.startDate),
   { message: END_BEFORE_START, path: ["endDate"] }
 );
-
-export const setMemberAllocationSchema = z.object({
-  allocationId: z.string().min(1, "allocationId is required"),
-  allocationPercentage: percentage,
-});
 
 export const setMemberEndDateSchema = z.object({
   allocationId: z.string().min(1, "allocationId is required"),
@@ -67,7 +56,6 @@ export type AssignDeliveryManagerInput = z.infer<
   typeof assignDeliveryManagerSchema
 >;
 export type AddProjectMemberInput = z.infer<typeof addProjectMemberSchema>;
-export type SetMemberAllocationInput = z.infer<typeof setMemberAllocationSchema>;
 export type SetMemberEndDateInput = z.infer<typeof setMemberEndDateSchema>;
 export type RemoveProjectMemberInput = z.infer<
   typeof removeProjectMemberSchema

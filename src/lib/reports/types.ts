@@ -19,7 +19,6 @@ export interface ReportAllocation {
   projectId: string;
   project: string;
   role: string;
-  allocationPercentage: number;
   startDate: string;
   endDate: string | null;
 }

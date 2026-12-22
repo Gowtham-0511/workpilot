@@ -1,7 +1,5 @@
 "use client";
 
-import { roundSharesToWhole } from "@/lib/allocations/shares";
-
 import React, { useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import {
@@ -11,13 +9,8 @@ import {
   Calendar,
   ClipboardList,
   Layers,
-  Gauge,
-  TrendingUp,
-  AlertTriangle,
-  CheckCircle2,
   Search,
   Zap,
-  Info,
 } from "lucide-react";
 
 export interface ProjectData {
@@ -28,7 +21,6 @@ export interface ProjectData {
   clientName: string;
   reportingManagerName: string;
   role: string;
-  allocationPercentage: number;
   status: string;
   startDate: string;
   endDate: string | null;
@@ -40,7 +32,6 @@ export interface AllocationData {
   projectName: string;
   projectCode: string;
   reportingManagerName: string;
-  allocationPercentage: number;
   allocationStatus: string;
   startDate: string;
   endDate: string | null;
@@ -49,17 +40,7 @@ export interface AllocationData {
 interface EmployeeProjectsClientProps {
   projects: ProjectData[];
   allocations: AllocationData[];
-  totalAllocation: number;
 }
-
-const PALETTE = [
-  "oklch(0.70 0.14 236)", // azure (brand)
-  "oklch(0.72 0.12 195)", // teal
-  "oklch(0.62 0.16 280)", // indigo
-  "oklch(0.72 0.16 150)", // green
-  "oklch(0.76 0.15 75)",  // amber
-  "oklch(0.66 0.18 18)",  // rose
-];
 
 function statusStyle(status: string) {
   switch (status) {
@@ -82,123 +63,6 @@ function formatDate(dateStr: string) {
     day: "numeric",
     year: "numeric",
   });
-}
-
-/** Donut chart showing capacity distribution */
-function DonutChart({
-  segments,
-  total,
-  denom,
-}: {
-  segments: { id: string; pct: number; color: string }[];
-  total: number;
-  denom: number;
-}) {
-  const R = 70;
-  const C = 2 * Math.PI * R;
-  const status = total === 100 ? "ok" : total > 100 ? "over" : "under";
-  const centerColor =
-    status === "ok"
-      ? "text-success"
-      : status === "over"
-        ? "text-destructive"
-        : "text-warning";
-
-  return (
-    <div className="relative size-48 shrink-0 sm:size-56">
-      <svg viewBox="0 0 200 200" className="size-full">
-        <circle
-          cx="100"
-          cy="100"
-          r={R}
-          fill="none"
-          strokeWidth="20"
-          className="stroke-muted-foreground/12"
-        />
-        {segments.map((s, i) => {
-          const f = s.pct / denom;
-          const start =
-            segments.slice(0, i).reduce((sum, x) => sum + x.pct, 0) / denom;
-          const dash = Math.max(0, f * C - (segments.length > 1 ? 2 : 0));
-          const offset = -start * C;
-          return (
-            <circle
-              key={s.id}
-              cx="100"
-              cy="100"
-              r={R}
-              fill="none"
-              stroke={s.color}
-              strokeWidth="20"
-              strokeDasharray={`${dash} ${C - dash}`}
-              strokeDashoffset={offset}
-              transform="rotate(-90 100 100)"
-            />
-          );
-        })}
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="font-clock text-[0.56rem] font-medium uppercase tracking-[0.22em] text-muted-foreground">
-          Allocated
-        </span>
-        <span
-          className={cn(
-            "font-clock text-4xl font-semibold leading-none tabular-nums",
-            centerColor
-          )}
-        >
-          {total}
-          <span className="text-xl text-muted-foreground">%</span>
-        </span>
-        <span className="mt-1 font-clock text-[0.56rem] uppercase tracking-[0.16em] text-muted-foreground/70">
-          {status === "over"
-            ? "over capacity"
-            : status === "under"
-              ? `${100 - total}% unallocated`
-              : "fully booked"}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** Compact allocation gauge ring */
-function AllocationRing({ pct, color }: { pct: number; color?: string }) {
-  const R = 24;
-  const C = 2 * Math.PI * R;
-  const offset = C - (C * Math.min(pct, 100)) / 100;
-  return (
-    <div className="relative size-14 shrink-0">
-      <svg viewBox="0 0 60 60" className="size-full">
-        <circle
-          cx="30"
-          cy="30"
-          r={R}
-          fill="none"
-          strokeWidth="5"
-          className="stroke-muted-foreground/15"
-        />
-        <circle
-          cx="30"
-          cy="30"
-          r={R}
-          fill="none"
-          stroke={color || "var(--primary)"}
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeDasharray={C}
-          strokeDashoffset={offset}
-          transform="rotate(-90 30 30)"
-          className="wp-gauge-arc"
-          style={{ "--gauge-circ": `${C}px` } as React.CSSProperties}
-        />
-      </svg>
-      <span className="absolute inset-0 flex items-center justify-center font-clock text-xs font-semibold tabular-nums text-foreground">
-        {pct}
-        <span className="text-[0.55rem] text-muted-foreground">%</span>
-      </span>
-    </div>
-  );
 }
 
 function MetaItem({
@@ -226,7 +90,6 @@ function MetaItem({
 export default function EmployeeProjectsClient({
   projects,
   allocations,
-  totalAllocation,
 }: EmployeeProjectsClientProps) {
   const [filterTab, setFilterTab] = useState<"ALL" | "ACTIVE" | "BENCH" | "OTHER">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -235,37 +98,6 @@ export default function EmployeeProjectsClient({
     () => allocations.filter((a) => a.allocationStatus === "BENCH"),
     [allocations]
   );
-  const isBenchOnly = projects.length === 0 && benchAllocations.length > 0;
-
-  // Chart data calculations
-  const isScaled = totalAllocation > 100;
-  const scale = isScaled ? 100 / totalAllocation : 1;
-  const shareOf = (raw: number) => raw * scale;
-  const displayTotal = Math.round(totalAllocation * scale);
-  const isUnder = displayTotal < 100;
-  const denom = Math.max(100, displayTotal);
-
-  const chartSegments = useMemo(() => {
-    if (allocations.length > 0) {
-      return allocations.map((a, idx) => ({
-        id: a.id,
-        pct: shareOf(a.allocationPercentage),
-        color: PALETTE[idx % PALETTE.length],
-      }));
-    }
-    return projects.map((p, idx) => ({
-      id: p.id,
-      pct: shareOf(p.allocationPercentage),
-      color: PALETTE[idx % PALETTE.length],
-    }));
-  }, [allocations, projects, scale]);
-
-  // Whole-number shares that still add up to the displayed total (DF_0024).
-  const roundedShares = useMemo(
-    () => roundSharesToWhole(allocations.map((a) => a.allocationPercentage * scale)),
-    [allocations, scale]
-  );
-
   const activeCount = projects.filter((p) => p.status === "ACTIVE").length;
 
   // Filter projects by tab & search query
@@ -311,170 +143,40 @@ export default function EmployeeProjectsClient({
   return (
     <div className="space-y-7">
       {/* ──────────────────────────────────────────────────────────────────────────
-          1. CAPACITY DISTRIBUTION HERO
+          1. SUMMARY
       ────────────────────────────────────────────────────────────────────────── */}
-      <section
-        className="wp-rise relative overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-xl shadow-primary/5 sm:p-8"
+      <dl
+        className="wp-rise grid grid-cols-3 gap-3"
         style={{ animationDelay: "100ms" }}
       >
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            backgroundImage:
-              "radial-gradient(55% 90% at 0% 0%, color-mix(in oklch, var(--primary), transparent 90%), transparent 60%)",
-          }}
-        />
-
-        <div className="relative flex flex-col items-center gap-8 lg:flex-row lg:gap-12">
-          {/* Donut graphic */}
-          <DonutChart
-            segments={chartSegments}
-            total={displayTotal}
-            denom={denom}
-          />
-
-          {/* Breakdown & stats */}
-          <div className="w-full flex-1">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-clock text-[0.62rem] font-medium uppercase tracking-[0.2em] text-muted-foreground">
-                Capacity Distribution
-              </h2>
-              <span className="font-clock text-[0.62rem] uppercase tracking-[0.14em] text-primary">
-                Target 100%
-              </span>
-            </div>
-
-            {/* Quick Metrics Row */}
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl border border-border bg-muted/30 p-2.5">
-                <p className="flex items-center gap-1 font-clock text-[0.54rem] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-                  <Gauge className="size-3" />
-                  Assigned
-                </p>
-                <p
-                  className={cn(
-                    "mt-1 font-clock text-xl font-semibold tabular-nums",
-                    totalAllocation > 100 ? "text-destructive" : "text-foreground"
-                  )}
-                >
-                  {totalAllocation}%
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-border bg-muted/30 p-2.5">
-                <p className="flex items-center gap-1 font-clock text-[0.54rem] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-                  <Layers className="size-3" />
-                  Projects
-                </p>
-                <p className="mt-1 font-clock text-xl font-semibold tabular-nums text-foreground">
-                  {projects.length}
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-border bg-muted/30 p-2.5">
-                <p className="flex items-center gap-1 font-clock text-[0.54rem] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-                  <span className="size-1.5 rounded-full bg-success" />
-                  Active
-                </p>
-                <p className="mt-1 font-clock text-xl font-semibold tabular-nums text-foreground">
-                  {activeCount}
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-border bg-muted/30 p-2.5">
-                <p className="flex items-center gap-1 font-clock text-[0.54rem] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-                  <Zap className="size-3 text-warning" />
-                  Bench
-                </p>
-                <p className="mt-1 font-clock text-xl font-semibold tabular-nums text-foreground">
-                  {benchAllocations.reduce((sum, b) => sum + b.allocationPercentage, 0)}%
-                </p>
-              </div>
-            </div>
-
-            {/* List breakdown */}
-            <ul className="mt-4 space-y-2.5">
-              {allocations.map((alloc, idx) => {
-                const color = PALETTE[idx % PALETTE.length];
-                const share = roundedShares[idx] ?? 0;
-                return (
-                  <li key={alloc.id} className="flex items-center gap-3">
-                    <span
-                      className="size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: color }}
-                    />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-                      {alloc.projectName}
-                      {alloc.allocationStatus === "BENCH" && (
-                        <span className="ml-2 rounded-full bg-warning/15 px-1.5 py-0.2 font-clock text-[0.52rem] font-bold uppercase tracking-[0.1em] text-warning">
-                          Bench
-                        </span>
-                      )}
-                    </span>
-                    <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted sm:w-28">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${Math.min(100, share)}%`,
-                          backgroundColor: color,
-                        }}
-                      />
-                    </div>
-                    <span className="w-10 text-right font-clock text-sm font-semibold tabular-nums text-foreground">
-                      {share}%
-                    </span>
-                  </li>
-                );
-              })}
-
-              {isUnder && (
-                <li className="flex items-center gap-3">
-                  <span className="size-2.5 shrink-0 rounded-full bg-muted-foreground/30" />
-                  <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-                    Unallocated Capacity
-                  </span>
-                  <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted sm:w-28">
-                    <div
-                      className="h-full rounded-full bg-muted-foreground/30"
-                      style={{ width: `${100 - displayTotal}%` }}
-                    />
-                  </div>
-                  <span className="w-10 text-right font-clock text-sm font-semibold tabular-nums text-muted-foreground">
-                    {100 - displayTotal}%
-                  </span>
-                </li>
-              )}
-            </ul>
-
-            {/* Capacity status note */}
-            <div
-              className={cn(
-                "mt-4 flex items-start gap-2.5 rounded-xl border p-3 text-xs",
-                totalAllocation > 100
-                  ? "border-destructive/30 bg-destructive/5 text-destructive"
-                  : isUnder
-                    ? "border-warning/30 bg-warning/5 text-warning"
-                    : "border-success/30 bg-success/5 text-success"
-              )}
-            >
-              {totalAllocation > 100 ? (
-                <AlertTriangle className="size-4 shrink-0" />
-              ) : isUnder ? (
-                <Info className="size-4 shrink-0" />
-              ) : (
-                <CheckCircle2 className="size-4 shrink-0" />
-              )}
-              <span>
-                {isScaled
-                  ? `You're assigned across multiple engagements totalling ${totalAllocation}% — your assignments exceed standard 100% capacity.`
-                  : isUnder
-                    ? `You have ${100 - displayTotal}% unallocated capacity. Unassigned capacity can be logged as bench.`
-                    : "Your capacity is fully allocated at 100%."}
-              </span>
-            </div>
-          </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <dt className="flex items-center gap-1 font-clock text-[0.54rem] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+            <Layers className="size-3" />
+            Projects
+          </dt>
+          <dd className="mt-1 font-clock text-xl font-semibold tabular-nums text-foreground">
+            {projects.length}
+          </dd>
         </div>
-      </section>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <dt className="flex items-center gap-1 font-clock text-[0.54rem] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+            <span className="size-1.5 rounded-full bg-success" />
+            Active
+          </dt>
+          <dd className="mt-1 font-clock text-xl font-semibold tabular-nums text-foreground">
+            {activeCount}
+          </dd>
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <dt className="flex items-center gap-1 font-clock text-[0.54rem] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+            <Zap className="size-3 text-warning" />
+            Bench
+          </dt>
+          <dd className="mt-1 font-clock text-xl font-semibold tabular-nums text-foreground">
+            {benchAllocations.length > 0 ? "Yes" : "No"}
+          </dd>
+        </div>
+      </dl>
 
       {/* ──────────────────────────────────────────────────────────────────────────
           2. ENGAGEMENTS & PROJECT CARDS LIST
@@ -598,7 +300,6 @@ export default function EmployeeProjectsClient({
                         {bench.reportingManagerName}
                       </p>
                     </div>
-                    <AllocationRing pct={bench.allocationPercentage} color="var(--warning)" />
                   </div>
                 </div>
               </div>
@@ -610,8 +311,6 @@ export default function EmployeeProjectsClient({
         {filteredProjects.length > 0 ? (
           <div className="grid gap-4 lg:grid-cols-2">
             {filteredProjects.map((project, i) => {
-              const color = PALETTE[i % PALETTE.length];
-
               return (
                 <section
                   key={project.id}
@@ -636,7 +335,6 @@ export default function EmployeeProjectsClient({
                         {project.projectCode}
                       </p>
                     </div>
-                    <AllocationRing pct={project.allocationPercentage} color={color} />
                   </div>
 
                   <div className="grid grid-cols-2 gap-x-4 gap-y-4 px-5 pb-5">

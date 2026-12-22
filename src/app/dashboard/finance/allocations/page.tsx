@@ -22,7 +22,7 @@ export const metadata = {
 export default async function FinanceAllocationsPage() {
   await requireActionAccess("finance");
 
-  const { projects, employees, users, eligibleManagers, projectRoles } =
+  const { projects, projectCounts, users, eligibleManagers, projectRoles } =
     await loadAllocationsWorkspaceData();
 
   return (
@@ -92,7 +92,7 @@ export default async function FinanceAllocationsPage() {
       {/* ─── Interactive Allocations Client Component ─── */}
       <FinanceAllocationsTabs
         initialProjects={projects}
-        initialEmployees={employees}
+        projectCounts={projectCounts}
         users={users}
         eligibleManagers={eligibleManagers}
         projectRoles={projectRoles}

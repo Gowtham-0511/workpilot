@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
 // Instrument Primitives & Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Precision circular gauge for utilization & compliance with SVG arc and ticked bezel */
+/** Precision circular gauge for compliance with SVG arc and ticked bezel */
 function InstrumentGauge({
   label,
   value,
@@ -312,7 +312,6 @@ export default async function DeliveryManagerDashboard() {
           pendingTimesheets: 0,
           pendingResourceRequests: 0,
           employeesReleasing: 0,
-          utilizationPercentage: 0,
           projectStatusOverview: [],
         };
 
@@ -439,10 +438,10 @@ export default async function DeliveryManagerDashboard() {
             </span>
             <div>
               <h2 className="font-display text-lg font-bold text-foreground">
-                Delivery Health & Utilization Instrument
+                Delivery Health
               </h2>
               <p className="text-xs text-muted-foreground">
-                Real-time tracking of team utilization, timesheet on-time compliance, and billable hours split.
+                Timesheet on-time compliance and billable hours split.
               </p>
             </div>
           </div>
@@ -457,13 +456,7 @@ export default async function DeliveryManagerDashboard() {
 
         <div className="relative grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Circular Gauges */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-6">
-            <InstrumentGauge
-              label="Team Utilization"
-              value={metrics.utilizationPercentage}
-              subtext={metrics.utilizationPercentage >= 80 ? "Optimal Capacity" : "Target: 80%+"}
-              variant={metrics.utilizationPercentage >= 80 ? "success" : "primary"}
-            />
+          <div className="grid grid-cols-1 gap-4 lg:col-span-6">
             <InstrumentGauge
               label="Timesheet Compliance"
               value={timesheetCompliance}
