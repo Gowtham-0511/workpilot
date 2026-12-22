@@ -4,6 +4,7 @@ import {
   duplicateProjectIssue,
   EMPTY_ELIGIBLE_MANAGERS_MESSAGE,
   formatManagerOptionLabel,
+  canBeProjectManager,
   hasEligibleManagerRole,
   managerOptions,
   projectSaveIssue,
@@ -61,6 +62,20 @@ describe("duplicateProjectIssue", () => {
   it("lets a project keep its own code and name", () => {
     assert.equal(duplicateProjectIssue({ id: "p1", projectCode: "AMH-002", name: "Property Pulse QA" }, existing), null);
     assert.equal(duplicateProjectIssue({ id: "p1", projectCode: "AMH-002", name: " property  pulse qa " }, existing), null);
+  });
+});
+
+describe("canBeProjectManager", () => {
+  const roles = (...names: string[]) => names.map((name) => ({ isActive: true, role: { name, isActive: true } }));
+
+  it("allows anyone with Can Manage Projects turned on, whatever their role", () => {
+    assert.equal(canBeProjectManager({ canManageProjects: true, userRoles: roles("Employee", "Finance") }), true);
+  });
+  it("still allows Approver and Admin roles without it", () => {
+    assert.equal(canBeProjectManager({ canManageProjects: false, userRoles: roles("Approver") }), true);
+  });
+  it("rejects people with neither", () => {
+    assert.equal(canBeProjectManager({ canManageProjects: false, userRoles: roles("Employee", "Finance") }), false);
   });
 });
 

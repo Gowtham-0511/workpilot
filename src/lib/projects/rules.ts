@@ -161,9 +161,9 @@ export interface EnrichedProjectClient {
 
 export const ELIGIBLE_MANAGER_ROLE_NAMES = ["Approver", "Admin"] as const;
 export const EMPTY_ELIGIBLE_MANAGERS_MESSAGE =
-  "No eligible managers – assign the Approver role in User Management";
+  "No eligible managers – turn on Can Manage Projects in User Management";
 export const INELIGIBLE_MANAGER_ERROR_MESSAGE =
-  "Selected manager must be an active user with the Approver or Admin role.";
+  "Selected manager must be an active user with Can Manage Projects turned on, or the Approver or Admin role.";
 
 export function hasEligibleManagerRole(
   userRoles: readonly {
@@ -180,6 +180,14 @@ export function hasEligibleManagerRole(
           allowed.toLowerCase() === assignment.role.name.trim().toLowerCase()
       )
   );
+}
+
+/** "Can Manage Projects" on the employee profile, or an Approver/Admin role, makes someone eligible. */
+export function canBeProjectManager(user: {
+  canManageProjects: boolean;
+  userRoles: Parameters<typeof hasEligibleManagerRole>[0];
+}): boolean {
+  return user.canManageProjects || hasEligibleManagerRole(user.userRoles);
 }
 
 export interface EnrichedProjectDM {
@@ -201,8 +209,8 @@ export interface ProjectLeaderOption extends EnrichedProjectDM {
 
 /**
  * People to offer as PM/DM: backend-filtered eligible managers sorted by name,
- * plus the project's current holder marked `(not eligible)` if they lack an
- * eligible role so existing assignments remain visible when editing.
+ * plus the project's current holder marked `(not eligible)` if they are no
+ * longer eligible, so existing assignments remain visible when editing.
  */
 export function managerOptions<T extends EligibleManagerOption>(
   eligibleManagers: readonly T[],

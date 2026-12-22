@@ -32,6 +32,7 @@ import {
   ListPlus,
 } from "lucide-react";
 import { Button } from "./ui/button";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Badge } from "./ui/badge";
 import {
   Dialog,
@@ -268,7 +269,18 @@ export default function ProjectAllocationCard({
     existingMemberIds.add(project.deliveryManagerId);
   }
 
-  const availableUsers = users.filter((u) => !existingMemberIds.has(u.id));
+  // The project count is a badge, not a sub-label, so searching only matches names.
+  const employeeOptions = users
+    .filter((u) => !existingMemberIds.has(u.id))
+    .map((u) => ({
+      value: u.id,
+      label: u.displayName,
+      badge: (
+        <span className="text-[10px] text-muted-foreground">
+          {projectCountHint(projectCounts[u.id] ?? 0)}
+        </span>
+      ),
+    }));
 
   // Filter and Paginate members
   const filteredMembers = useMemo(() => {
@@ -710,22 +722,18 @@ export default function ProjectAllocationCard({
                     {/* Last Row: Inline Add Team Member Form */}
                     <tr className="bg-muted/25 border-t-2 border-border">
                       <td className="py-2.5 px-3">
-                        <select
-                          aria-label={`Add employee to ${project.name}`}
+                        <SearchableSelect
+                          portal
+                          className="min-w-[200px]"
+                          ariaLabel={`Add employee to ${project.name}`}
                           value={addForm.userId}
                           disabled={!hasDm || isPending}
-                          onChange={(e) =>
-                            setAddForm((f) => ({ ...f, userId: e.target.value }))
-                          }
-                          className="h-8 w-full min-w-[165px] rounded-lg border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
-                        >
-                          <option value="">+ Select employee…</option>
-                          {availableUsers.map((u) => (
-                            <option key={u.id} value={u.id}>
-                              {u.displayName} ({projectCountHint(projectCounts[u.id] ?? 0)})
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(userId) => setAddForm((f) => ({ ...f, userId }))}
+                          placeholder="+ Select employee…"
+                          searchPlaceholder="Search employees…"
+                          emptyMessage="No matching employees"
+                          options={employeeOptions}
+                        />
                       </td>
 
                       <td className="py-2.5 px-3">
@@ -821,8 +829,8 @@ export default function ProjectAllocationCard({
                             addForm.endDate < addForm.startDate
                               ? "Must be on or after start date."
                               : project.projectEndDate
-                                ? `Blank = ${project.projectEndDate}`
-                                : "Blank = — (ongoing)"}
+                                ? `Optional. Ends with project: ${project.projectEndDate}`
+                                : "Optional. No end date"}
                           </span>
                         </div>
                       </td>

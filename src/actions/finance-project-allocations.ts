@@ -196,7 +196,7 @@ export async function addProjectMember(
       const endDate = data.endDate ? new Date(data.endDate) : project.endDate;
       if (endsBeforeStart(data.startDate, endDate)) {
         throw new Error(
-          "The project ends before this start date. Pick an end date for the member."
+          `This project ended on ${toDateOnly(endDate)}, before the start date. Choose an earlier start date, or update the project's end date.`
         );
       }
 

@@ -3,7 +3,8 @@ import type { CustomFieldsForm } from "../custom-fields";
 import { prisma } from "../prisma";
 import {
   ELIGIBLE_MANAGER_ROLE_NAMES,
-  hasEligibleManagerRole,
+  canBeProjectManager,
+  INELIGIBLE_MANAGER_ERROR_MESSAGE,
 } from "./rules";
 
 export class ProjectManagerValidationError extends Error {
@@ -13,21 +14,27 @@ export class ProjectManagerValidationError extends Error {
   }
 }
 
+/** Query form of `canBeProjectManager`; keep the two in step. */
 export const eligibleManagerUserWhere: Prisma.UserWhereInput = {
   isActive: true,
   status: { notIn: ["INACTIVE", "TERMINATED"] },
-  userRoles: {
-    some: {
-      isActive: true,
-      role: {
-        isActive: true,
-        name: {
-          in: [...ELIGIBLE_MANAGER_ROLE_NAMES],
-          mode: "insensitive",
+  OR: [
+    { canManageProjects: true },
+    {
+      userRoles: {
+        some: {
+          isActive: true,
+          role: {
+            isActive: true,
+            name: {
+              in: [...ELIGIBLE_MANAGER_ROLE_NAMES],
+              mode: "insensitive",
+            },
+          },
         },
       },
     },
-  },
+  ],
 };
 
 export function activeProjectLeadershipScope(employeeId: string): Prisma.ProjectWhereInput {
@@ -195,6 +202,7 @@ export async function validateProjectManagers(next: ProjectManagers, current: Pr
     where: { id: { in: ids }, isActive: true, status: { notIn: ["INACTIVE", "TERMINATED"] } },
     select: {
       displayName: true,
+      canManageProjects: true,
       userRoles: {
         where: { isActive: true, role: { isActive: true } },
         select: {
@@ -205,14 +213,12 @@ export async function validateProjectManagers(next: ProjectManagers, current: Pr
     },
   });
   if (users.length !== ids.length) {
-    throw new ProjectManagerValidationError(
-      "Select active users with the Approver or Admin role for Project Manager and Delivery Manager."
-    );
+    throw new ProjectManagerValidationError(INELIGIBLE_MANAGER_ERROR_MESSAGE);
   }
-  const notAllowed = users.find((user) => !hasEligibleManagerRole(user.userRoles));
+  const notAllowed = users.find((user) => !canBeProjectManager(user));
   if (notAllowed) {
     throw new ProjectManagerValidationError(
-      `${notAllowed.displayName} is not eligible to be a Project Manager or Delivery Manager. Assign the Approver or Admin role in User Management first.`
+      `${notAllowed.displayName} is not eligible to be a Project Manager or Delivery Manager. Turn on Can Manage Projects in their employee profile first.`
     );
   }
 }
