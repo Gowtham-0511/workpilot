@@ -15,7 +15,6 @@ export async function loadDeliveryReport(managerId: string): Promise<DeliveryRep
       employeeName: `${a.employee.firstName} ${a.employee.lastName}`,
       projectId: a.projectId!, project: a.project!.name,
       role: a.employee.designation?.name || "Employee",
-      allocationPercentage: Number(a.allocationPercentage),
       startDate: formatDateKey(a.startDate), endDate: a.endDate ? formatDateKey(a.endDate) : null,
     })),
     weeklyTimesheetSummary: entries.map((e) => ({
