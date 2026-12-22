@@ -6,6 +6,7 @@ import { DynamicServerError } from "next/dist/client/components/hooks-server-con
 // The session and database are replaced before getCurrentUser loads.
 const load = createRequire(__filename);
 let readSession: () => Promise<unknown> = async () => null;
+let findUser: () => Promise<unknown> = async () => ({ id: "user-1" });
 
 function replaceModule(id: string, exports: unknown) {
   const filename = load.resolve(id);
@@ -13,7 +14,7 @@ function replaceModule(id: string, exports: unknown) {
 }
 
 replaceModule("../../auth.ts", { auth: () => readSession() });
-replaceModule("../prisma.ts", { prisma: { user: { findUnique: async () => ({ id: "user-1" }) } } });
+replaceModule("../prisma.ts", { prisma: { user: { findUnique: () => findUser() } } });
 
 const { getCurrentUser } = load("../auth.ts") as typeof import("../auth");
 
@@ -31,4 +32,22 @@ test("an authentication error is treated as a missing session", async () => {
 test("a valid session resolves to its user", async () => {
   readSession = async () => ({ user: { id: "user-1" } });
   assert.equal((await getCurrentUser())?.id, "user-1");
+});
+
+test("a brief database failure is retried, so the user stays signed in", async () => {
+  readSession = async () => ({ user: { id: "user-1" } });
+  let calls = 0;
+  findUser = async () => {
+    calls += 1;
+    if (calls === 1) throw new Error("Connection terminated unexpectedly");
+    return { id: "user-1" };
+  };
+  assert.equal((await getCurrentUser())?.id, "user-1");
+  assert.equal(calls, 2);
+});
+
+test("a lasting database failure is reported, not treated as signed out", async () => {
+  readSession = async () => ({ user: { id: "user-1" } });
+  findUser = async () => { throw new Error("database unavailable"); };
+  await assert.rejects(getCurrentUser(), /database unavailable/);
 });

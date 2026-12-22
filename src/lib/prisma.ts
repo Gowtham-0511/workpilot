@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from "../generated/prisma";
 import { PrismaPg } from "@prisma/adapter-pg";
-import pg from "pg";
+import { CheckedPool } from "./database/checkedPool";
 
 // Suppress the pg adapter concurrency deprecation warning
 if (typeof process !== "undefined" && typeof process.emitWarning === "function") {
@@ -41,7 +41,7 @@ if (globalForPrisma.prisma && globalForPrisma.prismaSchemaSignature === schemaSi
   prismaInstance = globalForPrisma.prisma;
 } else {
   const maxConnections = positiveIntegerFromEnv("DATABASE_POOL_MAX", 10);
-  const pool = new pg.Pool({
+  const pool = new CheckedPool({
     connectionString: process.env.DATABASE_URL,
     max: maxConnections,
     // Keep a few connections open: the database is remote, and pg's default
@@ -50,6 +50,8 @@ if (globalForPrisma.prisma && globalForPrisma.prismaSchemaSignature === schemaSi
     min: Math.min(positiveIntegerFromEnv("DATABASE_POOL_MIN", 2), maxConnections),
     idleTimeoutMillis: 5 * 60_000,
     keepAlive: true,
+    // Without a delay the operating system waits 2 hours before its first probe.
+    keepAliveInitialDelayMillis: 10_000,
   });
   const adapter = new PrismaPg(pool);
   prismaInstance = new PrismaClient({ adapter });

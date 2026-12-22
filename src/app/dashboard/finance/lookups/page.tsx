@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { requireActionAccess } from "@/lib/auth/actionAuthorization";
+import { requirePageAccess } from "@/lib/auth/pageAuthorization";
 import { loadLookupsWorkspaceData } from "@/lib/lookups/service";
 import { resolveLookupSection } from "@/lib/lookups/rules";
 import LookupsManagementClient from "@/components/LookupsManagementClient";
@@ -25,7 +25,7 @@ export default async function FinanceLookupsPage({
 }: {
   searchParams: Promise<{ section?: string }>;
 }) {
-  await requireActionAccess("finance");
+  await requirePageAccess("finance");
   const { section } = await searchParams;
 
   const {
