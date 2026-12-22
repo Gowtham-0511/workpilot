@@ -5,7 +5,8 @@ import { getCurrentUser } from "../auth";
 import { canAccessAction } from "../auth/actionPolicy";
 import { assertNotSelfApproval, resolveNextApproverId } from "../approvals/routing";
 import { resolveEntryApprovers } from "./approvalPolicy";
-import { readApprovalCandidates, readApprovalHeader, type ApprovalDatabase } from "./approvalRepository";
+import { decideEntry, resolveTimesheetStatus, type ApprovalAction } from "./approvalDecision";
+import { readApprovalCandidates, readApprovalHeader, saveEntryDecisions, type ApprovalDatabase } from "./approvalRepository";
 
 type ApprovalPrincipal = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
@@ -58,49 +59,29 @@ export async function loadPendingTimesheets(actorId: string, projectId?: string,
   }).filter(header => header.days.length);
 }
 
-export async function actOnTimesheet(id: string, actorId: string, action: "APPROVE" | "REJECT" | "RETURN", comments?: string, entryId?: string) {
-  return prisma.$transaction(tx => actOnTimesheetInTransaction(tx, id, actorId, action, comments, entryId), { isolationLevel: "Serializable" });
+export async function actOnTimesheet(id: string, actorId: string, action: ApprovalAction, comments?: string, entryId?: string) {
+  return prisma.$transaction(tx => actOnTimesheetInTransaction(tx, id, actorId, action, comments, entryId), {
+    isolationLevel: "Serializable",
+    maxWait: 10_000,
+    timeout: 30_000, // headroom for a high-latency database
+  });
 }
 
-export async function actOnTimesheetInTransaction(tx: ApprovalDatabase, id: string, actorId: string, action: "APPROVE" | "REJECT" | "RETURN", comments?: string, entryId?: string) {
+export async function actOnTimesheetInTransaction(tx: ApprovalDatabase, id: string, actorId: string, action: ApprovalAction, comments?: string, entryId?: string) {
     const header = await readApprovalHeader(id, tx);
     assertNotSelfApproval(header.employeeId, actorId);
     if (!header.isActive || !["SUBMITTED", "PARTIALLY_APPROVED"].includes(header.status)) throw new Error("This timesheet is no longer awaiting approval.");
     const delegations = await tx.approvalDelegation.findMany({ where: { delegateeId: actorId, isActive: true, fromDate: { lte: new Date() }, toDate: { gte: new Date() } } });
-    const allowed = eligibleEntryIds(header, [actorId, ...delegations.map(item => item.delegatorId)]);
-    const entryIds = [...allowed].filter(value => !entryId || value === entryId);
-    if (!entryIds.length) throw new Error("You cannot approve these timesheet entries or your own timesheet.");
-    const status = action === "APPROVE" ? "APPROVED" : "REJECTED";
-    for (const target of entryIds) {
-      const entry = header.days.flatMap(day => day.entries).find(entry => entry.id === target)!;
-      const route = entry.approvalRoute ? routeSchema.parse(entry.approvalRoute) : null;
-      const actorIds = [actorId, ...delegations.map(item => item.delegatorId)];
-      let entryStatus: "PENDING" | "APPROVED" | "REJECTED" = status;
-      if ((route?.mode === "ALL" || route?.mode === "SEQUENTIAL") && action === "APPROVE") {
-        const assigned = route.approverIds.find(id => actorIds.includes(id) && entry.approvals.some(request => request.approverId === id && request.status === "PENDING"));
-        if (!assigned) throw new Error("This approval request has already been processed.");
-        const changed = await tx.timesheetApproval.updateMany({ where: { timesheetEntryId: target, approverId: assigned, status: "PENDING", isActive: true }, data: { status: "APPROVED", comments, approvedAt: new Date() } });
-        if (!changed.count) throw new Error("Another manager already processed this request. Refresh and try again.");
-        if (route.mode === "SEQUENTIAL") {
-          const nextApprover = route.approverIds[route.approverIds.indexOf(assigned) + 1];
-          if (nextApprover) {
-            await tx.timesheetApproval.create({ data: { timesheetEntryId: target, approverId: nextApprover, status: "PENDING" } });
-            entryStatus = "PENDING";
-          }
-        } else {
-          const approved = await tx.timesheetApproval.findMany({ where: { timesheetEntryId: target, isActive: true, status: "APPROVED" }, select: { approverId: true } });
-          entryStatus = route.approverIds.every(id => approved.some(request => request.approverId === id)) ? "APPROVED" : "PENDING";
-        }
-      } else {
-        await tx.timesheetApproval.updateMany({ where: { timesheetEntryId: target, status: "PENDING", isActive: true }, data: { isActive: false } });
-        await tx.timesheetApproval.create({ data: { timesheetEntryId: target, approverId: actorId, status, comments, approvedAt: new Date() } });
-      }
-      const updated = await tx.timesheetEntry.updateMany({ where: { id: target, approvalStatus: "PENDING", isActive: true }, data: { approvalStatus: entryStatus } });
-      if (updated.count !== 1) throw new Error("Another manager already processed this entry. Refresh and try again.");
-    }
-    const refreshed = await readApprovalHeader(id, tx);
-    const entries = refreshed.days.flatMap(day => day.entries);
-    const nextStatus = action === "RETURN" ? "RETURNED" : entries.some(entry => entry.approvalStatus === "REJECTED") ? "REJECTED" : entries.every(entry => entry.approvalStatus === "APPROVED") ? "APPROVED" : "PARTIALLY_APPROVED";
+    const actorIds = [actorId, ...delegations.map(item => item.delegatorId)];
+    const allowed = eligibleEntryIds(header, actorIds);
+    const entries = header.days.flatMap(day => day.entries);
+    const targets = entries.filter(entry => allowed.has(entry.id) && (!entryId || entry.id === entryId));
+    if (!targets.length) throw new Error("You cannot approve these timesheet entries or your own timesheet.");
+    const entryIds = targets.map(entry => entry.id);
+    const decisions = targets.map(entry => decideEntry(entry, entry.approvalRoute ? routeSchema.parse(entry.approvalRoute) : null, actorIds, action));
+    await saveEntryDecisions(tx, decisions, actorId, comments);
+    const decided = new Map(decisions.map(decision => [decision.entryId, decision.status]));
+    const nextStatus = resolveTimesheetStatus(entries.map(entry => decided.get(entry.id) ?? entry.approvalStatus), action);
     await tx.timesheetHeader.update({ where: { id }, data: { status: nextStatus } });
     await tx.timesheetApproval.updateMany({ where: { timesheetHeaderId: id, status: "PENDING", isActive: true }, data: { isActive: false } });
     await tx.auditLog.create({ data: { userId: actorId, entity: "Timesheet", entityId: id, action, newValue: { entryIds, status: nextStatus } } });
