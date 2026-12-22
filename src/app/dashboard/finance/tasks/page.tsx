@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import TaskCatalogClient from "@/components/TaskCatalogClient";
-import { requireActionAccess } from "@/lib/auth/actionAuthorization";
+import { requirePageAccess } from "@/lib/auth/pageAuthorization";
 import { loadEnrichedTaskCatalog } from "@/lib/tasks/service";
 import type { EnrichedTaskOption } from "@/lib/tasks/rules";
 import {
@@ -19,7 +19,7 @@ export const metadata = {
 };
 
 export default async function TasksPage() {
-  await requireActionAccess("finance");
+  await requirePageAccess("finance");
 
   const tasks = await loadEnrichedTaskCatalog();
 

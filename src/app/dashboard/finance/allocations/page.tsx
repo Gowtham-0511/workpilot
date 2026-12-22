@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { requireActionAccess } from "@/lib/auth/actionAuthorization";
+import { requirePageAccess } from "@/lib/auth/pageAuthorization";
 import { loadAllocationsWorkspaceData } from "@/lib/allocations/service";
 import FinanceAllocationsTabs from "@/components/FinanceAllocationsTabs";
 import {
@@ -20,7 +20,7 @@ export const metadata = {
 };
 
 export default async function FinanceAllocationsPage() {
-  await requireActionAccess("finance");
+  await requirePageAccess("finance");
 
   const { projects, projectCounts, users, eligibleManagers, projectRoles } =
     await loadAllocationsWorkspaceData();

@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { requireActionAccess } from "@/lib/auth/actionAuthorization";
+import { requirePageAccess } from "@/lib/auth/pageAuthorization";
 import { loadUsersWorkspaceData } from "@/lib/users/service";
 import FinanceUsersClient from "@/components/FinanceUsersClient";
 import {
@@ -20,7 +20,7 @@ export const metadata = {
 };
 
 export default async function FinanceUsersPage() {
-  await requireActionAccess("finance");
+  await requirePageAccess("finance");
 
   const { users, countries, departments, designations, roles } =
     await loadUsersWorkspaceData();

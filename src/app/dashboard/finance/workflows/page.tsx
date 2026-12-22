@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { requireActionAccess } from "@/lib/auth/actionAuthorization";
+import { requirePageAccess } from "@/lib/auth/pageAuthorization";
 import { loadWorkflowWorkspaceData } from "@/lib/workflows/service";
 import ApprovalWorkflowsClient from "@/components/ApprovalWorkflowsClient";
 import { ArrowUpRight, CheckCircle2, ShieldAlert } from "lucide-react";
@@ -12,7 +12,7 @@ export const metadata = {
 };
 
 export default async function ApprovalWorkflowsPage() {
-  await requireActionAccess("finance");
+  await requirePageAccess("finance");
 
   const { workflows, countries, simulation, metrics, approvers } =
     await loadWorkflowWorkspaceData();

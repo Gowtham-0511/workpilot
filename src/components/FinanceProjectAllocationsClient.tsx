@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import React, { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, FolderOpen, Loader2 } from "lucide-react";
@@ -223,30 +224,31 @@ export default function FinanceProjectAllocationsClient({
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="flex items-center gap-1.5">
-                          <select
-                            aria-label={`Delivery Manager for ${p.name}`}
+                          <SearchableSelect
+                            portal
+                            className="w-[230px]"
+                            ariaLabel={`Delivery Manager for ${p.name}`}
                             value={p.deliveryManagerId ?? ""}
                             disabled={isPending}
-                            onChange={(e) => handleAssignDm(p.id, e.target.value)}
-                            className="h-8 min-w-[180px] max-w-[230px] rounded-lg border border-border bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-50"
-                          >
-                            <option value="" disabled>
-                              {eligibleManagers.length === 0
+                            onChange={(managerId) => {
+                              if (managerId !== p.deliveryManagerId) handleAssignDm(p.id, managerId);
+                            }}
+                            placeholder={
+                              eligibleManagers.length === 0
                                 ? EMPTY_ELIGIBLE_MANAGERS_MESSAGE
-                                : "— Select Delivery Manager —"}
-                            </option>
-                            {dmChoices.map((manager) => (
-                              <option key={manager.id} value={manager.id}>
-                                {manager.isEligibleManager
-                                  ? manager.displayName
-                                  : formatManagerOptionLabel({
-                                      id: manager.id,
-                                      displayName: manager.displayName,
-                                      isEligibleManager: false,
-                                    })}
-                              </option>
-                            ))}
-                          </select>
+                                : "— Select Delivery Manager —"
+                            }
+                            searchPlaceholder="Search managers…"
+                            emptyMessage="No matching managers"
+                            options={dmChoices.map((manager) => ({
+                              value: manager.id,
+                              label: formatManagerOptionLabel({
+                                id: manager.id,
+                                displayName: manager.displayName,
+                                isEligibleManager: manager.isEligibleManager,
+                              }),
+                            }))}
+                          />
                           {dmBusy && (
                             <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
                           )}

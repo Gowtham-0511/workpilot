@@ -42,6 +42,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   Table,
   TableBody,
@@ -118,6 +119,14 @@ const STATUS_BADGES: Record<string, { label: string; badgeClass: string; dotClas
 
 const INPUT_CLASS =
   "h-9 w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
+
+function toManagerOptions(managers: ReturnType<typeof managerOptions>) {
+  return managers.map((manager) => ({
+    value: manager.id,
+    label: formatManagerOptionLabel({ ...manager, email: undefined }),
+    subLabel: manager.email,
+  }));
+}
 
 const FIELD_LABEL =
   "mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
@@ -218,6 +227,14 @@ export default function ProjectManagementClient({
   );
 
   const leadOptions = leadCandidates ?? deliveryManagers;
+  const leadSelectOptions = [
+    { value: "", label: "Unassigned" },
+    ...leadOptions.map((user) => ({ value: user.id, label: user.displayName, subLabel: user.email })),
+  ];
+  const selectPerson = (
+    field: "projectManagerId" | "deliveryManagerId" | "offshoreLeadId" | "onsiteLeadId",
+    id: string
+  ) => setValue(field, id || null, { shouldDirty: true, shouldValidate: Boolean(errors[field]) });
   const duplicateCodeError = !editProjectId
     ? duplicateProjectCodeIssue({ projectCode: formData.projectCode ?? "" }, projects)
     : null;
@@ -1513,52 +1530,80 @@ export default function ProjectManagementClient({
               <legend className="mb-3 text-sm font-semibold">Project leadership</legend>
               <div>
                 <label htmlFor="project-manager" className={FIELD_LABEL}>Project Manager *</label>
-                <select id="project-manager" {...register("projectManagerId")} required className={INPUT_CLASS}>
-                  <option value="">
-                    {deliveryManagers.length === 0
+                <SearchableSelect
+                  id="project-manager"
+                  className="[&>button]:h-9"
+                  value={formData.projectManagerId ?? ""}
+                  onChange={(id) => selectPerson("projectManagerId", id)}
+                  disabled={isPending}
+                  placeholder={
+                    deliveryManagers.length === 0
                       ? EMPTY_ELIGIBLE_MANAGERS_MESSAGE
-                      : "Select Project Manager"}
-                  </option>
-                  {projectManagerChoices.map((manager) => (
-                    <option key={manager.id} value={manager.id}>
-                      {formatManagerOptionLabel(manager)}
-                    </option>
-                  ))}
-                </select>
+                      : "Select Project Manager"
+                  }
+                  searchPlaceholder="Search by name or email…"
+                  emptyMessage="No matching managers"
+                  options={toManagerOptions(projectManagerChoices)}
+                />
+                {errors.projectManagerId?.message && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-destructive">
+                    {errors.projectManagerId.message}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="delivery-manager" className={FIELD_LABEL}>Delivery Manager *</label>
-                <select id="delivery-manager" {...register("deliveryManagerId")} required className={INPUT_CLASS}>
-                  <option value="">
-                    {deliveryManagers.length === 0
+                <SearchableSelect
+                  id="delivery-manager"
+                  className="[&>button]:h-9"
+                  value={formData.deliveryManagerId ?? ""}
+                  onChange={(id) => selectPerson("deliveryManagerId", id)}
+                  disabled={isPending}
+                  placeholder={
+                    deliveryManagers.length === 0
                       ? EMPTY_ELIGIBLE_MANAGERS_MESSAGE
-                      : "Select Delivery Manager"}
-                  </option>
-                  {deliveryManagerChoices.map((manager) => (
-                    <option key={manager.id} value={manager.id}>
-                      {formatManagerOptionLabel(manager)}
-                    </option>
-                  ))}
-                </select>
+                      : "Select Delivery Manager"
+                  }
+                  searchPlaceholder="Search by name or email…"
+                  emptyMessage="No matching managers"
+                  options={toManagerOptions(deliveryManagerChoices)}
+                />
+                {errors.deliveryManagerId?.message && (
+                  <p role="alert" className="mt-1 text-xs font-medium text-destructive">
+                    {errors.deliveryManagerId.message}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="offshoreLead-project" className={FIELD_LABEL}>Offshore Lead</label>
-                <select id="offshoreLead-project" {...register("offshoreLeadId", { setValueAs: value => value || null })} className={INPUT_CLASS}>
-                  <option value="">Unassigned</option>
-                  {leadOptions.map((user) => <option key={user.id} value={user.id}>{user.displayName} ({user.email})</option>)}
-                </select>
+                <SearchableSelect
+                  id="offshoreLead-project"
+                  className="[&>button]:h-9"
+                  value={formData.offshoreLeadId ?? ""}
+                  onChange={(id) => selectPerson("offshoreLeadId", id)}
+                  disabled={isPending}
+                  searchPlaceholder="Search by name or email…"
+                  emptyMessage="No matching employees"
+                  options={leadSelectOptions}
+                />
               </div>
               <div>
                 <label htmlFor="onsiteLead-project" className={FIELD_LABEL}>On-site Lead</label>
-                <select id="onsiteLead-project" {...register("onsiteLeadId", { setValueAs: value => value || null })} className={INPUT_CLASS}>
-                  <option value="">Unassigned</option>
-                  {leadOptions.map((user) => <option key={user.id} value={user.id}>{user.displayName} ({user.email})</option>)}
-                </select>
+                <SearchableSelect
+                  id="onsiteLead-project"
+                  className="[&>button]:h-9"
+                  value={formData.onsiteLeadId ?? ""}
+                  onChange={(id) => selectPerson("onsiteLeadId", id)}
+                  disabled={isPending}
+                  searchPlaceholder="Search by name or email…"
+                  emptyMessage="No matching employees"
+                  options={leadSelectOptions}
+                />
               </div>
               <p className="text-xs text-muted-foreground sm:col-span-2">
                 {deliveryManagers.length === 0
                   ? EMPTY_ELIGIBLE_MANAGERS_MESSAGE
-                  : "Only active users with the Approver or Admin role are eligible for Project Manager and Delivery Manager."}
+                  : "Lists active users with Can Manage Projects turned on, or the Approver or Admin role."}
               </p>
             </fieldset>
 
